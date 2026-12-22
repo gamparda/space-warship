@@ -1,7 +1,7 @@
 extends Node3D
 const PART := {reactor = "반응로", capacitor = "축전기", engine = "엔진", rcs = "자세제어", tank = "추진제", radiator = "방열판", magazine = "탄약고", sensor = "센서", core = "지휘실", turret = "포탑", spinal = "주포", conduit = "배선", pd = "요격 레이저", launcher = "미사일 발사관", ring = "워프 고리", coil = "관성 코일", foundry = "나노 공장", decoy = "허상 투사기", oracle = "예측핵", jammer = "전파 방해기"}
 const TECH := {field = "공간 왜곡장", inertia = "관성 저장", nano = "나노 재건", oracle = "예측 전술핵", jam = "전파 방해"}
-const SUN := Vector3(-.46, .634, .613)
+var SUN := Vector3(-.46, .634, .613); var space := Space.new(); var fill := DirectionalLight3D.new(); var sun_e := 1.
 var net := Net.new(); var sfx := Sfx.new(); var fx: FX; var hud: Hud; var inside: Interior
 var cam := Camera3D.new(); var zoom_cam := Camera3D.new(); var zoom := SubViewport.new()
 var ships := {}; var st := {}; var logs: Array = []
@@ -13,8 +13,8 @@ func _ready() -> void:
 	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680)
 	sun.look_at_from_position(SUN * 10, Vector3.ZERO); sun.light_energy = 3.4; sun.light_color = Color(1, .95, .87); sun.light_angular_distance = .3; sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = .08; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .45; add_child(sun)
-	var fill := DirectionalLight3D.new(); fill.look_at_from_position(Vector3(.62, -.52, -.59) * 10, Vector3.ZERO); fill.light_energy = .26; fill.light_color = Color(.52, .69, 1); fill.light_specular = .3; add_child(fill)
-	env = Environment.new(); var sky := Sky.new(); var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky.gdshader"); sky.sky_material = sm; sky.radiance_size = Sky.RADIANCE_SIZE_256; sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	add_child(space); space.main = self; fill.look_at_from_position(Vector3(.62, -.52, -.59) * 10, Vector3.ZERO); fill.light_energy = .26; fill.light_color = Color(.52, .69, 1); fill.light_specular = .3; add_child(fill)
+	env = Environment.new(); var sky := Sky.new(); sky.sky_material = space.sky; sky.radiance_size = Sky.RADIANCE_SIZE_256; sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY; env.sky = sky; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.55, .68, .9); env.ambient_light_energy = .2; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.15; env.glow_enabled = true; env.glow_intensity = .55; env.glow_strength = 1.; env.glow_bloom = 0.; env.glow_hdr_threshold = 1.1; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	env.ssao_enabled = true; env.ssao_radius = 5.; env.ssao_intensity = 2.2; env.ssao_power = 1.4; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.06
@@ -23,12 +23,15 @@ func _ready() -> void:
 	add_child(cam); cam.current = true; cam.cull_mask = 5          # layer 2: predictions, only on the target screen
 	zoom.size = Vector2i(460, 460); zoom.msaa_3d = Viewport.MSAA_4X; zoom.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(zoom); zoom.world_3d = get_viewport().find_world_3d(); zoom.add_child(zoom_cam); zoom_cam.current = true; zoom_cam.cull_mask = 3; zoom_cam.near = 40.
 	var layer := CanvasLayer.new(); add_child(layer); hud = Hud.new(); hud.main = self; layer.add_child(hud); inside = Interior.new(); inside.main = self; add_child(inside)
-	net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.lost.connect(func(w): inside.leave(); hud.message(w))
+	net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.note.connect(func(k, v): hud.nav.note(k, v)); net.refuse.connect(func(k, w): hud.nav.refuse(k, w)); net.ask.connect(func(n, i): hud.nav.ask(n, i)); net.logbook.connect(func(m): hud.nav.log_(m)); net.refitted.connect(_refitted)
+	net.lost.connect(func(w): inside.leave(); hud.message(w))
 	# title backdrop
 	for c in 2: var v := ShipView.new(); add_child(v); v.setup(JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % ["design", "titan"][c]))); title[c] = v
 	show_title(1); fx.warm()
 	var a := OS.get_cmdline_user_args()
 	if a.has("--bench"): var d9: Node = load("res://tests/bench.gd").new(); d9.main = self; add_child(d9)
+	if a.has("--trip"): var dT: Node = load("res://tests/trip.gd").new(); dT.main = self; add_child(dT)
+	if a.has("--sky"): var dS: Node = load("res://tests/sky.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())
 	if a.has("--demo"): var d: Node = load("res://tests/demo.gd").new(); d.main = self; add_child(d)
 	if a.has("--closeup"): add_child(load("res://tests/closeup.gd").new())
@@ -49,17 +52,28 @@ func show_title(c: int) -> void:
 func show_refit(d: Dictionary) -> void:     ## the title ship, rebuilt with the parts just chosen
 	var i := 1 if int(d.k) == 1 else 0; title[i].queue_free(); var v := ShipView.new(); add_child(v); v.setup(d); title[i] = v; show_title(i)
 
+func _around(dt: float) -> void:            ## where in the universe we are, and what light falls on us there
+	if st.has("nav"): var v: Dictionary = st.nav; space.ahead = int(v.di) if v.d == "p" else -1; space.update(dt, int(v.sy), v.at, v.mt / TUNNEL if v.md == 4 else 0., int(v.gl) if v.md == 4 else -1)
+	else: space.update(dt, 0, Space.arena())
+	SUN = space.sun_dir; sun.look_at_from_position(SUN * 10, Vector3.ZERO, Vector3.UP if absf(SUN.y) < .95 else Vector3.RIGHT); sun_e = lerpf(sun_e, space.sun_k, 1 - exp(-dt * 3)); sun.light_energy = 3.4 * sun_e; sun.light_color = space.sun_col * Color(1, .97, .92)
+	var d: Vector3 = space.shine_dir; fill.look_at_from_position(d * 10, Vector3.ZERO, Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT); var c: Color = space.shine; var e := maxf(c.r, maxf(c.g, c.b)); fill.light_energy = .17 + e; fill.light_color = Color(.52, .69, 1).lerp(c / maxf(e, 1e-3), clampf(e * 6, 0, 1))
+const TUNNEL := 22.
+
 func set_size(c: int) -> void:              ## everything that depends on how big our ship is
 	U = [1., 15.][c]; fx.U = U; dist = 520. * U * (1.25 if c else 1.); sun.directional_shadow_max_distance = 2600 * U; sun.shadow_bias = .05 if c == 0 else .12; sun.shadow_normal_bias = 1.5 if c == 0 else 2.5
 	env.ssao_radius = 5. if c == 0 else 60.; cam.near = 2. if c == 0 else 12.
 
-func play(host: String, who: String, spawn: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0]) -> void: net.start(host, who, spawn, bots, port, c, foe, opt if opt.size() == (8 if c == 1 else 4) else [])
+func play(host: String, who: String, spawn: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0], trip := "") -> void: net.start(host, who, spawn, bots, port, c, foe, opt if opt.size() == (8 if c == 1 else 4) else [], trip)
 
 func _joined() -> void:
 	started = true; hud.enter()
 	for v in title: if is_instance_valid(v): v.queue_free()
-	set_size(net.want_cls)
+	set_size(1 if net.is_big(net.cls.get(net.me, 0)) else 0)
 	var f := Net.gq(net.last().me.q) * Vector3.RIGHT; look(f); dist_now = dist * 2.6
+
+func _refitted(_c: int) -> void:            ## a new ship at the berth
+	st = net.state(); if ships.has(my_id): ships[my_id].queue_free(); ships.erase(my_id)
+	set_size(1 if int(net.design.get("k", 0)) == 1 else 0); hud.enter(); hud.berth(true); say("개조를 마쳤습니다", Color(.5, 1, .6))
 
 func look(d: Vector3) -> void: d = d.normalized(); yaw = atan2(-d.z, d.x); pitch = asin(clampf(d.y, -1, 1))
 func fwd() -> Vector3: return Vector3(cos(pitch) * cos(yaw), sin(pitch), -cos(pitch) * sin(yaw))
@@ -70,11 +84,11 @@ func say(t: String, c := Color(.8, .88, .92)) -> void:
 
 func _process(dt: float) -> void:
 	frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
-	st = net.state() if started else {}
+	st = net.state() if started else {}; _around(dt)
 	if st.is_empty():
-		yaw = 2.4 + sin(Net.now() * .05) * .6; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * 110 * U * 1.25; cam.look_at_from_position(-f0 * 400 * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); cam.look_at_from_position(-f0 * 430 * (27. if U > 2 else 1.), Vector3(0, -22, 0) * U); for v in title: if v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
+		yaw = -.95 + sin(Net.now() * .05) * .25; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * 110 * U * 1.25; cam.look_at_from_position(-f0 * 400 * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); cam.look_at_from_position(-f0 * 430 * (27. if U > 2 else 1.), Vector3(0, -22, 0) * U); for v in title: if v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
 		zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED; return
-	var m: Dictionary = st.me; var live := {}
+	var m: Dictionary = st.me; var live := {}; if st.has("nav") and (st.nav.md == 2 or st.nav.md == 4): m.thr = 1.
 	if int(m.i) != my_id:
 		if ships.has(my_id): var o = ships.get(int(m.i)); if o: o.queue_free()
 		if ships.has(my_id): ships[int(m.i)] = ships[my_id]; ships.erase(my_id)
@@ -146,7 +160,7 @@ func officer(k: int, v: int) -> void:
 func key(k: int) -> bool: return Input.is_physical_key_pressed(k)
 func _helm(dt: float, m: Dictionary) -> void:
 	## held keys: WASD turn the ship, Shift and Ctrl move the throttle, which stays where it is left
-	var h := Vector2(float(key(KEY_D)) - float(key(KEY_A)), float(key(KEY_W)) - float(key(KEY_S))) if m.alive and (not inside.on or inside.seated) else Vector2.ZERO
+	var h := Vector2(float(key(KEY_D)) - float(key(KEY_A)), float(key(KEY_W)) - float(key(KEY_S))) if m.alive and (not inside.on or inside.seated) and not hud.nav.typing() else Vector2.ZERO
 	if h != helm:
 		helm = h; net.send("turn %.1f %.1f" % [h.y, h.x])
 		if h != Vector2.ZERO and not tipped and net.design.get("tech", 0) and not m.inertia: tipped = true; say("이 함선은 무거워 천천히 돕니다. 2 관성 저장을 켜면 훨씬 빨라집니다")
@@ -389,6 +403,7 @@ func _thr() -> void: thr_sent = want; net.send("thr %.3f" % want)
 const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_SPACE: "spinal", KEY_X: "full", KEY_Z: "cut", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo"}
 var esc_t := -9.; var spawned := -1.
 func _unhandled_input(e: InputEvent) -> void:
+	if hud.nav.input(e): get_viewport().set_input_as_handled(); return
 	if inside.input(e): get_viewport().set_input_as_handled(); return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and started: inside.toggle(); return
 	if e is InputEventKey and e.pressed and started:

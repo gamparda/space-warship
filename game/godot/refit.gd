@@ -45,7 +45,9 @@ func _ready() -> void:
 
 func now() -> Array: return bopt if kind else opt
 func open(k := 0) -> void:
-	kind = k; visible = true; cur = {}; old = {}; head.text = "8 km 최종 함선 개조" if kind else "순양함 개조"
+	kind = k; visible = true; go.text = "이대로 개조" if main.started else "출격"; if main.started: var o: Array = main.net.design.get("opt", []); if k: bopt = o.map(func(x): return int(x))
+	if main.started and not k and main.net.design.get("opt", []).size() == 4: opt = main.net.design.opt.map(func(x): return int(x))
+	cur = {}; old = {}; head.text = "8 km 최종 함선 개조" if kind else "순양함 개조"
 	for c in prow.get_children(): c.free()
 	pre.clear(); var pl := Label.new(); pl.text = "추천 조합"; pl.add_theme_color_override("font_color", Hud.DIM.lightened(.3)); prow.add_child(pl)
 	for p in (BPRESET if kind else PRESET): var b := Button.new(); b.text = p[0]; b.toggle_mode = true; b.pressed.connect(func(): choose(p[1].duplicate())); prow.add_child(b); pre.append(b)
@@ -73,7 +75,8 @@ func choose(o: Array) -> void:
 		if cur.size(): old = cur
 		cur = d.stat; if kind: bopt = o
 		else: opt = o
-		main.show_refit(d); if OS.get_cmdline_user_args().is_empty(): var c := ConfigFile.new(); c.set_value("cruiser", "opt", opt); c.set_value("titan", "opt", bopt); c.save("user://refit.cfg")
+		if not main.started: main.show_refit(d)
+		if OS.get_cmdline_user_args().is_empty(): var c := ConfigFile.new(); c.set_value("cruiser", "opt", opt); c.set_value("titan", "opt", bopt); c.save("user://refit.cfg")
 	for g in 4: for k in 4: btn[g][k].set_pressed_no_signal(now().is_empty() or (int(now()[g * 2]) == k or int(now()[g * 2 + 1]) == k) if kind else int(opt[g]) == k)
 	for i in pre.size(): pre[i].set_pressed_no_signal((BPRESET if kind else PRESET)[i][1] == now())
 

@@ -5,7 +5,7 @@ static var line_mat: ShaderMaterial
 static var quad: QuadMesh
 static var trail_mat: ShaderMaterial; static var trail_i := PackedInt32Array()
 var glows: Array = []; var lights: Array = []; var bits: Array = []; var mms: Array[MultiMesh] = []; var tracers := {}; var beams: Array = []
-var dust_m := ShaderMaterial.new(); var dust_o := Vector3.ZERO; var dust_p: Array[Vector3] = []
+var flow := Vector3.ZERO; var dust_m := ShaderMaterial.new(); var dust_o := Vector3.ZERO; var dust_p: Array[Vector3] = []
 var cam_pos := Vector3.ZERO; var U := 1.                 # U: size of our ship relative to the cruiser
 var trails := {}; var tm := ImmediateMesh.new(); var lasers: Array = []; var heads: Array = []
 
@@ -148,6 +148,6 @@ func tick(dt: float, mv: Vector3, seen: float) -> void:
 	for id in tracers.keys(): if tracers[id][1] != seen: tracers[id][0].queue_free(); tracers.erase(id)
 	_draw_trails(dt, mv, seen)
 	# passing motes: the only thing that shows speed in empty space
-	var sp := mv.length(); var dir := mv.normalized() if sp > 1 else Vector3.FORWARD; var st := along(Vector3.ZERO, dir, .09 * U, clampf(sp * .035, .1, 26) * U).basis; var f := mv.limit_length(700 * U) * dt / U
+	mv += flow; var sp := mv.length(); var dir := mv.normalized() if sp > 1 else Vector3.FORWARD; var st := along(Vector3.ZERO, dir, .09 * U, clampf(sp * .035, .1, 26. + flow.length() / U * .012) * U).basis; var f := mv.limit_length(700 * U) * dt / U
 	dust_o += f; dust_o = Vector3(fposmod(dust_o.x, 900), fposmod(dust_o.y, 900), fposmod(dust_o.z, 900))
 	dust_m.set_shader_parameter("off", dust_o); dust_m.set_shader_parameter("eye", cam_pos); dust_m.set_shader_parameter("unit", U); dust_m.set_shader_parameter("streak", st)

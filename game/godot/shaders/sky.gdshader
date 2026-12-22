@@ -8,8 +8,8 @@ uniform vec3 planet = vec3(0., -1., 0.);
 uniform float size = 0.;                   // angular radius, 0: nothing near
 uniform vec3 tint = vec3(.12, .2, .35);
 void sky() {
-	vec3 g = gal * EYEDIR; vec2 uv = vec2(.5 - atan(g.y, g.x) / TAU, .5 - asin(clamp(g.z, -1., 1.)) / PI);
-	vec3 c = textureLod(milky, uv, 0.).rgb; COLOR = c * c * .9 + c * .012;
+	vec3 g = gal * EYEDIR; vec2 uv = vec2(.5 - atan(g.y, g.x) / TAU, .5 + asin(clamp(g.z, -1., 1.)) / PI);     // the picture has galactic south at the top
+	vec3 c = textureLod(milky, uv, 0.).rgb; float w = dot(c, vec3(.3, .5, .2)); c = mix(vec3(w) * vec3(1.06, 1., .93), c, .45); COLOR = pow(c, vec3(1.3)) * .26;
 	if (AT_CUBEMAP_PASS) {
 		vec3 d = EYEDIR, p = normalize(planet); float b = dot(d, p), a = acos(clamp(b, -1., 1.));
 		if (size > 0. && a < size) { vec3 q = normalize(d - p * b + vec3(1e-6)); float x = sin(a) / sin(size), z = sqrt(max(0., 1. - x * x)); vec3 n = normalize(q * x - p * z); COLOR = tint * smoothstep(-.1, .5, dot(n, sun)); }

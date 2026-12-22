@@ -4,6 +4,11 @@ signal report(k: int, v: int)
 signal joined
 signal event(e: Dictionary)
 signal lost(why: String)
+signal note(k: String, v: int)            # travelling
+signal refuse(op: String, why: String)
+signal ask(who: String, to: int)
+signal logbook(m: Dictionary)
+signal refitted(c: int)
 const DELAY := .1
 var ws := WebSocketPeer.new()
 var design: Dictionary                     # our own ship
@@ -16,7 +21,7 @@ var snaps: Array[Dictionary] = []
 var masks := {}            # ship id -> {ver, full, live, flips}
 var names := {}
 var open := false
-var server_pid := -1
+var swap := -1; var server_pid := -1; var voyage := ""; var key := ""      # voyage: "" a plain battle, "new", "on" go on where we left
 var _url := ""; var _name := ""; var _tries := 0; var _t := 0.0; var _q: Array = []; var _on := false; var _in := false
 
 static func g(a) -> Vector3: return Vector3(a[0], a[2], -a[1])            # simulation (Z up) -> Godot (Y up)
@@ -24,11 +29,11 @@ static func s(v: Vector3) -> Vector3: return Vector3(v.x, -v.z, v.y)
 static func gq(a) -> Quaternion: return Quaternion(a[1], a[3], -a[2], a[0]).normalized()
 static func now() -> float: return Time.get_ticks_usec() * 1e-6
 
-func start(host: String, captain: String, spawn_server: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0]) -> void:
-	want_cls = c; want_opt = opt; _url = "ws://%s:%d/ws" % [host, port]; _name = captain; _on = true; _tries = 0
+func start(host: String, captain: String, spawn_server: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0], trip := "") -> void:
+	voyage = trip; want_cls = c; want_opt = opt; _url = "ws://%s:%d/ws" % [host, port]; _name = captain; _on = true; _tries = 0
 	if spawn_server:
 		var root := root_dir(); var exe := server_exe()
-		if FileAccess.file_exists(exe): server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"])
+		if FileAccess.file_exists(exe): server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"] + (["--saves", OS.get_environment("SHIP_SAVES")] if OS.get_environment("SHIP_SAVES") else []))
 	_dial()
 
 static func root_dir() -> String: return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
@@ -50,6 +55,18 @@ static func prototype() -> Dictionary:                   ## the 8 km ship with e
 		_refits.proto = d
 	return _refits.proto
 
+func captain_key() -> String:                          ## under which our voyage is kept; made once, stays on this computer
+	if key: return key
+	if OS.get_environment("SHIP_KEY"): key = OS.get_environment("SHIP_KEY"); return key
+	var c := ConfigFile.new(); c.load("user://captain.cfg"); key = str(c.get_value("captain", "key", ""))
+	if key.length() < 16: key = Crypto.new().generate_random_bytes(12).hex_encode(); c.set_value("captain", "key", key); c.save("user://captain.cfg")
+	return key
+func saved() -> Dictionary:                             ## the voyage we could go on with, if this computer keeps one
+	var f := FileAccess.open((OS.get_environment("SHIP_SAVES") if OS.get_environment("SHIP_SAVES") else root_dir().path_join("save")).path_join(captain_key() + ".sav"), FileAccess.READ); if not f or f.get_line() != "space-warship 1": return {}
+	var o := {}
+	while not f.eof_reached(): var w := f.get_line().split(" "); if w[0] in ["at", "ship", "been"]: o[w[0]] = w
+	return {sys = int(o.at[1]), cls = int(o.ship[1]), been = o.been.size() - 1} if o.has("at") and o.has("ship") and o.has("been") else {}
+
 func _dial() -> void:
 	ws = WebSocketPeer.new(); ws.inbound_buffer_size = 8 << 20; ws.max_queued_packets = 4096; ws.connect_to_url(_url)
 
@@ -61,7 +78,7 @@ func _process(dt: float) -> void:
 	ws.poll()
 	match ws.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
-			if not open: open = true; for x in ["delta", "class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
+			if not open: open = true; for x in ["delta"] + (["key " + captain_key(), "voyage " + voyage] if voyage else []) + ["class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
 			while ws.get_available_packet_count() > 0: _take(JSON.parse_string(ws.get_packet().get_string_from_utf8()))
 		WebSocketPeer.STATE_CLOSED:
 			if open: open = false; _on = false; lost.emit("서버 연결이 끊겼습니다"); return
@@ -83,10 +100,13 @@ func _take(m) -> void:
 				if t.has("p"): t.rel = g([t.p[0] - o[0], t.p[1] - o[1], t.p[2] - o[2]])
 				if t.has("n"): names[int(t.i)] = t.n
 				t.i = int(t.i); t.l = int(t.l)
-			m.me.tgt = int(m.me.tgt); var mi := int(m.me.i); cls[mi] = int(m.me.c)
+			m.me.tgt = int(m.me.tgt); var mi := int(m.me.i)
+			if swap >= 0 and int(m.me.c) == swap: design = designs[swap]; cls[mi] = swap; want_cls = 1 if is_big(swap) else 0; snaps.clear(); snaps.append(m); refitted.emit(swap); swap = -1; return          # from here on it is the other ship
+			cls[mi] = int(m.me.c)
 			if mi != me and masks.has(me): masks[mi] = masks[me]; masks.erase(me)          # phantoms shuffled the numbers
 			me = mi
 			for t in m.trk: if t.has("c"): cls[t.i] = int(t.c)
+			if snaps.size() and m.has("nav") and snaps[-1].has("nav") and m.nav.sy != snaps[-1].nav.sy: snaps.clear()      # another star
 			if snaps.size() and g(m.me.p).distance_to(g(snaps[-1].me.p)) > 3e4: snaps.clear()          # we jumped: nothing to blend with
 			snaps.append(m)
 			if snaps.size() > 12: snaps.pop_front()
@@ -109,6 +129,11 @@ func _take(m) -> void:
 			designs[int(m.c)] = m
 			if design.is_empty(): design = m                    # the first one is always our own
 		"hello": me = int(m.i)
+		"n": note.emit(m.k, int(m.v))
+		"no": refuse.emit(m.k, m.w)
+		"ask": ask.emit(m.n, int(m.i))
+		"log": logbook.emit(m)
+		"refit": swap = int(m.c)
 		"xo": report.emit(int(m.k), int(m.v))
 		"e": m.f = int(m.f); m.o = int(m.o); m.m = int(m.m); _q.append(m)
 
@@ -139,8 +164,12 @@ func state() -> Dictionary:
 			if t.has("q") and o.has("q"): u.rot = gq(o.q).slerp(u.rot, q)
 			if t.has("tur") and o.has("tur"): u.tur0 = o.tur
 		tr.append(u)
-	m.tur0 = a.me.tur; m.k = q
-	return {me = m, trk = tr, pr = b.pr, ms = b.ms, la = b.la, ph = b.ph, o = b.me.p, dt = T - b.at}
+	m.tur0 = a.me.tur; m.k = q; var R := {me = m, trk = tr, pr = b.pr, ms = b.ms, la = b.la, ph = b.ph, o = b.me.p, dt = T - b.at}
+	if b.has("nav"):                          # where we are in the system, 64-bit
+		var v: Dictionary = b.nav.duplicate(); var u: Dictionary = a.get("nav", b.nav); if u.z != v.z or u.sy != v.sy: u = v
+		var f: float = k if u.sy == v.sy else 1.; var pa: Array = a.me.p if u == a.get("nav") else b.me.p; v.at = range(3).map(func(j): return lerpf(u.o[j] + pa[j], v.o[j] + b.me.p[j], f))
+		v.mt = lerpf(u.mt, v.mt, f) if u.md == v.md else v.mt; R.nav = v
+	return R
 
 func quit_server() -> void:
 	if server_pid > 0: OS.kill(server_pid); server_pid = -1

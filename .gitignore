@@ -7,3 +7,4 @@ __pycache__/
 *.blend1
 debug.log
 /SpaceWarship_DEBUG.exe
+game/save/

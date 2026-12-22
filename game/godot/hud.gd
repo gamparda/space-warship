@@ -3,7 +3,7 @@ const LVL := ["", "1 탐지", "2 추적", "3 사격 해법", "4 부위 락온"]
 const BTN := [["target", "표적 전환", "T"], ["threat", "위협 지정", "Q"], ["look", "표적 보기", "C"], ["radar", "레이더", "R"], ["free", "포탑 사격", "G"], ["gun", "기수 추적", "B"], ["spinal", "주포 발사", "Space"], ["aim", "함수를 시선으로", "F"], ["match", "상대속도 맞춤", "V"], ["full", "최대 추력", "X"], ["cut", "추력 끄기", "Z"], ["missile", "미사일", "M"], ["field", "왜곡장", "1"], ["inertia", "관성 저장", "2"], ["nano", "나노 재건", "3"], ["phantom", "허상 함대", "4"], ["oracle", "예측핵", "5"], ["warp", "워프", "6"], ["jam", "전파 방해", "7"], ["xo", "부함장", "P"], ["inside", "함선 안으로", "Tab"], ["torp", "어뢰 발사", "N"], ["eject", "원자로 떼어 내기", "E"]]
 const TOG := ["radar", "free", "gun", "match", "field", "inertia", "nano", "oracle", "jam", "xo"]
 var dock := RefitUI.new(); var fit := Label.new(); var fitb := Button.new()
-var big := false; var pcls := -1; var pick := [1, 0]
+var nav := NavUI.new(); var trip := Button.new(); var tripn := Button.new(); var docked := false; var big := false; var pcls := -1; var pick := [1, 0]
 var side := HudSide.new(); var side_at := -1.; var menu: Control; var bar := HFlowContainer.new(); var parts := HFlowContainer.new(); var tex := TextureRect.new(); var btn := {}; var pbtn := {}; var note := ""; var sig := ""; var fps := 60.
 
 func _ready() -> void:
@@ -15,7 +15,10 @@ func _ready() -> void:
 	th.set_color("font_color", "Button", TX); th.set_color("font_disabled_color", "Button", Color(.35, .4, .43)); theme = th
 	tex.texture = main.zoom.get_texture(); tex.mouse_filter = MOUSE_FILTER_IGNORE; tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tex.show_behind_parent = true; side.main = main; side.font = font; side.hud = self; side.show_behind_parent = true; side.mouse_filter = MOUSE_FILTER_IGNORE; add_child(side); add_child(tex); add_child(bar); add_child(parts); bar.alignment = FlowContainer.ALIGNMENT_CENTER; bar.mouse_filter = MOUSE_FILTER_IGNORE; parts.mouse_filter = MOUSE_FILTER_IGNORE
 	for b in BTN: var k := Button.new(); k.text = "%s  %s" % [b[1], b[2]]; k.focus_mode = FOCUS_NONE; k.toggle_mode = b[0] in TOG; k.pressed.connect(main.act.bind(b[0])); bar.add_child(k); btn[b[0]] = k
-	_menu(); dock.main = main; add_child(dock); dock.back.connect(func(): dock.visible = false; menu.visible = true; note = ""; _fit()); dock.launch.connect(func(): dock.visible = false; _go.call()); _fit(); show_game(false)
+	nav.main = main; nav.hud = self; add_child(nav); _menu(); dock.main = main; add_child(dock); dock.back.connect(func(): dock.visible = false; if not main.started: menu.visible = true; note = ""; _fit())
+	dock.launch.connect(func(): dock.visible = false; if main.started: main.net.send("refit " + " ".join(dock.now().map(func(x): return str(int(x))))) else: _go.call()); berthb.text = "개조하기"; berthb.focus_mode = FOCUS_NONE; berthb.add_theme_font_size_override("font_size", 17); berthb.pressed.connect(func(): berth(false); dock.open(int(main.net.design.get("k", 0)))); add_child(berthb); berthb.visible = false; _fit(); show_game(false)
+var berthb := Button.new()
+func berth(v: bool) -> void: berthb.visible = v         ## made fast at a harbour: the yard is open
 
 func show_game(v: bool) -> void: tex.visible = false; bar.visible = v; parts.visible = v
 var ins := false
@@ -39,9 +42,16 @@ func _menu() -> void:
 	var go := func(host: String, spawn: bool, bots: int): note = "접속 중"; main.play(host, nm.text.strip_edges() if nm.text.strip_edges() else "함장", spawn, bots, 8080, 0 if pick[0] == 1 else 1, ["strike", "strike", "strike", "spine", "spine", "titan"][pick[1]], dock.opt if pick[0] == 1 else dock.bopt)
 	_choice(v, "내 함선", ["8 km 최종 함선", "300 m 순양함"], 0); v.add_child(fit); v.add_child(fitb)
 	_choice(v, "상대", ["공격대 4척", "공격대 6척", "대함대 24척", "순양함 6척", "순양함 1척", "8 km 함선 1척"], 1)
-	var a := Button.new(); a.text = "출격"; a.add_theme_font_size_override("font_size", 20); v.add_child(a); _go = func(): go.call("127.0.0.1", true, [4, 6, 24, 6, 1, 1][pick[1]]); a.pressed.connect(func(): _go.call())
-	var h := HBoxContainer.new(); v.add_child(h); var ip := LineEdit.new(); ip.text = "127.0.0.1"; ip.size_flags_horizontal = SIZE_EXPAND_FILL; ip.placeholder_text = "서버 주소"; h.add_child(ip); var j := Button.new(); j.text = "서버 접속"; h.add_child(j); j.pressed.connect(func(): go.call(ip.text.strip_edges(), false, 1))
-	var q := Label.new(); q.text = "드래그로 둘러보고 휠로 거리를 바꿉니다.\n적이 있는 쪽을 보고 휠클릭하면 표적으로 지정합니다.\n8 km 함선은 나머지도 알아서 락온해 포탑과 미사일을 나눠 쏩니다.\nR 레이더 → T 표적 → G 포탑 사격\n경고가 뜨면 Q로 위협을 바로 표적 지정\n기수는 표적을 알아서 따라갑니다. 정렬되면 Space로 주포 발사\nW A S D 직접 조타, B 다시 표적 추적\nF 보는 방향으로 자동 회전\nShift, Ctrl 스로틀 올리고 내리기   X 최대   Z 끄기\nF11 전체 화면\nM 미사일   Tab 함선 안으로 들어가기\n1~7 특수 장비 (개조에 따라 다름)   N 공성 어뢰\nE 폭주한 보조 원자로 떼어 내기   Esc 두 번 이 화면으로\n6 워프: 표적을 보고 누르면 표적 곁으로, 아니면 보는 방향으로"; q.add_theme_color_override("font_color", Color(.62, .72, .78)); v.add_child(q)
+	var a := Button.new(); a.text = "바로 전투"; a.add_theme_font_size_override("font_size", 20); v.add_child(a)
+	var tr := func(how: String, host := "127.0.0.1", spawn := true): note = "접속 중"; main.play(host, nm.text.strip_edges() if nm.text.strip_edges() else "함장", spawn, 0, 8080, 0 if pick[0] == 1 else 1, "spine", dock.opt if pick[0] == 1 else dock.bopt, how)
+	var kept: Dictionary = main.net.saved(); var th := HBoxContainer.new(); v.add_child(th); v.move_child(th, 1); trip.add_theme_font_size_override("font_size", 20); trip.size_flags_horizontal = SIZE_EXPAND_FILL; th.add_child(trip); Space.load_all()
+	trip.text = "여행 이어하기" if kept.size() else "여행 시작"; trip.pressed.connect(func(): tr.call("on" if kept.size() else "new"))
+	if kept.size():
+		var kl := Label.new(); kl.text = "%s   %s   가 본 별 %d곳" % [Space.systems[clampi(kept.sys, 0, Space.systems.size() - 1)].name, "8 km 최종 함선" if kept.cls == 1 else "300 m 순양함", kept.been]; kl.add_theme_font_size_override("font_size", 13); kl.add_theme_color_override("font_color", CY); v.add_child(kl); v.move_child(kl, 2)
+		tripn.text = "새로 시작"; th.add_child(tripn); tripn.pressed.connect(func(): if tripn.text == "새로 시작": tripn.text = "정말 처음부터?" else: tr.call("new"))
+	_go = func(): go.call("127.0.0.1", true, [4, 6, 24, 6, 1, 1][pick[1]]); a.pressed.connect(func(): _go.call())
+	var h := HBoxContainer.new(); v.add_child(h); var ip := LineEdit.new(); ip.text = "127.0.0.1"; ip.size_flags_horizontal = SIZE_EXPAND_FILL; ip.placeholder_text = "서버 주소"; h.add_child(ip); var j := Button.new(); j.text = "서버 접속"; h.add_child(j); j.pressed.connect(func(): go.call(ip.text.strip_edges(), false, 1)); var jt := Button.new(); jt.text = "여행"; h.add_child(jt); jt.pressed.connect(func(): tr.call("on", ip.text.strip_edges(), false))
+	var q := Label.new(); q.text = "드래그로 둘러보고 휠로 거리를 바꿉니다.\n적이 있는 쪽을 보고 휠클릭하면 표적으로 지정합니다.\n8 km 함선은 나머지도 알아서 락온해 포탑과 미사일을 나눠 쏩니다.\nR 레이더 → T 표적 → G 포탑 사격\n경고가 뜨면 Q로 위협을 바로 표적 지정\n기수는 표적을 알아서 따라갑니다. 정렬되면 Space로 주포 발사\nW A S D 직접 조타, B 다시 표적 추적\nF 보는 방향으로 자동 회전\nShift, Ctrl 스로틀 올리고 내리기   X 최대   Z 끄기\nF11 전체 화면\nM 미사일   Tab 함선 안으로 들어가기\n1~7 특수 장비 (개조에 따라 다름)   N 공성 어뢰\nE 폭주한 보조 원자로 떼어 내기   Esc 두 번 이 화면으로\n6 워프: 표적을 보고 누르면 표적 곁으로, 아니면 보는 방향으로\n여행: L 항성계 지도   K 별 지도   J 출발하고 멈추기   H 정박, 작업정"; q.add_theme_color_override("font_color", Color(.62, .72, .78)); v.add_child(q)
 
 func _choice(v: Control, name_: String, L: Array, k: int) -> void:
 	var l := Label.new(); l.text = name_; l.add_theme_color_override("font_color", Color(.62, .72, .78)); v.add_child(l); var h := HFlowContainer.new(); v.add_child(h); var g := ButtonGroup.new(); pick[k] = 0
@@ -65,7 +75,8 @@ func _ship_view() -> void:
 func _process(dt: float) -> void:
 	fps = lerpf(fps, 1. / maxf(dt, .0001), .05); queue_redraw(); var s := size; var w := minf(s.x * .32, 460)
 	tex.position = Vector2(s.x - w - 14, 44); tex.size = Vector2(w, w); bar.size = Vector2(s.x - 700, 0); bar.position = Vector2(350, s.y - bar.get_combined_minimum_size().y - 12); parts.position = Vector2(s.x - w - 14, w + 126); parts.size = Vector2(w, 0)
-	side.visible = main.st.size() > 0 and not ins; side.size = s
+	berthb.position = Vector2(s.x / 2 - 60 - berthb.size.x / 2, 84); if berthb.visible and (main.st.is_empty() or main.st.get("nav", {}).get("hb", -1) < 0 or main.st.nav.md != 0 or ins or nav.mode != ""): berthb.visible = false
+	side.visible = main.st.size() > 0 and not ins and not dock.visible and nav.mode == ""; bar.visible = side.visible; side.size = s
 	if main.st.is_empty(): return
 	if main.net.last().at != side_at or absf(main.want - side.want) > .001: side_at = main.net.last().at; side.want = main.want; side.queue_redraw()
 	var m: Dictionary = main.net.last().me; var t: Dictionary = main.target(); tex.visible = t.has("rot") and not ins; if int(w) != main.zoom.size.x and w > 64: main.zoom.size = Vector2i(int(w), int(w))
@@ -147,27 +158,31 @@ func _draw() -> void:
 			var q := at(m.rot * Net.g([i[0], i[1], i[2]]) - main.cam.position); if not q[1] or n > 30: continue
 			n += 1; var k: float = clampf(1 - i[3] / 8., .15, 1); var col := Color(RD, .35 + .65 * k); draw_arc(q[0], 6 + 22 * (1 - k), 0, TAU, 28, col, 1.5, true); draw_line(q[0] - Vector2(4, 0), q[0] + Vector2(4, 0), col, 1.5); draw_line(q[0] - Vector2(0, 4), q[0] + Vector2(0, 4), col, 1.5)
 			if n < 9: txt(q[0] + Vector2(12, -8), "%.1f초" % i[3], col, 12)
-	if ins: return                                            # inside, only what is projected on the glass
+	if ins or nav.mode != "" or dock.visible: return                                            # inside, only what is projected on the glass
 	# target view
-	var zp := tex.position; panel(Rect2(zp - Vector2(0, 30), Vector2(w, 30))); txt(zp + Vector2(12, -10), String(t.get("n", "접촉 %d" % t.i)) if t.size() else "표적 확대", TX if t.size() else DIM)
+	var idle: bool = st.has("nav") and st.trk.is_empty(); var zp := tex.position; if idle: _own(st, m); return
+	panel(Rect2(zp - Vector2(0, 30), Vector2(w, 30))); txt(zp + Vector2(12, -10), String(t.get("n", "접촉 %d" % t.i)) if t.size() else "표적 확대", TX if t.size() else DIM)
 	if t.size(): var l := "락온 " + String(LVL[t.l]); txt(zp + Vector2(w - 12 - font.get_string_size(l, 0, -1, 14).x, -10), l, OR if t.l >= 3 else CY)
 	if not tex.visible: draw_rect(Rect2(zp, tex.size), Color(.01, .016, .022, .72)); mid(zp + tex.size / 2, "T로 표적을 지정하세요" if t.is_empty() else "방향만 확인됨. 레이더(R)로 거리를 재세요" if t.l == 1 else "영상 확보 중", DIM)
 	draw_rect(Rect2(zp, tex.size), LN, false, 1); panel(Rect2(zp + Vector2(0, w), Vector2(w, 50)))
 	if t.get("l", 0) >= 4 and int(main.net.design_of(int(t.i)).get("k", 2)) < 2: draw_rect(Rect2(zp + Vector2(0, w - 24), Vector2(w, 24)), Color(.01, .016, .022, .7)); txt(zp + Vector2(12, w - 7), RefitUI.title(main.net.design_of(int(t.i)).opt), CY, 13 if main.net.design_of(int(t.i)).opt.size() < 8 else 10)          # a component lock reads the refit
 	if t.has("pos"): txt(zp + Vector2(12, w + 20), "거리 %s   위치 오차 %d m%s" % [km(t.pos.length()), t.s, "   함포 사거리 밖" if t.pos.length() > main.net.design.get("reach", 1e9) else ""]); txt(zp + Vector2(12, w + 40), "사격 해법 %d%%   부위 락온 %d%%" % [t.sol * 100, t.pq * 100], DIM.lightened(.3))
 	else: txt(zp + Vector2(12, w + 20), "거리 미상" if t.size() else "표적 없음", DIM)
-	scope(st, m); dangers(st, m)
+	_own(st, m)
+
+func _own(st: Dictionary, m: Dictionary) -> void:
+	var s := size; scope(st, m); dangers(st, m)
 	var y := 274.
 	for l in main.logs: var age: float = Net.now() - l[2]; if age < 9: txt(Vector2(18, y), l[0], Color(l[1], minf(1, 9 - age))); y += 20
 	var big := ""; var bc := RD
 	if m.alive and m.get("fuse", 0) > 0: big = "보조 원자로 폭발 %.1f초 전: E로 떼어 내세요" % m.fuse
-	elif not m.alive: big = "함선 상실. 아무 조작 키나 누르면 다시 출격합니다" if m.dead > 5 else "함선 상실"
+	elif not m.alive: big = "함선 상실. 아무 조작 키나 누르면 %s" % ("마지막 항구에서 다시 시작합니다" if st.has("nav") else "다시 출격합니다") if m.dead > 5 else "함선 상실"
 	elif m.get("wt", 0) > 0: big = "워프 충전 %.1f   %s" % [m.wt, "→ %s 곁" % main.net.names.get(int(m.wto), "표적") if m.wto >= 0 else "→ 시선 방향"]; bc = Color(.65, .72, 1)
 	elif m.hot: big = "과열 %d%%: 무기 정지" % (m.heat * 100)
 	elif m.debt > .85: big = "관성 부채 %d%%: 회전을 멈추고 2번으로 끄세요" % (m.debt * 100)
 	elif m.spool > 0: big = "주포 충전 %.1f" % m.spool; bc = Color(.6, .82, 1)
 	elif m.dark > 0: big = "정전 %.1f" % m.dark
-	if big: mid(Vector2(s.x / 2 - 60, maxf(s.y * .2, 66. + 66 * mini(3, m.dgr.size()))), big, bc, 24)
+	if big: mid(Vector2(s.x / 2 - 60, maxf(s.y * .2, 66. + (66. if st.has("nav") else 0.) + 66 * mini(3, m.dgr.size()))), big, bc, 24)
 
 func _band(p: Vector2, D: float, cl: float) -> void:
 	## is the target where the main weapon works best, and if not, when will it be
@@ -178,7 +193,7 @@ func _band(p: Vector2, D: float, cl: float) -> void:
 
 func dangers(st: Dictionary, m: Dictionary) -> void:
 	## what is about to hit us, how long is left, and what can be done about it
-	var tech := big; var cx := size.x / 2 - 60; var y := 34.; var L: Array = m.dgr.duplicate(); L.sort_custom(func(a, b): return a.t < b.t)
+	var tech := big; var cx := size.x / 2 - 60; var y := 34. + (66. if st.has("nav") else 0.); var L: Array = m.dgr.duplicate(); L.sort_custom(func(a, b): return a.t < b.t)
 	for g in st.ms:
 		if int(g[10]) != 2 or g[11] < 1: continue
 		var q := at(Net.g([g[1], g[2], g[3]]) - main.cam.position); if not q[1] or not Rect2(Vector2.ZERO, size).grow(40).has_point(q[0]): continue
