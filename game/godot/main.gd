@@ -26,7 +26,7 @@ func _ready() -> void:
 	net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.lost.connect(func(w): inside.leave(); hud.message(w))
 	# title backdrop
 	for c in 2: var v := ShipView.new(); add_child(v); v.setup(JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % ["design", "titan"][c]))); title[c] = v
-	show_title(1)
+	show_title(1); fx.warm()
 	var a := OS.get_cmdline_user_args()
 	if a.has("--bench"): var d9: Node = load("res://tests/bench.gd").new(); d9.main = self; add_child(d9)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())

@@ -49,6 +49,11 @@ func sparks(parent: Node3D, p: Vector3, n: Vector3, count: int, speed: float, li
 	if not shots: tw.tween_interval(dur); tw.tween_callback(func(): g.emitting = false)
 	tw.tween_interval(life + .2); tw.tween_callback(g.queue_free)
 
+static var keep: Array = []
+func warm() -> void:
+	## build every kind of flash and spark once while nothing is happening, so the first hit does not stutter; the materials stay so they are not built again
+	var far := Vector3(0, -2e5, 0); sparks(self, far, Vector3.UP, 4, 1, .5, .1, Color.WHITE); keep.append(get_child(-1).process_material); keep.append(get_child(-1).draw_pass_1); flash(far, Vector3.ZERO, 1, .5, Color(0, 0, 0, 0), .01); debris(far, Vector3.ZERO, .01)
+
 func debris(p: Vector3, v: Vector3, s: float) -> void:
 	if bits.size() > 420: bits.pop_front()
 	bits.append({p = p, v = v, q = Quaternion(Vector3(randf() - .5, randf() - .5, randf() - .5).normalized(), randf() * 6), a = Vector3(randf() - .5, randf() - .5, randf() - .5).normalized(), w = randf_range(.2, 2.4), s = s, k = randi() % 4, t = randf_range(30, 60)})

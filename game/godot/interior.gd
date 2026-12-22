@@ -39,7 +39,7 @@ func _build() -> void:
 		else: m.set_shader_parameter("baked", false)
 		return m
 	for r in ROOMS:
-		var s: Node = load("res://models/interior_%s.glb" % r).instantiate(); var mi: MeshInstance3D = s.find_children("*", "MeshInstance3D", true, false)[0]; var n := MeshInstance3D.new(); n.mesh = mi.mesh; n.material_override = mat.call(r); s.free(); vp.add_child(n)
+		var s: Node = load("res://models/interior_%s.glb" % r).instantiate(); var mi: MeshInstance3D = s.find_children("*", "MeshInstance3D", true, false)[0]; var n := MeshInstance3D.new(); n.mesh = mi.mesh; n.material_override = mat.call(r); s.free(); vp.add_child(n); room_m[r] = n
 	var ps: Node = load("res://models/interior_parts.glb").instantiate(); var leaf: Mesh; var ring: Mesh
 	for m in ps.find_children("*", "MeshInstance3D", true, false):
 		if "Leaf" in String(m.name): leaf = m.mesh
@@ -104,7 +104,7 @@ func toggle() -> void:
 
 func enter() -> void:
 	if not made: _build()
-	main.xo_inside(true); on = true; seated = true; seat_k = 1.; vel = Vector3.ZERO; pos = chair; var l: Vector3 = main.st.me.rot.inverse() * main.fwd(); yaw = atan2(-l.z, l.x) if absf(atan2(-l.z, l.x)) < 1.2 else 0.; pitch = clampf(asin(clampf(l.y, -1, 1)), -.5, .5); eye_ship = _eye_on_hull(); layer.visible = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; main.hud.set_inside(true); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; hum.play(); hum2.play(); main.sfx.play("door"); main.cam.near = .5 if main.U < 2 else 3.
+	in_t = 0.; main.xo_inside(true); on = true; seated = true; seat_k = 1.; vel = Vector3.ZERO; pos = chair; var l: Vector3 = main.st.me.rot.inverse() * main.fwd(); yaw = atan2(-l.z, l.x) if absf(atan2(-l.z, l.x)) < 1.2 else 0.; pitch = clampf(asin(clampf(l.y, -1, 1)), -.5, .5); eye_ship = _eye_on_hull(); layer.visible = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; main.hud.set_inside(true); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; hum.play(); hum2.play(); main.sfx.play("door"); main.cam.near = .5 if main.U < 2 else 3.
 	for p in probes: p.update_mode = ReflectionProbe.UPDATE_ALWAYS          # caught once with the lamps as they are now
 	get_tree().create_timer(.25).timeout.connect(func(): for p in probes: p.update_mode = ReflectionProbe.UPDATE_ONCE)
 
@@ -180,7 +180,7 @@ func update(dt: float, m: Dictionary) -> void:
 	was_shake = main.shake; jolt *= exp(-dt * 2.2); var sh: float = main.shake * .035 + jolt * .02 + (.004 if m.spool > 0 else 0.)
 	var j := Vector3(sin(t * 61) + sin(t * 97), sin(t * 73) + sin(t * 113), sin(t * 67) + sin(t * 89)) * sh * .5; var ph := step_d / .78 * PI; var up := Vector3(0, lerpf(EYE, SIT, smoothstep(0, 1, seat_k)) + absf(sin(ph)) * .028 * bob - .014 * bob, 0)
 	cam.position = pos + up + j; cam.basis = Basis(Vector3.UP, yaw - PI / 2) * Basis(Vector3.RIGHT, pitch + j.y * .5) * Basis(Vector3.BACK, j.x * .35)
-	var R := Basis(m.rot); main.cam.transform = Transform3D(R * cam.basis, R * (eye_ship + cam.position)); main.cam.fov = FOV; main.look(R * -cam.basis.z); main.fx.cam_pos = main.cam.position; main.get_viewport().disable_3d = room() == "reactor" and pos.x < -43
+	var R := Basis(m.rot); main.cam.transform = Transform3D(R * cam.basis, R * (eye_ship + cam.position)); main.cam.fov = FOV; main.look(R * -cam.basis.z); main.fx.cam_pos = main.cam.position; _unseen(dt)
 	var now_: bool = main.target().has("rot")                            # nothing to show on the camera screens: the plot instead
 	if now_ != see:
 		see = now_
@@ -188,6 +188,13 @@ func update(dt: float, m: Dictionary) -> void:
 	_lamps(dt, m); _plot(m); tick -= dt; pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if tick <= 0: tick = .1; panels.queue_redraw(); pvp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	over.queue_redraw()
+
+var room_m := {}; var in_t := 0.
+func _unseen(dt: float) -> void:
+	## behind a shut door nothing is drawn: not the rooms on the other side, and from the core not even the space outside
+	in_t += dt; var d0: bool = doors[0].open > 0.; var d1: bool = doors[1].open > 0.; var x := pos.x; var a: float = doors[0].x; var b: float = doors[1].x; var all := in_t < .5          # the reflections are caught just after going in
+	room_m.bridge.visible = all or x > a - .4 or d0; room_m.corridor.visible = all or (x < a + .4 or d0) and (x > b - .4 or d1); room_m.reactor.visible = all or x < b + .4 or d1 and (x < a + .4 or d0)
+	main.get_viewport().disable_3d = not room_m.bridge.visible and not room_m.corridor.visible          # the corridor has windows too
 
 func _hit(k: float) -> void:
 	jolt = minf(1.6, jolt + k); glitch = minf(1, glitch + k * .8)
