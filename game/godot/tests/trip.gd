@@ -6,7 +6,7 @@ func _ready() -> void: var a := OS.get_cmdline_user_args(); var i := a.find("--t
 func _process(dt: float) -> void:
 	total += dt; fr.append(dt)
 	if dt > .025: print("HITCH %.0f ms at %.2f s, mode %d, maps %s" % [dt * 1000, total, md(), main.space._maps.keys() if main.space._maps is Dictionary else ""])
-	if total > 230: check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
+	if total > 260: check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
 func fin() -> void: print("TRIP DONE %s %s" % [what, "PASSED" if bad == 0 else "FAILED"]); main.net.quit_server(); get_tree().quit(bad)
 func snap(n: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, n])
 func fps(n: String) -> void:
@@ -31,12 +31,21 @@ func trip(n: String, t: float) -> void:
 	check(await until(func(): return md() == 2, 16.), "under way"); await wait(4.); await until(func(): return seen_dir(find(n)) < .5, 40.); check(seen_dir(find(n)) < .5, "the bow points at %s: %.2f°" % [n, seen_dir(find(n))]); await snap("cruise_" + n); fps("cruise")
 	check(await until(func(): return md() == 0, t), "arrived at %s after %.0f s" % [n, total]); await wait(1.5); await snap("there_" + n); fps("arrival")
 func run() -> void:
+	if what == "tour":                       # every system once, drawn
+		main.set_process(false); main.hud.visible = false; for x in main.title: if is_instance_valid(x): x.visible = false
+		var dull := 0; var worst := 0.; var sum := 0.; var n := Space.systems.size()
+		for i in n:
+			var q: Dictionary = Space.systems[i]; var c: Dictionary = q.bodies[i % q.bodies.size()] if q.bodies.size() else q.stars[0]; var t0 := Time.get_ticks_usec(); var sd: Vector3 = Space.off(q.stars[0].p, c.p).normalized() if c != q.stars[0] else Vector3.RIGHT; var sv: Vector3 = Net.s(sd.rotated(Vector3.UP, .8)); var here := [c.p[0] + sv.x * c.r * 3.2, c.p[1] + sv.y * c.r * 3.2, c.p[2] + sv.z * c.r * 3.2]; main.cam.position = Vector3.ZERO; main.cam.look_at(Space.off(c.p, here).normalized(), Vector3.UP); main.space.update(.016, i, here); var u := (Time.get_ticks_usec() - t0) / 1000.; sum += u; if i: worst = maxf(worst, u)
+			await RenderingServer.frame_post_draw; if i % 73 == 5: await snap("%d" % i)
+			var im := get_viewport().get_texture().get_image(); im.resize(32, 18, Image.INTERPOLATE_BILINEAR); var lum := 0.; for k in 64: lum += im.get_pixel(12 + k % 8, 5 + k / 8).get_luminance() / 64.
+			if lum < .02: dull += 1; print("DARK %d %s %s kind %s %.3f" % [i, q.name, c.get("name", ""), c.get("kind", "star"), lum])
+		print("TRIP ok   %d systems drawn, %.2f ms each, worst %.1f ms, %d dark" % [n, sum / n, worst, dull]); fin(); return
 	await wait(.6); await snap("menu"); fps("title")
 	if what == "dock":
 		for b in main.hud.menu.find_children("*", "Button", true, false): if b.text == "자료 출처": b.pressed.emit()
 		await wait(.3); await snap("credits")
-	main.play("127.0.0.1", "시험", true, 0, port, 1 if big else 0, "spine", [], "on" if what == "again" else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
-	if what != "again": check(nav().hb == 0, "at the harbour of the Earth")
+	main.play("127.0.0.1", "시험", true, 0, port, 1 if big else 0, "spine", [], "on" if what in ["again", "help"] else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
+	if not what in ["again", "help"]: check(nav().hb == 0, "at the harbour of the Earth")
 	await snap("start"); fps("start")
 	match what:
 		"moon": await trip("달", 80.); await press(KEY_TAB); await wait(2.); await snap("inside"); await press(KEY_TAB)
@@ -58,6 +67,10 @@ func run() -> void:
 			check(await until(func(): return seen.has("asked"), 25.), "a comrade sets off and asks"); await wait(.3); await snap("asked"); await press(KEY_Y); check(await until(func(): return md() == 2, 20.), "we go along"); await wait(4.); await snap("together"); check(int(nav().cr) == 2, "two in the party"); check(await until(func(): return md() == 0, 80.), "there after %.0f s" % total); await wait(2.); await snap("there"); check(main.ships.size() >= 2, "%d ships in sight" % main.ships.size())
 		"die":
 			await trip("트로이 소행성군 소굴", 150.); main.act("free") if main.st.me.free else null; main.act("full"); check(await until(func(): return not main.st.me.alive, 80.), "lost after %.0f s" % total); await snap("lost"); await wait(6.); await press(KEY_SPACE); check(await until(func(): return main.st.me.alive and nav().hb == 0, 6.), "a new ship at the harbour"); await wait(2.); await snap("again")
+		"saturn": await trip("타이탄 정박지", 170.); check(nav().hb == 2, "at the harbour of Titan"); await press(KEY_H); check(await until(func(): return seen.has("dock") or main.hud.berthb.visible, 4.), "made fast")
+		"help":                      # another star, somebody calls: big ship, first officer fights
+			await trip("구조 신호", 120.); check(seen.has("distress"), "they are under attack"); main.act("xo"); await wait(8.); await snap("fight"); check(main.st.trk.any(func(k): return k.has("fr")), "the escort is on our side")
+			check(await until(func(): return seen.has("clear"), 130.), "decided after %.0f s: %s" % [total, seen.keys()]); await wait(.5); await snap("after")
 		"dock":
 			main.look(Space.off(Space.systems[0].sites[0].p, nav().at) + Vector3(0, -2500, 0)); main.dist = 700 * main.U; await wait(1.5); await snap("harbour"); fps("harbour"); await press(KEY_H); check(await until(func(): return main.hud.berthb.visible, 3.), "made fast"); await wait(.3); main.hud.berthb.pressed.emit(); check(main.hud.dock.visible, "the yard opens"); main.hud.dock.choose([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]); await wait(.5); await snap("yard"); main.hud.dock.launch.emit()
 			check(await until(func(): return main.net.design.opt.map(func(x): return int(x)) == ([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]), 4.), "refitted"); await wait(1.5); await snap("refitted"); check(main.ships.has(main.my_id), "our new ship is drawn")
