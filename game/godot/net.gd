@@ -54,7 +54,24 @@ static func refit_design(opt: Array) -> Dictionary:      ## a refitted cruiser w
 		_refits[code] = d
 	return _refits[code]
 
+static func alone() -> bool: return not FileAccess.file_exists(server_exe())          ## no server program here (a tablet): refits are worked out by the one we meet on
+var _look: WebSocketPeer; var _look_code := ""; var _look_t := 0.; var _look_sent := false; var _look_cb: Callable; static var yard := ""
+func look(opt: Array, cb: Callable) -> void:             ## asks for a refitted ship; only the newest question counts. cb gets {} if nobody answers
+	_look_code = "".join(opt.map(func(x): return str(int(x)))); _look_cb = cb; _look_t = 0.; _look_sent = false; _look = WebSocketPeer.new(); _look.inbound_buffer_size = 2 << 20
+	if _look.connect_to_url(address(yard, 8080)) != OK: _looked({})
+func _looked(d: Dictionary) -> void:
+	_look.close(); _look = null; if d.size(): _refits[_look_code] = d
+	_look_cb.call(d)
+func _looking(dt: float) -> void:
+	_look.poll(); _look_t += dt; var st := _look.get_ready_state()
+	if st == WebSocketPeer.STATE_OPEN and not _look_sent: _look_sent = true; _look.send_text("show " + _look_code)
+	while _look and _look.get_available_packet_count() > 0:
+		var m: Variant = JSON.parse_string(_look.get_packet().get_string_from_utf8())
+		if m is Dictionary and m.get("t", "") == "design": _looked(m); return
+	if st == WebSocketPeer.STATE_CLOSED or _look_t > 8.: _looked({})
+
 static func prototype() -> Dictionary:                   ## the 8 km ship with everything on board
+	if not _refits.has("proto") and alone(): _refits.proto = JSON.parse_string(FileAccess.get_file_as_string("res://title_titan.json"))
 	if not _refits.has("proto"):
 		var o := []; if not FileAccess.file_exists(server_exe()) or OS.execute(server_exe(), ["--root", root_dir(), "--dump-class", "1"], o) != 0: return {}
 		var d = JSON.parse_string(o[0]); if not d is Dictionary: return {}
@@ -80,6 +97,7 @@ func send(m: String) -> void:
 	if open: ws.send_text(m)
 
 func _process(dt: float) -> void:
+	if _look: _looking(dt)
 	if not _on: return
 	ws.poll()
 	match ws.get_ready_state():

@@ -57,7 +57,7 @@ func _build() -> void:
 	for k in 3: var n := MeshInstance3D.new(); n.mesh = ring; n.material_override = cr; n.scale = Vector3.ONE * [2.75, 2.2, 2.75][k]; n.position = v3(A.reactor.core) + Vector3(0, [-2.6, .5, 3.4][k], 0); vp.add_child(n); rings.append(n)
 	# light that moves: the sun through the glass, gunfire, the core, turning red lamps
 	env.background_mode = Environment.BG_CLEAR_COLOR; env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED; env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.25; env.glow_enabled = true; env.glow_intensity = .6; env.glow_hdr_threshold = 1.; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE; env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.08
-	env.ssao_enabled = true; env.ssao_radius = .6; env.ssao_intensity = 1.6; env.ssr_enabled = true; env.ssr_max_steps = 48; env.ssr_fade_in = .1; env.ssr_fade_out = 2.
+	env.ssao_enabled = not Gfx.touch; env.ssao_radius = .6; env.ssao_intensity = 1.6; env.ssr_enabled = not Gfx.touch; env.ssr_max_steps = 48; env.ssr_fade_in = .1; env.ssr_fade_out = 2.
 	cam.environment = env; cam.near = .06; cam.far = 90.; cam.fov = FOV; vp.add_child(cam); cam.current = true
 	sun.light_energy = 2.6; sun.light_color = Color(1, .95, .87); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 45; sun.shadow_bias = .04; sun.shadow_normal_bias = 2.2; sun.shadow_blur = 1.6; sun.light_angular_distance = .4; vp.add_child(sun)
 	flash.position = Vector3(23, 2.5, 0); flash.omni_range = 34; flash.omni_attenuation = .7; flash.shadow_enabled = true; vp.add_child(flash)
@@ -107,13 +107,13 @@ func toggle() -> void:
 
 func enter() -> void:
 	if not made: _build()
-	in_t = 0.; main.xo_inside(true); on = true; seated = true; seat_k = 1.; vel = Vector3.ZERO; pos = chair; var l: Vector3 = main.st.me.rot.inverse() * main.fwd(); yaw = atan2(-l.z, l.x) if absf(atan2(-l.z, l.x)) < 1.2 else 0.; pitch = clampf(asin(clampf(l.y, -1, 1)), -.5, .5); eye_ship = _eye_on_hull(); layer.visible = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; main.hud.set_inside(true); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; hum.play(); hum2.play(); main.sfx.play("door"); main.cam.near = .5 if main.U < 2 else 3.
+	in_t = 0.; main.xo_inside(true); on = true; seated = true; seat_k = 1.; vel = Vector3.ZERO; pos = chair; var l: Vector3 = main.st.me.rot.inverse() * main.fwd(); yaw = atan2(-l.z, l.x) if absf(atan2(-l.z, l.x)) < 1.2 else 0.; pitch = clampf(asin(clampf(l.y, -1, 1)), -.5, .5); eye_ship = _eye_on_hull(); layer.visible = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; main.hud.set_inside(true); main.grab(true); Gfx.apply(main); hum.play(); hum2.play(); main.sfx.play("door"); main.cam.near = .5 if main.U < 2 else 3.
 	for p in probes: p.update_mode = ReflectionProbe.UPDATE_ALWAYS          # caught once with the lamps as they are now
 	get_tree().create_timer(.25).timeout.connect(func(): for p in probes: p.update_mode = ReflectionProbe.UPDATE_ONCE)
 
 func leave() -> void:
 	if not on: return
-	main.xo_inside(false); on = false; layer.visible = false; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED; main.hud.set_inside(false); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; hum.stop(); hum2.stop(); main.get_viewport().disable_3d = false; main.cam.near = 2. if main.U < 2 else 12.; main.sfx.play("door", -4, 1.2)
+	main.xo_inside(false); on = false; layer.visible = false; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED; main.hud.set_inside(false); main.grab(false); Gfx.apply(main); hum.stop(); hum2.stop(); main.get_viewport().disable_3d = false; main.cam.near = 2. if main.U < 2 else 12.; main.sfx.play("door", -4, 1.2)
 
 func _eye_on_hull() -> Vector3:                                       ## a spot on the upper hull with the forward deck in view
 	var v: ShipView = main.ships[main.my_id]; var tops := {}; var hw := 60. if v.big else 6.
@@ -128,15 +128,19 @@ func _eye_on_hull() -> Vector3:                                       ## a spot 
 
 func input(e: InputEvent) -> bool:                                    ## true: handled here
 	if not on: return false
-	if e is InputEventMouseMotion: yaw = wrapf(yaw - e.relative.x * .0024, -PI, PI); pitch = clampf(pitch - e.relative.y * .0024, -1.45, 1.45); return true
+	if e is InputEventMouseMotion: turn(e.relative); return true
 	if e is InputEventMouseButton: return e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.keycode == KEY_ESCAPE: leave(); return true
 		if e.physical_keycode == KEY_E and not main.st.me.get("fuse", 0) > 0:
-			if seated: seated = false; pos = chair + Vector3(-1.25, 0, 0); return true
-			if near_chair(): seated = true; vel = Vector3.ZERO; return true
+			if seat(): return true
 	return false
 
+func turn(d: Vector2) -> void: yaw = wrapf(yaw - d.x * .0024, -PI, PI); pitch = clampf(pitch - d.y * .0024, -1.45, 1.45)
+func seat() -> bool:                                                  ## up from the chair, or back into it
+	if seated: seated = false; pos = chair + Vector3(-1.25, 0, 0); return true
+	if near_chair(): seated = true; vel = Vector3.ZERO; return true
+	return false
 func near_chair() -> bool: return Vector2(pos.x - chair.x, pos.z - chair.z).length() < 1.9
 func room() -> String: return "bridge" if pos.x > -.9 else "corridor" if pos.x > -39.2 else "reactor"
 
@@ -174,7 +178,7 @@ func update(dt: float, m: Dictionary) -> void:
 	t += dt; var s := Vector2i(main.get_window().size); if vp.size != s: vp.size = s
 	if not m.alive and seated == false: seated = true; pos = chair
 	if seated: seat_k = minf(1, seat_k + dt * 3); pos = pos.lerp(chair, 1 - exp(-dt * 7)); bob = 0
-	else: seat_k = maxf(0, seat_k - dt * 3); walk(dt, Vector2(float(main.key(KEY_D)) - float(main.key(KEY_A)), float(main.key(KEY_W)) - float(main.key(KEY_S))), main.key(KEY_SHIFT))
+	else: seat_k = maxf(0, seat_k - dt * 3); walk(dt, Vector2(float(main.key(KEY_D)) - float(main.key(KEY_A)), float(main.key(KEY_W)) - float(main.key(KEY_S))) + main.pad, main.key(KEY_SHIFT) or main.pad.length() > .95)
 	for d in doors:
 		var want_: bool = absf(pos.x - d.x) < 2.6 and not seated; if want_ != d.want: d.want = want_; main.sfx.play("door", -6 if want_ else -10)
 		d.open = move_toward(d.open, 1. if want_ else 0., dt * 2.6); var e := smoothstep(0, 1, d.open) * 1.12; d.L[0].position.z = -e; d.L[1].position.z = e
@@ -299,11 +303,11 @@ class Panels extends Control:
 class Overlay extends Control:
 	var inside: Node
 	func _ready() -> void: set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
-	func mid(y: float, s: String, c: Color, z := 15) -> void: var f: Font = inside.main.hud.font; var p := Vector2((size.x - f.get_string_size(s, 0, -1, z).x) / 2, y); draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, 5, Color(0, 0, 0, .65)); draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, c)
+	func mid(y: float, s: String, c: Color, z := 15) -> void: s = HudBase.tt(s); var f: Font = inside.main.hud.font; var p := Vector2((size.x - f.get_string_size(s, 0, -1, z).x) / 2, y); draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, 5, Color(0, 0, 0, .65)); draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, z, c)
 	func _draw() -> void:
 		if not inside.on or inside.main.st.is_empty(): return
 		var m: Dictionary = inside.main.st.me; draw_circle(size / 2, 2, Color(.85, .93, .97, .5)); var y := size.y * .16
-		var said: Array = inside.main.hud.nav.said if inside.main.st.has("nav") else []; if said.size(): mid(30, said[0], Color(.83, .89, .92), 16); mid(52, said[1] + ("      " + said[2] if said[2] else ""), Color(.56, .83, .91), 14); if said[3]: mid(76, said[3], Color(.5, 1, .6), 15)
+		var said: Array = inside.main.hud.nav.said if inside.main.st.has("nav") else []; if said.size(): mid(30, said[0], Color(.83, .89, .92), 16); mid(52, said[1] + ("      " + said[2] if said[2] and not Gfx.touch else ""), Color(.56, .83, .91), 14); if said[3]: mid(76, said[3], Color(.5, 1, .6), 15)
 		if not m.alive: mid(y, "지휘실 상실", Color(1, .4, .3), 26); mid(y + 30, "아무 키나 눌러 다시 출격" if m.dead > 5 else "", Color(.8, .88, .92)); return
 		if m.dark > 0: mid(y, "정전 %.1f초" % m.dark, Color(1, .42, .32), 22); y += 30
 		if m.hot: mid(y, "과열: 무기와 특수 장비가 꺼졌습니다", Color(1, .6, .29), 18); y += 26
@@ -313,4 +317,5 @@ class Overlay extends Control:
 		var L: Array = inside.main.logs; var n := 0
 		for i in L.size(): var l: Array = L[L.size() - 1 - i]; var age: float = Net.now() - l[2]; if age < 4 and n < 3: mid(size.y * .80 - n * 22, l[0], Color(l[1], clampf(4 - age, 0, 1))); n += 1
 		mid(size.y - 48, "부함장 지휘 중" if m.get("xo", 0) else "부함장 대기: P로 맡기기", Color(.62, .95, .78, .8) if m.get("xo", 0) else Color(1, .68, .36, .9), 14)
+		if Gfx.touch: return
 		var s: String = "WASD 조타   Shift/Ctrl 추력   마우스 시선   E 일어서기   Tab 밖으로" if inside.seated else "E 지휘석에 앉기   Tab 밖으로" if inside.near_chair() else "WASD 걷기   Shift 달리기   Tab 밖으로"; mid(size.y - 24, s, Color(.72, .82, .88, .75), 14)

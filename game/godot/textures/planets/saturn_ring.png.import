@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfct8frqheu0"
 path.bptc="res://.godot/imported/saturn_ring.png-b0c908c2ea61984d3fcc35cc26cce866.bptc.ctex"
+path.astc="res://.godot/imported/saturn_ring.png-b0c908c2ea61984d3fcc35cc26cce866.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/planets/saturn_ring.png"
-dest_files=["res://.godot/imported/saturn_ring.png-b0c908c2ea61984d3fcc35cc26cce866.bptc.ctex"]
+dest_files=["res://.godot/imported/saturn_ring.png-b0c908c2ea61984d3fcc35cc26cce866.bptc.ctex", "res://.godot/imported/saturn_ring.png-b0c908c2ea61984d3fcc35cc26cce866.astc.ctex"]
 
 [params]
 

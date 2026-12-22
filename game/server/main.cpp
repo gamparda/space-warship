@@ -39,7 +39,7 @@ static std::string clean(std::string s) {
     return r.empty() ? "Captain" : r;
 }
 
-struct Player { Conn c; bool in = false; std::string from; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
+struct Player { Conn c; bool in = false, shown = false; std::string from; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
     Voyage* v = nullptr; bool travel = false, fresh = false; std::string key, name; Dest dest; int home = 0, homeSite = 0; std::set<int> been, done; };      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
 
 struct Server {
@@ -353,6 +353,13 @@ struct Server {
             if (o.size() == 4) p.cls = refitClass(Refit::code({o[0], o[1], o[2], o[3]}));
             if (o.size() == 8) if (BigRefit::Opt q; std::copy(o.begin(), o.end(), q.begin()), BigRefit::code(q) >= 0) p.cls = bigClass(BigRefit::code(q));
             return;
+        }
+        if (op == "show" && p.ship < 0) {                                        // a tablet has no server of its own to work out a refit: one answer for each connection
+            if (p.shown) return;
+            p.shown = true; std::string k; in >> k; int c = -1, code; if ((k.size() != 4 && k.size() != 8) || std::any_of(k.begin(), k.end(), [](char x) { return x < '0' || x > '3'; })) { p.c.closing = true; return; }
+            if (k.size() == 4) c = REFIT + Refit::code({k[0] - '0', k[1] - '0', k[2] - '0', k[3] - '0'}); else { BigRefit::Opt q; for (int i = 0; i < 8; i++) q[i] = k[i] - '0'; if ((code = BigRefit::code(q)) >= 0) c = BIG + code; }
+            if (c >= 0) { bool had = designs[c] != nullptr; if (c >= BIG) bigClass(c - BIG); else refitClass(c - REFIT); p.c.text(designMsg[c]); if (!had) { designs[c].reset(); designMsg[c].clear(); } }       // only looked at: do not keep it
+            return;                                                              // they hang up when they have it all: closing from here cut long answers short
         }
         if (op == "join" && p.ship < 0) {
             std::string n; std::getline(in, n); if (!n.empty()) n.erase(0, 1);

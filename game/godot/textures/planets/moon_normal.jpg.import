@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bty71u1sq2t26"
 path.bptc="res://.godot/imported/moon_normal.jpg-18ef37b3b3bca659d550856f04ed2d38.bptc.ctex"
+path.astc="res://.godot/imported/moon_normal.jpg-18ef37b3b3bca659d550856f04ed2d38.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/planets/moon_normal.jpg"
-dest_files=["res://.godot/imported/moon_normal.jpg-18ef37b3b3bca659d550856f04ed2d38.bptc.ctex"]
+dest_files=["res://.godot/imported/moon_normal.jpg-18ef37b3b3bca659d550856f04ed2d38.bptc.ctex", "res://.godot/imported/moon_normal.jpg-18ef37b3b3bca659d550856f04ed2d38.astc.ctex"]
 
 [params]
 

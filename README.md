@@ -10,6 +10,22 @@
 
 우분투에서 `~/space-warship`에 두고 사용자 서비스 `space-warship`으로 돌린다. 서버는 127.0.0.1:8095에서만 듣고, Caddy가 `wss://gampa.xyz/warship/ws`로 이어 준다(`game/deploy/caddy-apply.sh`). 게임 메뉴의 멀티플레이 버튼(함께 여행, 함께 전투)이 이 주소로 바로 접속한다. 암호는 없고, 한 인터넷 주소에서 6명, 모두 24명까지 들어온다. 다른 서버로 바꾸려면 `user://captain.cfg`의 `[server]`에 `host`를 적는다. 환경 변수 `SHIP_PASS`를 주면 암호를 요구한다.
 
+## 화면과 화질
+PC와 태블릿·휴대폰은 화면이 따로다. PC는 키와 버튼 줄(`hud.gd`), 터치는 조종간과 둥근 버튼(`touch.gd`)을 쓴다. PC에서 터치 화면을 보려면 `godot --path game/godot -- --touch 800`(태블릿), `--touch 430`(휴대폰)으로 켠다.
+
+화질은 시작 화면과 게임 중 Esc 메뉴에서 바꾼다(`gfx.gd`).
+
+| | 단계 |
+|---|---|
+| PC | 높음(1.5배로 그려 줄임, MSAA 4x, SMAA), 보통(MSAA 2x, FXAA), 성능(밖은 FSR2, 안은 75%) |
+| 터치 | 선명하게, 보통, 절전 30fps. 기기가 느려지면 해상도를 조금씩 낮춘다 |
+
+실내에서는 FSR2를 쓰지 않는다. 창밖이 검게 나온다.
+
+태블릿에는 서버 프로그램이 없어서 개조한 배의 성능은 접속할 서버에 `show 조합번호`로 물어본다.
+
+시험: `tests/touch.gd`(`--hands`), `tests/screens.gd`(`--screens`), `game/tests/test_show.mjs`.
+
 ## 자료 출처
 
 - 별: HYG v4.4, David Nash (astronexus), CC BY-SA 4.0. 고쳐 만든 `game/godot/data/galaxy.txt`, `stars.bin`도 같은 조건으로 쓴다.

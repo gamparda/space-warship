@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dj2s0xkipp7dp"
 path.bptc="res://.godot/imported/uranus.jpg-5b79846a9095f0f811715fbe604faeaa.bptc.ctex"
+path.astc="res://.godot/imported/uranus.jpg-5b79846a9095f0f811715fbe604faeaa.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/planets/uranus.jpg"
-dest_files=["res://.godot/imported/uranus.jpg-5b79846a9095f0f811715fbe604faeaa.bptc.ctex"]
+dest_files=["res://.godot/imported/uranus.jpg-5b79846a9095f0f811715fbe604faeaa.bptc.ctex", "res://.godot/imported/uranus.jpg-5b79846a9095f0f811715fbe604faeaa.astc.ctex"]
 
 [params]
 

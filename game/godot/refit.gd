@@ -34,22 +34,24 @@ static func title(o: Array) -> String:                     ## what the other cap
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; load_choice()
 	col.add_theme_constant_override("separation", 6); add_child(col); head.add_theme_font_size_override("font_size", 30); col.add_child(head)
-	prow.custom_minimum_size.x = 398; col.add_child(prow)
+	if Gfx.touch and not wide(): head.visible = false; col.add_theme_constant_override("separation", 3)
+	prow.custom_minimum_size.x = 398 if wide() else 476; col.add_child(prow)
 	for g in 4:
-		var l := Label.new(); l.text = SLOT[g]; l.add_theme_font_size_override("font_size", 17); l.add_theme_color_override("font_color", Hud.CY); col.add_child(l); var gr := GridContainer.new(); gr.columns = 2; gr.add_theme_constant_override("h_separation", 6); gr.add_theme_constant_override("v_separation", 6); col.add_child(gr); btn.append([])
+		var l := Label.new(); l.text = SLOT[g]; l.add_theme_font_size_override("font_size", 17 if wide() else 13); l.add_theme_color_override("font_color", Hud.CY); col.add_child(l); var gr := GridContainer.new(); gr.columns = 2 if wide() else 4; gr.add_theme_constant_override("h_separation", 6); gr.add_theme_constant_override("v_separation", 6); col.add_child(gr); btn.append([])
 		for k in 4:
-			var b := Button.new(); b.text = NAME[g][k]; b.toggle_mode = true; b.custom_minimum_size = Vector2(196, 36); gr.add_child(b); btn[g].append(b)
+			var b := Button.new(); b.text = NAME[g][k]; b.toggle_mode = true; b.custom_minimum_size = Vector2(196, 36) if wide() else Vector2(115, 38); b.add_theme_font_size_override("font_size", (16 if Gfx.touch else 14) if wide() else 13); gr.add_child(b); btn[g].append(b)
 			b.pressed.connect(_click.bind(g, k)); b.mouse_entered.connect(func(): hov = [g, k]); b.mouse_exited.connect(func(): hov = [])
 	var r := HBoxContainer.new(); col.add_child(r); go.text = "출격"; go.add_theme_font_size_override("font_size", 20); go.size_flags_horizontal = SIZE_EXPAND_FILL; r.add_child(go); go.pressed.connect(func(): launch.emit())
 	var bk := Button.new(); bk.text = "뒤로"; r.add_child(bk); bk.pressed.connect(func(): back.emit()); visible = false
 
+func wide() -> bool: return not Gfx.touch or get_viewport_rect().size.y > 620          # a phone lying on its side is not high enough for two columns
 func now() -> Array: return bopt if kind else opt
 func open(k := 0) -> void:
 	kind = k; visible = true; go.text = "이대로 개조" if main.started else "출격"; if main.started: var o: Array = main.net.design.get("opt", []); if k: bopt = o.map(func(x): return int(x))
 	if main.started and not k and main.net.design.get("opt", []).size() == 4: opt = main.net.design.opt.map(func(x): return int(x))
 	cur = {}; old = {}; head.text = "8 km 최종 함선 개조" if kind else "순양함 개조"
 	for c in prow.get_children(): c.free()
-	pre.clear(); var pl := Label.new(); pl.text = "추천 조합"; pl.add_theme_color_override("font_color", Hud.DIM.lightened(.3)); prow.add_child(pl)
+	pre.clear(); var pl := Label.new(); pl.text = "추천"; pl.add_theme_color_override("font_color", Hud.DIM.lightened(.3)); prow.add_child(pl)
 	for p in (BPRESET if kind else PRESET): var b := Button.new(); b.text = p[0]; b.toggle_mode = true; b.pressed.connect(func(): choose(p[1].duplicate())); prow.add_child(b); pre.append(b)
 	for g in 4: for i in 4: btn[g][i].text = (BNAME if kind else NAME)[g][i]
 	choose(now())
@@ -69,22 +71,38 @@ func load_choice() -> void:
 	if o is Array and o.size() == 8 and o.all(func(x): return x is int and x >= 0 and x < 4) and range(4).all(func(g): return o[g * 2] < o[g * 2 + 1]): bopt = o
 
 func choose(o: Array) -> void:
-	var d := Net.refit_design(o) if o.size() else Net.prototype()
-	if d.is_empty(): main.hud.message("전투 서버를 찾지 못해 개조할 수 없습니다")
+	_mark(o); var d := Net.refit_design(o) if o.size() else Net.prototype(); wish = o
+	if d.is_empty() and Net.alone():
+		var was := now(); var k0 := kind; _wear(o)
+		main.net.look(o, func(m: Dictionary) -> void:
+			if wish != o or kind != k0: return
+			if m.is_empty(): _wear(was)
+			_take(o, m))
+		return
+	_take(o, d)
+func _wear(o: Array) -> void:
+	if kind: bopt = o
+	else: opt = o
+func _take(o: Array, d: Dictionary) -> void:
+	if d.is_empty(): sorry = "서버에 닿지 못해 이 조합을 계산하지 못했습니다" if Net.alone() else "전투 서버를 찾지 못해 개조할 수 없습니다"
 	else:
+		sorry = ""
 		if cur.size(): old = cur
-		cur = d.stat; if kind: bopt = o
-		else: opt = o
+		cur = d.stat; _wear(o)
 		if not main.started: main.show_refit(d)
 		if OS.get_cmdline_user_args().is_empty(): var c := ConfigFile.new(); c.set_value("cruiser", "opt", opt); c.set_value("titan", "opt", bopt); c.save("user://refit.cfg")
-	for g in 4: for k in 4: btn[g][k].set_pressed_no_signal(now().is_empty() or (int(now()[g * 2]) == k or int(now()[g * 2 + 1]) == k) if kind else int(opt[g]) == k)
-	for i in pre.size(): pre[i].set_pressed_no_signal((BPRESET if kind else PRESET)[i][1] == now())
+	_mark(now())
+var wish: Array = []; var sorry := ""
+func _mark(q: Array) -> void:                            ## the buttons follow the finger at once, the numbers come when they are worked out
+	for g in 4: for k in 4: btn[g][k].set_pressed_no_signal(q.is_empty() or (int(q[g * 2]) == k or int(q[g * 2 + 1]) == k) if kind else int(q[g]) == k)
+	for i in pre.size(): pre[i].set_pressed_no_signal((BPRESET if kind else PRESET)[i][1] == q)
 
 func _process(_dt: float) -> void:
-	if visible: col.position = Vector2(48, maxf(16, (size.y - col.size.y) / 2)); queue_redraw()
+	if visible: col.reset_size(); col.position = Vector2(48 if wide() else 26, maxf(4, (size.y - col.size.y) / 2)); queue_redraw()
 
 func warnings() -> Array:
 	var w := []
+	if sorry: w.append(sorry)
 	if cur.is_empty(): return w
 	if cur.need > cur.power + .05: w.append("포탑을 모두 쉬지 않고 충전하려면 전력이 %.1f %s 모자랍니다. 그만큼 천천히 쏩니다" % [(cur.need - cur.power) / (1000. if kind else 1.), "TW" if kind else "GW"])
 	if cur.heat > cur.cool: w.append("최대 추력으로 계속 쏘면 과열됩니다. 가끔 추력을 줄이세요")
@@ -95,9 +113,11 @@ func warnings() -> Array:
 	return w
 
 func _draw() -> void:
-	var H: Hud = main.hud; var s := size; draw_rect(Rect2(28, 0, 440, s.y), Color(.01, .016, .024, .78))
-	if cur.is_empty(): return
-	var o := Vector2(s.x - 400, s.y * .5 - 230); var w := 372.; draw_rect(Rect2(o, Vector2(w, 300)), Hud.BG); draw_rect(Rect2(o, Vector2(w, 300)), Hud.LN, false, 1)
+	var H: Hud = main.hud; var s := size; draw_rect(Rect2(col.position.x - 20, 0, col.size.x + 40, s.y), Color(.01, .016, .024, .78))
+	if cur.is_empty():
+		if sorry: _para(H, Vector2(s.x - 400, base() + 20), sorry, Hud.OR, 372.)
+		return
+	var o := Vector2(s.x - 400, base()); var w := 372.; draw_rect(Rect2(o, Vector2(w, 300)), Hud.BG); draw_rect(Rect2(o, Vector2(w, 300)), Hud.LN, false, 1)
 	var bars := [["가속", "g", 4., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 2.6, ""], ["식히는 힘", "ht", 3.2, ""], ["포탑 화력", "guns", 3200., "초당 %d"]] if kind else [["가속", "g", 3., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 1.2, ""], ["식히는 힘", "ht", 2.6, ""], ["포탑 화력", "guns", 260., "초당 %d"]]; var y := 34.
 	for b in bars:
 		var v := []
@@ -124,5 +144,6 @@ func _draw() -> void:
 		H_txt(H, p + Vector2(10, 20), (BNAME if kind else NAME)[g][k], Hud.TX, 14); H_txt(H, p + Vector2(10, 40), "+ " + (BGAIN if kind else GAIN)[g][k], Hud.GR, 12); H_txt(H, p + Vector2(10, 59), "− " + (BCOST if kind else COST)[g][k], Hud.OR, 12)
 
 func H_txt(H: Hud, p: Vector2, t: String, c: Color, sz := 14) -> void: draw_string_outline(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, .6)); draw_string(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+func base() -> float: return size.y * .5 - 230 if size.y > 560 else 6.
 func _para(H: Hud, p: Vector2, t: String, c: Color, w: float) -> float:
-	draw_multiline_string(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, w, 13, -1, c); return p.y - (size.y * .5 - 230) + H.font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, w, 13).y
+	draw_multiline_string(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, w, 13, -1, c); return p.y - base() + H.font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, w, 13).y

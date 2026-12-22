@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dg4mq5t7ioqlj"
 path.bptc="res://.godot/imported/earth_day.jpg-fa5294169e1f0fb162ae65faf664ce65.bptc.ctex"
+path.astc="res://.godot/imported/earth_day.jpg-fa5294169e1f0fb162ae65faf664ce65.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/planets/earth_day.jpg"
-dest_files=["res://.godot/imported/earth_day.jpg-fa5294169e1f0fb162ae65faf664ce65.bptc.ctex"]
+dest_files=["res://.godot/imported/earth_day.jpg-fa5294169e1f0fb162ae65faf664ce65.bptc.ctex", "res://.godot/imported/earth_day.jpg-fa5294169e1f0fb162ae65faf664ce65.astc.ctex"]
 
 [params]
 

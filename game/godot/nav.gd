@@ -3,15 +3,15 @@ class_name NavUI extends HudBase
 const SITE := ["항구", "난파선", "구조 신호", "해적 소굴", "미확인 신호"]; const SRC := ["실제 측정값", "일부는 추정값", "가상의 행성"]; const AU := 1.496e11; const C := 2.998e8; const REACH := 10.
 const NO := {"dead": "함선이 움직일 수 없습니다", "hot": "과열 상태입니다. 식을 때까지 기다리세요", "dark": "정전 중에는 항행 장치를 켤 수 없습니다", "engine": "장치가 부서졌습니다. 수리를 기다리거나 항구를 찾으세요", "there": "이미 그곳에 있습니다", "far": "한 번에 10광년까지만 도약할 수 있습니다", "nowhere": "가까이에 항구가 없습니다", "foes": "적이 가까이 있어서 할 수 없습니다", "nothing": "작업정을 보낼 곳이 없습니다. 난파선 40 km 안으로 가세요", "busy": "지금은 할 수 없습니다"}
 var hud: Control; var mode := ""; var sel := ["", -1]; var star := -1; var route: Array = []; var been := {}; var done := {}; var home := [0, 0]; var asked := {}; var help_t := 0.
-var list := ItemList.new(); var find := LineEdit.new(); var go := Button.new(); var go2 := Button.new(); var swap := Button.new(); var shut := Button.new(); var box := VBoxContainer.new(); var side := VBoxContainer.new(); var area := Rect2()
+var list := ItemList.new(); var find := LineEdit.new(); var go := Button.new(); var go2 := Button.new(); var swap := Button.new(); var shut := Button.new(); var box := VBoxContainer.new(); var side := GridContainer.new(); var area := Rect2()
 var zoom := 0.; var mid_at := [0., 0., 0.]; var focus := ["t", 0]; var yaw := .6; var pit := .5; var reach := 26.; var eye := Vector3.ZERO; var hits: Array = []; var tag: Array = []; var flow := Vector3.ZERO; var was_at: Array = []; var was_md := 0; var speed_dir := Vector3.RIGHT
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = hud.font; box.position = Vector2(24, 76); add_child(box); add_child(side)
-	find.placeholder_text = "별 이름 찾기"; find.text_changed.connect(func(_t): _fill()); box.add_child(find); list.focus_mode = FOCUS_NONE; list.add_theme_font_size_override("font_size", 14); list.size_flags_vertical = SIZE_EXPAND_FILL; box.add_child(list)
+	find.placeholder_text = "별 이름 찾기"; find.text_changed.connect(func(_t): _fill()); box.add_child(find); list.focus_mode = FOCUS_NONE; list.add_theme_font_size_override("font_size", 16 if Gfx.touch else 14); list.add_theme_constant_override("v_separation", 14 if Gfx.touch else 4); list.size_flags_vertical = SIZE_EXPAND_FILL; box.add_child(list)
 	var sb := StyleBoxFlat.new(); sb.bg_color = BG; sb.border_color = LN; sb.set_border_width_all(1); sb.set_content_margin_all(8); list.add_theme_stylebox_override("panel", sb); list.add_theme_color_override("font_color", TX); list.item_selected.connect(func(i): _pick(list.get_item_metadata(i))); list.item_activated.connect(func(i): _pick(list.get_item_metadata(i)); _go(true))
-	for b in [go, go2, swap, shut]: b.focus_mode = FOCUS_NONE; side.add_child(b)
-	go.add_theme_font_size_override("font_size", 18); go.pressed.connect(func(): _go(true)); go2.pressed.connect(func(): _go(false)); swap.pressed.connect(func(): open("star" if mode == "sys" else "sys")); shut.text = "닫기  Esc"; shut.pressed.connect(close); _show()
+	for b in [go, go2, swap, shut]: b.focus_mode = FOCUS_NONE; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.clip_text = true; side.add_child(b)
+	go.add_theme_font_size_override("font_size", 18); go.pressed.connect(func(): _go(true)); go2.pressed.connect(func(): _go(false)); swap.pressed.connect(func(): open("star" if mode == "sys" else "sys")); shut.text = "닫기" if Gfx.touch else "닫기  Esc"; shut.pressed.connect(close); _show()
 
 func nav() -> Dictionary: return main.st.get("nav", {})
 func sys() -> Dictionary: return Space.systems[int(nav().get("sy", 0))]
@@ -21,12 +21,12 @@ func _show() -> void:
 	queue_redraw()
 func open(m: String) -> void:
 	if nav().is_empty(): return
-	if mode == "" and main.inside.on: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	mode = m; main.sfx.play("click"); swap.text = "별 지도  K" if m == "sys" else "항성계 지도  L"
+	if mode == "" and main.inside.on: main.grab(false)
+	mode = m; main.sfx.play("click"); swap.text = ("별 지도" if m == "sys" else "항성계 지도") + ("" if Gfx.touch else "  K" if m == "sys" else "  L")
 	if m == "sys": focus = ["t", 0]; zoom = 0.; sel = [nav().d, int(nav().di)] if nav().d in ["p", "n", "t"] else ["", -1]
 	else: star = route[0] if route.size() else star if star >= 0 and star != sys().id else -1; eye = sys().at; reach = 26.; find.text = ""
 	_show(); _fill()
-func close() -> void: if mode: mode = ""; find.release_focus(); _show(); if main.inside.on: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+func close() -> void: if mode: mode = ""; find.release_focus(); _show(); if main.inside.on: main.grab(true)
 func input(e: InputEvent) -> bool:                                   ## keys, before anybody else sees them
 	if not e is InputEventKey or not e.pressed or e.echo or nav().is_empty(): return false
 	var k: int = e.physical_keycode
@@ -36,10 +36,15 @@ func input(e: InputEvent) -> bool:                                   ## keys, be
 	if k == KEY_L: close() if mode == "sys" else open("sys"); return true
 	if k == KEY_J: drive(); return true
 	if k == KEY_H: work(); return true
-	if k == KEY_Y and asked.size(): main.net.send("go 1"); main.say("함께 갑니다", GR); asked = {}; return true
+	if k == KEY_Y and asked.size(): follow(); return true
 	return false
 
 # ------------------------------------------------------------------ orders
+func follow() -> void: main.net.send("go 1"); main.say("함께 갑니다", GR); asked = {}
+func press() -> void: work() if said.size() and String(said[2]).begins_with("H") else drive()          # the button on the strip, for fingers
+func zoom_by(k: float) -> void:                      ## two fingers on a map
+	if mode == "star": reach = clampf(reach / k, 5, 130)
+	else: zoom = clampf(zoom + log(k), -.5, 18)
 func drive() -> void:
 	var v: Dictionary = main.net.last().get("nav", {}); if v.is_empty(): return
 	if v.md == 1 or v.md == 3 or v.md == 2: main.net.send("cruise 0"); return
@@ -170,7 +175,7 @@ func _draw() -> void:
 	else: draw_rect(Rect2(Vector2.ZERO, size), Color(.008, .012, .018, .93)); _map_sys(v) if mode == "sys" else _map_star(v)
 
 func _strip(v: Dictionary) -> void:
-	var w := 520.; var o := Vector2(size.x / 2 - 60 - w / 2, 10); var s := sys(); var r := Rect2(o, Vector2(w, 60)); if not main.inside.on: panel(r)
+	var w: float = hud.cw; var o := Vector2(hud.cx - w / 2, 10); var s := sys(); var r := Rect2(o, Vector2(w, 60)); if not main.inside.on: panel(r)
 	var B: Array = s.bodies; var a := ""; var b := ""; var bar := -1.; var col := CY; var hint := ""
 	var d := [v.d, int(v.di)]; var near: String = brief(B[int(v.b)].name) if v.b >= 0 else ""; var alt: float = v.alt
 	match int(v.md):
@@ -188,11 +193,12 @@ func _strip(v: Dictionary) -> void:
 		3: a = "도약 준비: %s" % Space.systems[int(v.gl)].name; b = "적이 조준하고 있어 두 배 오래 걸립니다" if v.pin else "뱃머리를 맞추는 중" if v.mt >= v.mf - .02 else "%d초   %.1f광년" % [ceili(v.mf - v.mt), s.at.distance_to(Space.systems[int(v.gl)].at)]; bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
 		4: var g: Dictionary = Space.systems[int(v.gl)]; a = "도약 중"; b = "%s에서 %s까지 %.1f광년" % [s.name, g.name, s.at.distance_to(g.at) * (1. - v.mt / v.mf)]; bar = v.mt / v.mf
 	said = [a, b, hint, "%s 함장이 출발합니다.  Y 함께 가기" % asked.n if asked.size() else ""]; if main.inside.on: return
-	txt(o + Vector2(14, 24), a, TX, 17); txt(o + Vector2(14, 47), b, col, 14); var pt := "예비 부품 %d" % v.pa; txt(o + Vector2(w - 14 - font.get_string_size(pt, 0, -1, 13).x, 22), pt, DIM.lightened(.3), 13)
+	var tw := w - 28 - (66. if hint and Gfx.touch else 0.); fit_txt(o + Vector2(14, 24), a, tw - (0. if Gfx.touch else 90.), TX, 17); fit_txt(o + Vector2(14, 47), b, tw - (0. if Gfx.touch or not hint else 90.), col, 14); if Gfx.touch: hint = ""
+	var pt := "예비 부품 %d" % v.pa; if not Gfx.touch: txt(o + Vector2(w - 14 - font.get_string_size(pt, 0, -1, 13).x, 22), pt, DIM.lightened(.3), 13)
 	if hint: var hw := font.get_string_size(hint, 0, -1, 14).x; draw_rect(Rect2(o + Vector2(w - 30 - hw, 31), Vector2(hw + 18, 22)), Color(.09, .24, .31, .95)); txt(o + Vector2(w - 21 - hw, 47), hint, TX, 14)
 	if bar >= 0: draw_rect(Rect2(o + Vector2(0, 57), Vector2(w * clampf(bar, 0, 1), 3)), col)
 	if asked.size(): mid(o + Vector2(w / 2, 84), "%s 함장이 %s 출발합니다.  Y 함께 가기" % [asked.n, "%s(으)로" % Space.systems[asked.to].name if asked.to >= 0 else "곧"], GR, 16)
-	if v.b >= 0 and v.md < 2 and alt < B[int(v.b)].stop * .6: mid(Vector2(size.x / 2, size.y * .3), "고도 %s   올라가세요" % far(alt), RD if alt < B[int(v.b)].stop * .3 else OR, 20)
+	if v.b >= 0 and v.md < 2 and alt < B[int(v.b)].stop * .6: mid(Vector2(hud.cx, size.y * .3), "고도 %s   올라가세요" % far(alt), RD if alt < B[int(v.b)].stop * .3 else OR, 20)
 
 func _wreck(v: Dictionary) -> int:
 	var N: Array = sys().sites
@@ -201,7 +207,7 @@ func _wreck(v: Dictionary) -> int:
 
 func _marks(v: Dictionary) -> void:                  ## names of what can be seen or flown to
 	if v.md == 4: return
-	var c: Camera3D = main.cam; var s := sys(); var L := []; var d := [v.d, int(v.di)]; var fight: bool = v.foe > 0; var used: Array[Rect2] = [Rect2(size.x / 2 - 320, 0, 520, 74)]
+	var c: Camera3D = main.cam; var s := sys(); var L := []; var d := [v.d, int(v.di)]; var fight: bool = v.foe > 0; var used: Array[Rect2] = [Rect2(hud.cx - hud.cw / 2, 0, hud.cw, 74)]
 	for i in s.stars.size(): L.append([2., "t", i, s.stars[i].p, s.stars[i].r])
 	for i in s.bodies.size(): var b: Dictionary = s.bodies[i]; var g := Space.gap(b.p, v.at); if b.parent < 0 or g < b.a * 6 or g < b.r * 200: L.append([1. if b.parent < 0 else 1.5, "p", i, b.p, b.r])
 	for i in s.sites.size(): L.append([.5, "n", i, s.sites[i].p, 0.])
@@ -230,7 +236,10 @@ func brackets_(p: Vector2, r: float, c: Color) -> void: for a in [Vector2(-1, -1
 
 # ------------------------------------------------------------------ the maps
 func _place() -> void:
-	box.size = Vector2(300, size.y - 100); side.size = Vector2(300, 0); side.position = Vector2(size.x - 324, size.y - 24 - side.get_combined_minimum_size().y); area = Rect2(344, 76, size.x - 344 - 348, size.y - 100)
+	var e: Array = hud.tui.edge if hud.tui else [24., 0., 24., 24.]; PW = clampf(size.x * .27, 220, 300) if hud.tui else 300.; X0 = maxf(e[0], 16 if hud.tui else 24); X1 = size.x - maxf(e[2], 16 if hud.tui else 24) - PW
+	side.columns = 2 if size.y < 560 else 1; go.add_theme_font_size_override("font_size", 18 if size.y >= 560 else 15); for b in [go2, swap, shut]: if size.y < 560: b.add_theme_font_size_override("font_size", 13)
+	box.position = Vector2(X0, 76); box.size = Vector2(PW, size.y - 76 - e[3]); side.size = Vector2(PW, 0); side.position = Vector2(X1, size.y - e[3] - side.get_combined_minimum_size().y); area = Rect2(X0 + PW + 16, 76, X1 - X0 - PW - 32, size.y - 76 - e[3])
+var PW := 300.; var X0 := 24.; var X1 := 0.
 func _fill() -> void:
 	list.clear(); _place()
 	if mode == "sys":
@@ -249,18 +258,20 @@ func _fill() -> void:
 	_side()
 func _side() -> void:
 	if mode == "": return
-	if mode == "sys": go.text = "출발"; go2.text = "목적지로만 지정"; go.disabled = sel[1] < 0 or nav().md in [3, 4]; go2.disabled = sel[1] < 0; go2.visible = true
-	elif mode == "star": route_t = path(sys().id, star) if star >= 0 and star != sys().id else []; go.text = "도약 시작" if route_t.size() < 2 else "첫 도약 시작"; go2.text = "경로로만 지정"; go.disabled = route_t.is_empty() or nav().md in [3, 4]; go2.disabled = route_t.is_empty()
+	if mode == "sys": go.text = "출발"; go2.text = "목적지 지정" if Gfx.touch else "목적지로만 지정"; go.disabled = sel[1] < 0 or nav().md in [3, 4]; go2.disabled = sel[1] < 0; go2.visible = true
+	elif mode == "star": route_t = path(sys().id, star) if star >= 0 and star != sys().id else []; go.text = "도약 시작" if route_t.size() < 2 else "첫 도약 시작"; go2.text = "경로 지정" if Gfx.touch else "경로로만 지정"; go.disabled = route_t.is_empty() or nav().md in [3, 4]; go2.disabled = route_t.is_empty()
 	for i in list.item_count: if list.get_item_metadata(i) == (sel if mode == "sys" else star): list.select(i)
 	queue_redraw()
 var route_t: Array = []; var said: Array = []; var zone := -1.
 
-func _head(t: String, sub: String) -> void: txt(Vector2(24, 40), t, TX, 26); txt(Vector2(24, 62), sub, DIM.lightened(.3), 13)
+func _head(t: String, sub: String) -> void: txt(Vector2(X0, 40), t, TX, 26); fit_txt(Vector2(X0, 62), sub, size.x - 2 * X0, DIM.lightened(.3), 13)
 func _info(L: Array) -> void:                        ## lines on the right: [text, colour, size]
-	var o := Vector2(size.x - 324, 76); var h := side.position.y - 90 - o.y; panel(Rect2(o, Vector2(300, h + 4))); var y := 28.
+	var o := Vector2(X1, 76); var h := side.position.y - 14 - o.y; panel(Rect2(o, Vector2(PW, h + 4))); var y := 28.
 	for l in L:
 		if y > h - 8: break
-		var hh := font.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, 272, l[2]).y; draw_multiline_string(font, o + Vector2(14, y), l[0], HORIZONTAL_ALIGNMENT_LEFT, 272, l[2], -1, l[1]); y += hh + 5
+		var hh := font.get_multiline_string_size(l[0], HORIZONTAL_ALIGNMENT_LEFT, PW - 28, l[2]).y
+		if y + hh - l[2] > h - 6: break
+		draw_multiline_string(font, o + Vector2(14, y), l[0], HORIZONTAL_ALIGNMENT_LEFT, PW - 28, l[2], -1, l[1]); y += hh + 5
 
 func _map_sys(v: Dictionary) -> void:
 	var s := sys(); _head(s.name, "휠 확대   끌기 이동   누르면 고르기   두 번 누르면 그 둘레로"); hits.clear(); tag.clear(); draw_rect(area, LN, false, 1); var c := area.get_center(); var most := 1e9
@@ -286,7 +297,7 @@ func _map_sys(v: Dictionary) -> void:
 	var sc := 160. / k; txt(Vector2(area.position.x + 14, area.end.y - 26), far(sc), DIM.lightened(.3), 12); draw_line(Vector2(area.position.x + 14, area.end.y - 16), Vector2(area.position.x + 174, area.end.y - 16), DIM, 1.5)
 	var I := []
 	if sel[1] < 0: I = [[s.name, TX, 20], ["%.1f광년   위험도 %d / 5" % [s.at.length(), s.danger] if s.id else "태양계   위험도 %d / 5" % s.danger, DIM.lightened(.3), 14], ["행성 %d개   위성 %d개   들를 곳 %d군데" % [s.bodies.filter(func(b): return b.parent < 0).size(), s.bodies.filter(func(b): return b.parent >= 0).size(), s.sites.size()], TX, 14], ["왼쪽 목록이나 지도에서 갈 곳을 고르세요", CY, 14]]
-	else: I = _about(s, sel); I.append(["거리 %s\n가는 데 약 %s" % [far(left(sel)), clock(eta(sel) + 10)], GR, 14])
+	else: I = _about(s, sel); I.insert(2, ["거리 %s\n가는 데 약 %s" % [far(left(sel)), clock(eta(sel) + 10)], GR, 14])
 	_info(I)
 func _ring(c: Vector2, r: float, col: Color) -> void: draw_arc(c, r, 0, TAU, clampi(int(r * .6), 48, 360), col, 1, true)
 func _about(s: Dictionary, d: Array) -> Array:
@@ -313,7 +324,7 @@ func _map_star(v: Dictionary) -> void:
 	for q in [2, 1, 0]:
 		for e in L:
 			var s: Dictionary = e[1]; var rank := 2 if s.id == star or s.id == cur.id or s.id in way else 1 if e[3] <= REACH else 0; if rank != q or (rank == 0 and (reach > 14 and s.stars[0].lum < .3 or tag.size() > 60)): continue
-			var r := Rect2(e[2] + Vector2(9, -9), Vector2(font.get_string_size(s.name, 0, -1, 12).x, 16)); if rank < 2 and tag.any(func(x): return x.intersects(r)): continue
+			var r := Rect2(e[2] + Vector2(9, -9), Vector2(font.get_string_size(s.name, 0, -1, 12).x, 16)); if rank < 2 and (not area.encloses(r) or tag.any(func(x): return x.intersects(r))): continue
 			tag.append(r); txt(r.position + Vector2(0, 13), s.name, OR if s.id == cur.id else GR if s.id == star else TX if rank else Color(DIM, .9), 12 if rank < 2 else 14)
 	if star >= 0: for e in L: if e[1].id == star: brackets_(e[2], 13, GR)
 	txt(area.position + Vector2(14, area.size.y - 14), "별 %d개 중 가 본 곳 %d군데   밝은 점은 가까운 별" % [S.size(), been.size()], DIM.lightened(.3), 12)

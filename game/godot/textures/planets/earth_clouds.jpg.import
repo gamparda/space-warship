@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b00sbj3cchgyt"
 path.bptc="res://.godot/imported/earth_clouds.jpg-c77abd8dfa5a4c942ddd35133eb33371.bptc.ctex"
+path.astc="res://.godot/imported/earth_clouds.jpg-c77abd8dfa5a4c942ddd35133eb33371.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://textures/planets/earth_clouds.jpg"
-dest_files=["res://.godot/imported/earth_clouds.jpg-c77abd8dfa5a4c942ddd35133eb33371.bptc.ctex"]
+dest_files=["res://.godot/imported/earth_clouds.jpg-c77abd8dfa5a4c942ddd35133eb33371.bptc.ctex", "res://.godot/imported/earth_clouds.jpg-c77abd8dfa5a4c942ddd35133eb33371.astc.ctex"]
 
 [params]
 

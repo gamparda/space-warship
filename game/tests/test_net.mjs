@@ -15,16 +15,16 @@ const a = await client('하늘"<b>'), b = await client('BRAVO');
 ok(await until(() => a.s && b.s && a.id && b.id && a.d, 2000), 'both joined'); await wait(400);
 let t = () => a.s.trk.find(x => x.i === b.id), u = () => b.s.trk.find(x => x.i === a.id);
 ok(t() && t().l === 1 && !t().p && !t().q && !t().n, 'passive contact: bearing only, no position leaked'); ok(!a.masks[b.id], 'no damage data leaked');
-a.send('target ' + b.id); a.send('radar 1'); a.send('free 1');
+a.send('target ' + b.id); a.send('radar 1');
 ok(await until(() => t()?.l >= 3, 15000), 'radar lock reaches fire solution'); ok(!!a.masks[b.id] && t().q, 'hull image arrives with the solution'); ok(!t().mods, 'internals still hidden');
 ok(u().l < 3 && !u().n, 'the target has no solution on us');
+ok(u()?.n === '하늘b' || b.s.trk.every(x => !x.n), 'name is sanitised'); b.send('radar 1'); b.send('target ' + a.id); ok(await until(() => u()?.n, 15000) && u().n === '하늘b', `name seen as ${u()?.n}`); b.send('radar 0'); a.send('free 1');          // before the first shot: later its power or the whole ship may be gone
 const n0 = a.n; await wait(1000); const rate = a.n - n0; ok(rate >= 17 && rate <= 23, `snapshot rate ${rate}/s`);
 for (const m of ['thr nan', 'thr 1e999', 'aim 0 0 0', 'aim inf 1 1', 'aim', 'part 99999', 'part -7', 'target 4242', 'zzz', '', 'x'.repeat(4000), 'respawn', 'join again']) a.send(m);
 await raw(up + '\r\n' + '\xff\xff\xff\xff'); await raw('\0'.repeat(20000)); for (let i = 0; i < 2000; i++) b.send('ping');
 a.send('target ' + b.id); await wait(500); ok([...a.s.me.p, ...a.s.me.q].every(Number.isFinite), 'survives garbage and floods');
 ok(await until(() => a.ev.some(e => e.y === 'hit' && e.o === b.id) && b.ev.some(e => e.y === 'hit' && e.o === b.id), 25000), 'turret hits are seen by both sides');
 ok(await until(() => t()?.l === 4 && t().mods, 15000), 'component lock reveals modules');
-ok(u()?.n === '하늘b' || b.s.trk.every(x => !x.n), 'name is sanitised'); b.send('radar 1'); b.send('target ' + a.id); ok(await until(() => u()?.n, 15000) && u().n === '하늘b', `name seen as ${u()?.n}`);
 a.send('gun 1'); await until(() => a.s.me.gerr >= 0 && a.s.me.gerr < 3e-4, 45000); a.send('spinal');
 ok(await until(() => a.ev.some(e => e.y === 'spinal'), 5000), 'spinal gun fires'); ok(await until(() => a.s.me.dark > 0, 500), 'blackout follows'); ok(await until(() => b.ev.some(e => e.y === 'hit' && e.sp), 12000), 'spinal hit lands');
 b.w.close(); ok(await until(() => !t(), 2000), 'disconnect removes the ship'); a.w.close(); await wait(200);

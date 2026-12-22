@@ -9,21 +9,21 @@ var yaw := .5; var pitch := .25; var dist := 520.; var dist_now := 900.; var sha
 var env: Environment; var sun := DirectionalLight3D.new(); var U := 1.; var my_id := -1; var ph := {}; var ghosts: Array = []; var title := [null, null]; var fades: Array = []; var tick_t := 0.; var beep_t := 0.; var rush := 0.; var helm := Vector2.ZERO; var thr_t := 0.; var thr_sent := 0.; var was_bow := 0.; var tipped := false; var was_tgt := -1; var killed := -1; var was_warp := 0.; var aimed := {}; var stars := {}
 
 func _ready() -> void:
-	Interior.globals(); ShipView.load_parts(); add_child(net); add_child(sfx); fx = FX.new(); add_child(fx)
-	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680)
+	Gfx.start(); Interior.globals(); ShipView.load_parts(); add_child(net); add_child(sfx); fx = FX.new(); add_child(fx)
+	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680); get_window().content_scale_factor = TouchUI.scale_for(get_window()) if Gfx.touch else 1.; if Gfx.touch: get_window().size_changed.connect(func(): get_window().content_scale_factor = TouchUI.scale_for(get_window())); Input.emulate_touch_from_mouse = not OS.has_feature("mobile")
 	sun.look_at_from_position(SUN * 10, Vector3.ZERO); sun.light_energy = 3.4; sun.light_color = Color(1, .95, .87); sun.light_angular_distance = .3; sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = .08; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .45; add_child(sun)
 	add_child(space); space.main = self; fill.look_at_from_position(Vector3(.62, -.52, -.59) * 10, Vector3.ZERO); fill.light_energy = .26; fill.light_color = Color(.52, .69, 1); fill.light_specular = .3; add_child(fill)
 	env = Environment.new(); var sky := Sky.new(); sky.sky_material = space.sky; sky.radiance_size = Sky.RADIANCE_SIZE_256; sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY; env.sky = sky; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.55, .68, .9); env.ambient_light_energy = .2; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.15; env.glow_enabled = true; env.glow_intensity = .55; env.glow_strength = 1.; env.glow_bloom = 0.; env.glow_hdr_threshold = 1.1; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.ssao_enabled = true; env.ssao_radius = 5.; env.ssao_intensity = 2.2; env.ssao_power = 1.4; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.06
+	env.ssao_enabled = not Gfx.touch; env.ssao_radius = 5.; env.ssao_intensity = 2.2; env.ssao_power = 1.4; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.06
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	for c in [cam, zoom_cam]: c.near = 2.; c.far = 3e5; c.fov = 50
 	add_child(cam); cam.current = true; cam.cull_mask = 5          # layer 2: predictions, only on the target screen
 	zoom.size = Vector2i(460, 460); zoom.msaa_3d = Viewport.MSAA_4X; zoom.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(zoom); zoom.world_3d = get_viewport().find_world_3d(); zoom.add_child(zoom_cam); zoom_cam.current = true; zoom_cam.cull_mask = 3; zoom_cam.near = 40.
 	var layer := CanvasLayer.new(); add_child(layer); hud = Hud.new(); hud.main = self; layer.add_child(hud); inside = Interior.new(); inside.main = self; add_child(inside)
-	net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.note.connect(func(k, v): hud.nav.note(k, v)); net.refuse.connect(func(k, w): hud.nav.refuse(k, w)); net.ask.connect(func(n, i): hud.nav.ask(n, i)); net.logbook.connect(func(m): hud.nav.log_(m)); net.refitted.connect(_refitted)
+	Gfx.apply(self); net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.note.connect(func(k, v): hud.nav.note(k, v)); net.refuse.connect(func(k, w): hud.nav.refuse(k, w)); net.ask.connect(func(n, i): hud.nav.ask(n, i)); net.logbook.connect(func(m): hud.nav.log_(m)); net.refitted.connect(_refitted)
 	net.lost.connect(func(w): inside.leave(); hud.message(w))
 	# title backdrop
 	for c in 2: var v := ShipView.new(); add_child(v); v.setup(JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % ["design", "titan"][c]))); title[c] = v
@@ -41,6 +41,8 @@ func _ready() -> void:
 	if a.has("--dock"): var d7: Node = load("res://tests/dock.gd").new(); d7.main = self; add_child(d7)
 	if a.has("--inside"): var d8: Node = load("res://tests/inside.gd").new(); d8.main = self; add_child(d8)
 	if a.has("--doors"): var dD: Node = load("res://tests/doors.gd").new(); dD.main = self; add_child(dD)
+	if a.has("--hands"): var dH: Node = load("res://tests/touch.gd").new(); dH.main = self; add_child(dH)
+	if a.has("--screens"): var dC: Node = load("res://tests/screens.gd").new(); dC.main = self; add_child(dC)
 	if a.has("--refits"): add_child(load("res://tests/refits.gd").new())
 	if a.has("--pick"): var d6: Node = load("res://tests/pick.gd").new(); d6.main = self; add_child(d6)
 	if a.has("--helm"): var d5: Node = load("res://tests/helm.gd").new(); d5.main = self; add_child(d5)
@@ -85,7 +87,7 @@ func say(t: String, c := Color(.8, .88, .92)) -> void:
 	if logs.size() > 9: logs.pop_front()
 
 func _process(dt: float) -> void:
-	frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
+	Gfx.watch(self, dt); frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
 	st = net.state() if started else {}; _around(dt)
 	if st.is_empty():
 		yaw = -.95 + sin(Net.now() * .05) * .25; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * 110 * U * 1.25; cam.look_at_from_position(-f0 * 400 * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); cam.look_at_from_position(-f0 * 430 * (27. if U > 2 else 1.), Vector3(0, -22, 0) * U); for v in title: if v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
@@ -159,12 +161,17 @@ func officer(k: int, v: int) -> void:
 		12: s = "어뢰 %d발 발사" % v
 	if s: say("부함장: " + s, XOC)
 
+var pad := Vector2.ZERO                               # the stick on a touch screen
+func grab(v: bool) -> void: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if v and not Gfx.touch else Input.MOUSE_MODE_VISIBLE
+func near_dist() -> float: return 150 * U * (.35 if U > 2 else 1.)
+func turn_view(d: Vector2) -> void: yaw -= d.x * .004; pitch = clampf(pitch - d.y * .004, -1.5, 1.5)
+func quit_battle() -> void: net.quit_server(); get_tree().reload_current_scene()
 func key(k: int) -> bool: return Input.is_physical_key_pressed(k)
 func _helm(dt: float, m: Dictionary) -> void:
 	## held keys: WASD turn the ship, Shift and Ctrl move the throttle, which stays where it is left
-	var h := Vector2(float(key(KEY_D)) - float(key(KEY_A)), float(key(KEY_W)) - float(key(KEY_S))) if m.alive and (not inside.on or inside.seated) and not hud.nav.typing() else Vector2.ZERO
+	var h := Vector2(float(key(KEY_D)) - float(key(KEY_A)), float(key(KEY_W)) - float(key(KEY_S))) + pad if m.alive and (not inside.on or inside.seated) and not hud.nav.typing() else Vector2.ZERO
 	if h != helm:
-		helm = h; net.send("turn %.1f %.1f" % [h.y, h.x])
+		helm = h; net.send("turn %.1f %.1f" % [clampf(h.y, -1, 1), clampf(h.x, -1, 1)])
 		if h != Vector2.ZERO and not tipped and net.design.get("tech", 0) and not m.inertia: tipped = true; say("이 함선은 무거워 천천히 돕니다. 2 관성 저장을 켜면 훨씬 빨라집니다")
 	var b: Vector3 = m.rot * Vector3.RIGHT; var by := atan2(-b.z, b.x)
 	if m.get("man", 0) and absf(b.y) < .95: yaw += wrapf(by - was_bow, -PI, PI)      # the view comes round with the ship
@@ -410,18 +417,29 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and started: inside.toggle(); return
 	if e is InputEventKey and e.pressed and started:
 		if e.keycode == KEY_ESCAPE and not e.echo:
-			if Net.now() - esc_t < 2.5: net.quit_server(); get_tree().reload_current_scene(); return
-			esc_t = Net.now(); say("Esc를 한 번 더 누르면 출격 준비 화면으로 돌아갑니다")
+			if Net.now() - esc_t < 2.5 and hud.sheet.visible: quit_battle(); return
+			if hud.helpp.visible: hud.help(false); return
+			esc_t = Net.now(); hud.pause(not hud.sheet.visible); return
 		if e.keycode == KEY_F11: get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
 		var k: String = KEYS.get(e.physical_keycode, "")
 		if k and not e.echo: act(k)
-	elif e is InputEventMouseMotion and e.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT): yaw -= e.relative.x * .004; pitch = clampf(pitch - e.relative.y * .004, -1.5, 1.5)
+	elif e is InputEventMouseMotion and e.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT): turn_view(e.relative)
 	elif e is InputEventMouseButton and e.pressed:
 		if e.button_index == MOUSE_BUTTON_MIDDLE and st.size():
 			var id := hud.ahead()
 			if id >= 0: net.send("target %d" % id); sfx.play("click")
 			else: say("보고 있는 쪽에 탐지된 적이 없습니다")
-		elif e.button_index == MOUSE_BUTTON_WHEEL_UP: dist = maxf(150 * U * (.35 if U > 2 else 1.), dist * .88)
+		elif e.button_index == MOUSE_BUTTON_WHEEL_UP: dist = maxf(near_dist(), dist * .88)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: dist = minf(4000 * U, dist * 1.13)
 
-func _notification(w: int) -> void: if w == NOTIFICATION_WM_CLOSE_REQUEST or w == NOTIFICATION_PREDELETE: net.quit_server() if is_instance_valid(net) else null
+func back() -> void:                                 ## the back gesture of a phone: out of whatever is open
+	if hud.helpp.visible: hud.help(false)
+	elif hud.credit.visible: hud.credit.visible = false
+	elif hud.dock.visible: hud.dock.back.emit()
+	elif hud.nav.mode: hud.nav.close()
+	elif inside.on: inside.leave()
+	elif started: hud.pause(not hud.sheet.visible)
+	else: get_tree().quit()
+func _notification(w: int) -> void:
+	if w == NOTIFICATION_WM_GO_BACK_REQUEST: back()
+	elif w == NOTIFICATION_WM_CLOSE_REQUEST or w == NOTIFICATION_PREDELETE: if is_instance_valid(net): net.quit_server()

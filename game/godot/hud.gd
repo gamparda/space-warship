@@ -1,10 +1,15 @@
 class_name Hud extends HudBase
 const LVL := ["", "1 탐지", "2 추적", "3 사격 해법", "4 부위 락온"]
-const BTN := [["target", "표적 전환", "T"], ["threat", "위협 지정", "Q"], ["look", "표적 보기", "C"], ["radar", "레이더", "R"], ["free", "포탑 사격", "G"], ["gun", "기수 추적", "B"], ["spinal", "주포 발사", "Space"], ["aim", "함수를 시선으로", "F"], ["match", "상대속도 맞춤", "V"], ["full", "최대 추력", "X"], ["cut", "추력 끄기", "Z"], ["missile", "미사일", "M"], ["field", "왜곡장", "1"], ["inertia", "관성 저장", "2"], ["nano", "나노 재건", "3"], ["phantom", "허상 함대", "4"], ["oracle", "예측핵", "5"], ["warp", "워프", "6"], ["jam", "전파 방해", "7"], ["xo", "부함장", "P"], ["inside", "함선 안으로", "Tab"], ["torp", "어뢰 발사", "N"], ["eject", "원자로 떼어 내기", "E"]]
+## id, short word, key, what it does; one line a group
+const BTN := [[["target", "다음 표적", "T", "표적을 차례로 바꿉니다"], ["threat", "위협 지정", "Q", "지금 우리를 노리는 적을 표적으로 잡습니다"], ["look", "표적 보기", "C", "표적 쪽으로 시선을 돌립니다"], ["radar", "레이더", "R", "거리를 잽니다. 내 방향이 드러납니다"]],
+	[["spinal", "주포", "Space", "정렬되면 쏩니다"], ["missile", "미사일", "M", "락온한 적들에게 나눠 쏩니다"], ["torp", "어뢰", "N", "느리지만 아주 강합니다"], ["free", "포탑 사격", "G", "포탑이 알아서 쏩니다"]],
+	[["gun", "기수 추적", "B", "뱃머리가 표적을 따라갑니다"], ["aim", "시선으로", "F", "보는 방향으로 뱃머리를 돌립니다"], ["match", "속도 맞춤", "V", "표적과 속도를 맞춥니다"], ["full", "최대 추력", "X", ""], ["cut", "추력 끄기", "Z", ""]],
+	[["field", "왜곡장", "1", "주포탄을 휘게 합니다"], ["inertia", "관성 저장", "2", "빨리 돕니다. 빚진 만큼 열이 됩니다"], ["nano", "나노 재건", "3", "부서진 곳을 다시 짓습니다"], ["phantom", "허상", "4", "적의 조준을 흐립니다"], ["oracle", "예측핵", "5", "적의 움직임을 미리 봅니다"], ["warp", "워프", "6", "표적을 보고 누르면 표적 곁으로, 아니면 보는 방향으로 갑니다"], ["jam", "전파 방해", "7", "적의 락온을 늦춥니다"]],
+	[["xo", "부함장", "P", "방어와 사격을 부함장에게 맡깁니다"], ["inside", "함선 안", "Tab", "함교로 들어갑니다"], ["eject", "원자로 분리", "E", "폭주한 보조 원자로를 떼어 냅니다"]]]
 const TOG := ["radar", "free", "gun", "match", "field", "inertia", "nano", "oracle", "jam", "xo"]
 var dock := RefitUI.new(); var fit := Label.new(); var fitb := Button.new()
 var nav := NavUI.new(); var trip := Button.new(); var tripn := Button.new(); var docked := false; var big := false; var pcls := -1; var pick := [1, 0]
-var side := HudSide.new(); var side_at := -1.; var menu: Control; var bar := HFlowContainer.new(); var parts := HFlowContainer.new(); var tex := TextureRect.new(); var btn := {}; var pbtn := {}; var note := ""; var sig := ""; var fps := 60.
+var side := HudSide.new(); var side_at := -1.; var menu: Control; var bar := HFlowContainer.new(); var parts := HFlowContainer.new(); var tex := TextureRect.new(); var btn := {}; var pbtn := {}; var tui: TouchUI; var sheet := PanelContainer.new(); var helpp := PanelContainer.new(); var cx := 0.; var cw := 520.; var sco := Vector2(130, 128); var sR := 108.; var note := ""; var sig := ""; var fps := 60.
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "sans-serif"])
@@ -14,50 +19,77 @@ func _ready() -> void:
 		if s[0] in ["normal", "focus"]: th.set_stylebox(s[0], "LineEdit", b)
 	th.set_color("font_color", "Button", TX); th.set_color("font_disabled_color", "Button", Color(.35, .4, .43)); theme = th
 	tex.texture = main.zoom.get_texture(); tex.mouse_filter = MOUSE_FILTER_IGNORE; tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tex.show_behind_parent = true; side.main = main; side.font = font; side.hud = self; side.show_behind_parent = true; side.mouse_filter = MOUSE_FILTER_IGNORE; add_child(side); add_child(tex); add_child(bar); add_child(parts); bar.alignment = FlowContainer.ALIGNMENT_CENTER; bar.mouse_filter = MOUSE_FILTER_IGNORE; parts.mouse_filter = MOUSE_FILTER_IGNORE
-	for b in BTN: var k := Button.new(); k.text = "%s  %s" % [b[1], b[2]]; k.focus_mode = FOCUS_NONE; k.toggle_mode = b[0] in TOG; k.pressed.connect(main.act.bind(b[0])); bar.add_child(k); btn[b[0]] = k
+	bar.add_theme_constant_override("h_separation", 16); bar.add_theme_constant_override("v_separation", 6)
+	for g in BTN:
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 3); h.mouse_filter = MOUSE_FILTER_IGNORE; bar.add_child(h)
+		for b in g: var k := Slot.new(b[0], b[1], b[2], b[3], font); k.toggle_mode = b[0] in TOG; k.pressed.connect(main.act.bind(b[0])); h.add_child(k); btn[b[0]] = k
+	if Gfx.touch: th.default_font_size = 16; for q in ["normal", "hover", "pressed", "hover_pressed", "disabled"]: var y: StyleBoxFlat = th.get_stylebox(q, "Button"); y.content_margin_top = 10; y.content_margin_bottom = 10; y.content_margin_left = 14; y.content_margin_right = 14
+	if Gfx.touch: th.set_stylebox("hover", "Button", th.get_stylebox("normal", "Button")); th.set_stylebox("hover_pressed", "Button", th.get_stylebox("pressed", "Button"))          # a finger leaves no pointer behind
 	nav.main = main; nav.hud = self; add_child(nav); _menu(); dock.main = main; add_child(dock); dock.back.connect(func(): dock.visible = false; if not main.started: menu.visible = true; note = ""; _fit())
-	dock.launch.connect(func(): dock.visible = false; if main.started: main.net.send("refit " + " ".join(dock.now().map(func(x): return str(int(x))))) else: _go.call()); berthb.text = "개조하기"; berthb.focus_mode = FOCUS_NONE; berthb.add_theme_font_size_override("font_size", 17); berthb.pressed.connect(func(): berth(false); dock.open(int(main.net.design.get("k", 0)))); add_child(berthb); berthb.visible = false; _fit(); show_game(false)
+	dock.launch.connect(func(): dock.visible = false; if main.started: main.net.send("refit " + " ".join(dock.now().map(func(x): return str(int(x))))) else: _go.call()); berthb.text = "개조하기"; berthb.focus_mode = FOCUS_NONE; berthb.add_theme_font_size_override("font_size", 17); berthb.pressed.connect(func(): berth(false); dock.open(int(main.net.design.get("k", 0)))); add_child(berthb); berthb.visible = false; _fit(); _sheet(); show_game(false)
+	if Gfx.touch: var tl := CanvasLayer.new(); tl.layer = 3; main.add_child(tl); tui = TouchUI.new(); tui.main = main; tui.hud = self; tui.font = font; tl.add_child(tui)
 const SERVER := "gampa.xyz/warship"
 var berthb := Button.new(); var credit := Label.new()
 func _plate() -> StyleBoxFlat: var b := StyleBoxFlat.new(); b.bg_color = Color(.02, .032, .045, .94); b.border_color = LN; b.set_border_width_all(1); b.set_content_margin_all(16); return b
 const CREDITS := "별 28,901개와 항성계 876개의 위치, 밝기, 색\nHYG v4.4, David Nash (astronexus)   CC BY-SA 4.0\n거리와 이름을 정리하고 한글 이름을 붙여 고쳤습니다. 이 게임의 별 자료도 같은 조건으로 씁니다\n\n실제로 발견된 외계 행성 226개\nNASA Exoplanet Archive, Planetary Systems Composite Parameters, 2026-12-23\n측정되지 않은 값은 추정했고, 가상의 행성은 별 지도에 따로 표시했습니다\n\n태양계 천체의 2026년 12월 23일 위치\nNASA/JPL 자료\n\n행성과 은하수 그림\nSolar System Scope   CC BY 4.0   크기와 밝기를 고쳤습니다\n지구 땅과 바다: NASA Blue Marble Next Generation\n지구의 밤: NASA Black Marble 자료를 쓴 Solar System Scope 그림\n달의 높낮이: NASA SVS CGI Moon Kit (LOLA)"
 func berth(v: bool) -> void: berthb.visible = v         ## made fast at a harbour: the yard is open
 
-func show_game(v: bool) -> void: tex.visible = false; bar.visible = v; parts.visible = v
+func show_game(v: bool) -> void: tex.visible = false; bar.visible = v and not Gfx.touch; parts.visible = v and not Gfx.touch
 var ins := false
-func set_inside(v: bool) -> void: ins = v; bar.visible = not v; parts.visible = false
+func set_inside(v: bool) -> void: ins = v; bar.visible = not v and not Gfx.touch; parts.visible = false
 func enter() -> void:
 	menu.visible = false; note = ""; show_game(true)
 	for k in ["field", "inertia", "nano", "phantom", "oracle", "warp", "jam"]: btn[k].visible = main.net.has(k)
 	btn.torp.visible = main.net.has("torp") and main.net.has("spinal"); btn.missile.visible = main.net.has("mis"); big = int(main.net.design.get("k", 0)) == 1
-	btn.spinal.visible = main.net.has("spinal") or main.net.has("torp"); btn.spinal.text = "어뢰 발사  Space" if main.net.has("torp") and not main.net.has("spinal") else "주포 발사  Space"; btn.eject.visible = false
-	if main.net.design.get("auto", 0): btn.field.text = "왜곡장 계속 켜기  1"; btn.phantom.text = "허상 함대  4" if big else "허상  4"
+	btn.spinal.visible = main.net.has("spinal") or main.net.has("torp"); btn.torp.visible = btn.torp.visible and main.net.has("spinal"); btn.eject.visible = false
+	for h in bar.get_children(): h.visible = h.get_children().any(func(k): return k.visible)
 func message(t: String) -> void: note = t; if not main.started: menu.visible = not dock.visible
 func _fit() -> void: fit.text = RefitUI.title(dock.opt if pick[0] == 1 else dock.bopt); fit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 var _go := Callable(); var foes: Array = []
 
+func _cap(v: Control, t: String) -> void: var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", 13); l.add_theme_color_override("font_color", DIM.lightened(.25)); v.add_child(l)
+func _big(b: Button, t: String, sz := 18) -> Button: b.text = t; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.add_theme_font_size_override("font_size", sz); var y: StyleBoxFlat = theme.get_stylebox("pressed", "Button").duplicate(); y.border_color = Color(CY, .55); b.add_theme_stylebox_override("normal", y); return b
 func _menu() -> void:
-	menu = Control.new(); menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT); menu.mouse_filter = MOUSE_FILTER_IGNORE; add_child(menu); menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var v := VBoxContainer.new(); v.position = Vector2(90, 0); v.set_anchors_preset(PRESET_LEFT_WIDE); v.offset_left = 90; v.offset_right = 470; v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 10); menu.add_child(v)
-	var t := Label.new(); t.text = "함선 전투"; t.add_theme_font_size_override("font_size", 46); v.add_child(t)
-	fit.add_theme_font_size_override("font_size", 13); fit.add_theme_color_override("font_color", CY); fitb.text = "개조"; fitb.pressed.connect(func(): menu.visible = false; note = ""; dock.open(1 - pick[0]))
-	var nm := LineEdit.new(); nm.text = "함장"; nm.max_length = 8; nm.placeholder_text = "함장 이름"; v.add_child(nm)
-	var go := func(host: String, spawn: bool, bots: int): note = "접속 중"; main.play(host, nm.text.strip_edges() if nm.text.strip_edges() else "함장", spawn, bots, 8080, 0 if pick[0] == 1 else 1, ["strike", "strike", "strike", "spine", "spine", "titan"][pick[1]], dock.opt if pick[0] == 1 else dock.bopt)
-	_choice(v, "내 함선", ["8 km 최종 함선", "300 m 순양함"], 0); v.add_child(fit); v.add_child(fitb)
-	_choice(v, "상대", ["공격대 4척", "공격대 6척", "대함대 24척", "순양함 6척", "순양함 1척", "8 km 함선 1척"], 1)
-	var a := Button.new(); a.text = "바로 전투"; a.add_theme_font_size_override("font_size", 20); v.add_child(a)
-	var tr := func(how: String, host := "127.0.0.1", spawn := true): note = "접속 중"; main.play(host, nm.text.strip_edges() if nm.text.strip_edges() else "함장", spawn, 0, 8080, 0 if pick[0] == 1 else 1, "spine", dock.opt if pick[0] == 1 else dock.bopt, how)
-	var kept: Dictionary = main.net.saved(); var th := HBoxContainer.new(); v.add_child(th); v.move_child(th, 1); trip.add_theme_font_size_override("font_size", 20); trip.size_flags_horizontal = SIZE_EXPAND_FILL; th.add_child(trip); Space.load_all()
-	trip.text = "여행 이어하기" if kept.size() else "여행 시작"; trip.pressed.connect(func(): tr.call("on" if kept.size() else "new"))
-	if kept.size():
-		var kl := Label.new(); kl.text = "%s   %s   가 본 별 %d곳" % [Space.systems[clampi(kept.sys, 0, Space.systems.size() - 1)].name, "8 km 최종 함선" if kept.cls == 1 else "300 m 순양함", kept.been]; kl.add_theme_font_size_override("font_size", 13); kl.add_theme_color_override("font_color", CY); v.add_child(kl); v.move_child(kl, 2)
-		tripn.text = "새로 시작"; th.add_child(tripn); tripn.pressed.connect(func(): if tripn.text == "새로 시작": tripn.text = "정말 처음부터?" else: tr.call("new"))
-	_go = func(): go.call("127.0.0.1", true, [4, 6, 24, 6, 1, 1][pick[1]]); a.pressed.connect(func(): _go.call())
-	var ml := Label.new(); ml.text = "멀티플레이"; ml.add_theme_font_size_override("font_size", 13); v.add_child(ml); var h := HBoxContainer.new(); v.add_child(h); var cf := ConfigFile.new(); cf.load("user://captain.cfg"); var home := str(cf.get_value("server", "host", SERVER))          # everybody meets on this server
-	for x in [["함께 여행", func(): tr.call("on", home, false)], ["함께 전투", func(): go.call(home, false, 1)]]: var b := Button.new(); b.text = x[0]; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.add_theme_font_size_override("font_size", 18); h.add_child(b); b.pressed.connect(x[1])
-	var cr := Button.new(); cr.text = "자료 출처"; cr.add_theme_font_size_override("font_size", 12); cr.set_anchors_preset(PRESET_BOTTOM_RIGHT); menu.add_child(cr); cr.position = Vector2(size.x - 110, size.y - 44); cr.pressed.connect(func(): credit.visible = not credit.visible; credit.reset_size(); credit.position = menu.size - credit.size - Vector2(20, 56))
-	credit.text = CREDITS; credit.add_theme_font_size_override("font_size", 13); credit.add_theme_stylebox_override("normal", _plate()); credit.visible = false; menu.add_child(credit); menu.resized.connect(func(): cr.position = menu.size - Vector2(104, 44))
-	var q := Label.new(); q.text = "드래그로 둘러보고 휠로 거리를 바꿉니다.\n적이 있는 쪽을 보고 휠클릭하면 표적으로 지정합니다.\n8 km 함선은 나머지도 알아서 락온해 포탑과 미사일을 나눠 쏩니다.\nR 레이더 → T 표적 → G 포탑 사격\n경고가 뜨면 Q로 위협을 바로 표적 지정\n기수는 표적을 알아서 따라갑니다. 정렬되면 Space로 주포 발사\nW A S D 직접 조타, B 다시 표적 추적\nF 보는 방향으로 자동 회전\nShift, Ctrl 스로틀 올리고 내리기   X 최대   Z 끄기\nF11 전체 화면\nM 미사일   Tab 함선 안으로 들어가기\n1~7 특수 장비 (개조에 따라 다름)   N 공성 어뢰\nE 폭주한 보조 원자로 떼어 내기   Esc 두 번 이 화면으로\n6 워프: 표적을 보고 누르면 표적 곁으로, 아니면 보는 방향으로\n여행: L 항성계 지도   K 별 지도   J 출발하고 멈추기   H 정박, 작업정"; q.add_theme_color_override("font_color", Color(.62, .72, .78)); v.add_child(q)
+	menu = Control.new(); menu.mouse_filter = MOUSE_FILTER_IGNORE; add_child(menu); menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 8); menu.add_child(v); var v2 := v; col = v
+	if Gfx.touch: v2 = VBoxContainer.new(); v2.alignment = BoxContainer.ALIGNMENT_CENTER; v2.add_theme_constant_override("separation", 6); menu.add_child(v2); col2 = v2
+	var t := Label.new(); t.text = "함선 전투"; t.add_theme_font_size_override("font_size", 34 if Gfx.touch else 44); v.add_child(t)
+	var nm := LineEdit.new(); nm.text = "함장"; nm.max_length = 8; nm.placeholder_text = "함장 이름"
+	var who := func() -> String: return nm.text.strip_edges() if nm.text.strip_edges() else "함장"
+	var go := func(host: String, spawn: bool, bots: int): note = "접속 중"; main.play(host, who.call(), spawn, bots, 8080, 0 if pick[0] == 1 else 1, ["strike", "strike", "strike", "spine", "spine", "titan"][pick[1]], dock.opt if pick[0] == 1 else dock.bopt)
+	var tr := func(how: String, host := "127.0.0.1", spawn := true): note = "접속 중"; main.play(host, who.call(), spawn, 0, 8080, 0 if pick[0] == 1 else 1, "spine", dock.opt if pick[0] == 1 else dock.bopt, how)
+	_go = func(): go.call("127.0.0.1", true, [4, 6, 24, 6, 1, 1][pick[1]])
+	Space.load_all(); var kept: Dictionary = {} if Gfx.touch else main.net.saved()
+	if not Gfx.touch:                                 # a computer runs its own server; a tablet always meets the others on ours
+		_cap(v, "혼자 여행"); var th := HBoxContainer.new(); v.add_child(th); th.add_child(_big(trip, "여행 이어하기" if kept.size() else "여행 시작", 20)); trip.pressed.connect(func(): tr.call("on" if kept.size() else "new"))
+		if kept.size():
+			var kl := Label.new(); kl.text = "%s   %s   가 본 별 %d곳" % [Space.systems[clampi(kept.sys, 0, Space.systems.size() - 1)].name, "8 km 최종 함선" if kept.cls == 1 else "300 m 순양함", kept.been]; kl.add_theme_font_size_override("font_size", 13); kl.add_theme_color_override("font_color", CY); v.add_child(kl)
+			tripn.text = "새로 시작"; th.add_child(tripn); tripn.pressed.connect(func(): if tripn.text == "새로 시작": tripn.text = "정말 처음부터?" else: tr.call("new"))
+	_cap(v, "멀티플레이"); var h: BoxContainer = VBoxContainer.new() if Gfx.touch else HBoxContainer.new(); v.add_child(h); var cf := ConfigFile.new(); cf.load("user://captain.cfg"); var home := str(cf.get_value("server", "host", SERVER)); Net.yard = OS.get_environment("SHIP_YARD") if OS.get_environment("SHIP_YARD") else home          # everybody meets on this server
+	for x in [["함께 여행", func(): tr.call("on", home, false)], ["함께 전투", func(): go.call(home, false, 1)]]: var b := _big(Button.new(), x[0]); h.add_child(b); b.pressed.connect(x[1])
+	_cap(v if Gfx.touch else v2, "함장 이름"); (v if Gfx.touch else v2).add_child(nm)
+	_choice(v2, "내 함선", ["8 km 최종 함선", "300 m 순양함"], 0); fit.add_theme_font_size_override("font_size", 13); fit.add_theme_color_override("font_color", CY); v2.add_child(fit); fitb.text = "개조"; fitb.pressed.connect(func(): menu.visible = false; help(false); note = ""; dock.open(1 - pick[0])); v2.add_child(fitb)
+	if not Gfx.touch: _choice(v, "혼자 전투", ["공격대 4척", "공격대 6척", "대함대 24척", "순양함 6척", "순양함 1척", "8 km 함선 1척"], 1); var a := _big(Button.new(), "바로 전투"); v.add_child(a); a.pressed.connect(func(): _go.call())
+	_quality(v2); var low := HBoxContainer.new(); v2.add_child(low)
+	for x in [["조작법", func(): help(not helpp.visible)], ["자료 출처", func(): var cv := not credit.visible; help(false); credit.visible = cv; credit.reset_size(); credit.position = ((menu.size - credit.size) / 2 if Gfx.touch else menu.size - credit.size - Vector2(24, 24)).max(Vector2.ZERO)]]: var b := Button.new(); b.text = x[0]; b.size_flags_horizontal = SIZE_EXPAND_FILL; low.add_child(b); b.pressed.connect(x[1])
+	credit.text = CREDITS; credit.add_theme_font_size_override("font_size", 13); credit.add_theme_stylebox_override("normal", _plate()); credit.visible = false; menu.add_child(credit); credit.mouse_filter = MOUSE_FILTER_STOP; credit.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: credit.visible = false)
+	helpp.add_theme_stylebox_override("panel", _plate()); helpp.visible = false; add_child(helpp); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 22); g.add_theme_constant_override("v_separation", 5); helpp.add_child(g); helpp.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: help(false))
+	for q in (HELP_T if Gfx.touch else HELP): for i in 2: var l := Label.new(); l.text = q[i]; l.mouse_filter = MOUSE_FILTER_IGNORE; l.add_theme_font_size_override("font_size", 14); l.add_theme_color_override("font_color", CY if i == 0 else TX); g.add_child(l)
+var col: VBoxContainer; var col2: VBoxContainer; var qg: Array = []
+const HELP := [["끌기, 휠", "둘러보기, 거리 바꾸기"], ["휠클릭, T", "보는 쪽의 적을 표적으로, 다음 표적"], ["R → T → G", "레이더, 표적, 포탑 사격"], ["Q", "우리를 노리는 적을 바로 표적으로"], ["Space", "주포. 뱃머리가 표적에 맞으면 쏘세요"], ["M, N", "미사일, 어뢰"], ["W A S D", "직접 조타. B를 누르면 다시 표적을 따라갑니다"], ["F, V", "보는 방향으로 회전, 표적과 속도 맞춤"], ["Shift, Ctrl", "추력 올리기, 내리기. X 최대, Z 끄기"], ["1 ~ 7", "특수 장비. 6 워프는 보는 방향이나 표적 곁으로"], ["P, Tab", "부함장에게 맡기기, 함선 안으로"], ["E", "폭주한 보조 원자로 떼어 내기"], ["L, K", "항성계 지도, 별 지도"], ["J, H", "출발하고 멈추기, 정박과 작업정"], ["F11, Esc", "전체 화면, 메뉴"]]
+const HELP_T := [["빈 곳 끌기", "둘러보기"], ["두 손가락 벌리기", "거리 바꾸기"], ["적을 누르기", "표적으로 지정"], ["왼쪽 조종간", "배 돌리기, 함선 안에서는 걷기"], ["조종간 옆 막대", "추력"], ["기수 추적", "뱃머리가 다시 표적을 따라갑니다"], ["주포", "정렬되면 밝아집니다. 그때 누르세요"], ["표적 화면", "누르면 표적 쪽을 봅니다"], ["아래 가운데", "특수 장비"], ["지도", "갈 곳 고르기"]]
+func help(v: bool) -> void: helpp.visible = v; credit.visible = false; helpp.move_to_front(); helpp.reset_size(); helpp.position = ((size - helpp.size) / 2 if Gfx.touch or main.started else size - helpp.size - Vector2(24, 24)).max(Vector2.ZERO); if Gfx.touch and col: col.modulate.a = .12 if v else 1.; col2.modulate.a = col.modulate.a
+func _quality(v: Control) -> void:                   ## the same three choices on the start screen and in the menu of the game
+	_cap(v, "화질"); var h := HBoxContainer.new(); v.add_child(h); var g := ButtonGroup.new()
+	for c in Gfx.choices(): var b := Button.new(); b.text = c[1]; b.toggle_mode = true; b.button_group = g; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.set_meta("q", c[0]); b.button_pressed = c[0] == Gfx.level; h.add_child(b); qg.append(b); b.pressed.connect(func(): Gfx.keep(c[0]); Gfx.apply(main); for x in qg: x.set_pressed_no_signal(x.get_meta("q") == c[0]))
+func _sheet() -> void:                               ## the menu while the game goes on
+	sheet.add_theme_stylebox_override("panel", _plate()); sheet.visible = false; add_child(sheet); var v := VBoxContainer.new(); v.custom_minimum_size.x = 300; v.add_theme_constant_override("separation", 8); sheet.add_child(v)
+	var a := _big(Button.new(), "계속하기"); v.add_child(a); a.pressed.connect(func(): pause(false)); _quality(v)
+	for x in [["조작법", func(): pause(false); help(true)], ["출격 준비 화면으로" if Gfx.touch else "출격 준비 화면으로   Esc", func(): main.quit_battle()]]: var b := Button.new(); b.text = x[0]; v.add_child(b); b.pressed.connect(x[1])
+func pause(v: bool) -> void:
+	sheet.visible = v; helpp.visible = false; if main.inside.on: main.grab(not v)
+	if get_parent() is CanvasLayer and nav.mode == "": get_parent().layer = 4 if v else 1
+	sheet.move_to_front(); sheet.reset_size(); sheet.position = (size - sheet.size) / 2
 
 func _choice(v: Control, name_: String, L: Array, k: int) -> void:
 	var l := Label.new(); l.text = name_; l.add_theme_color_override("font_color", Color(.62, .72, .78)); v.add_child(l); var h := HFlowContainer.new(); v.add_child(h); var g := ButtonGroup.new(); pick[k] = 0
@@ -65,6 +97,9 @@ func _choice(v: Control, name_: String, L: Array, k: int) -> void:
 		var b := Button.new(); b.text = L[i]; b.toggle_mode = true; b.button_group = g; b.button_pressed = i == 0; h.add_child(b); if k == 1: foes.append(b)
 		b.pressed.connect(_picked.bind(k, i))
 
+func _place_menu(s: Vector2) -> void:
+	if not col2: col.position = Vector2(84, 0); col.size = Vector2(maxf(380, col.get_combined_minimum_size().x), s.y); return
+	var m := tui.edge; var h: float = s.y - m[1] - m[3]; var w1 := minf(330, s.x * .32); col.position = Vector2(m[0] + 28, m[1]); col.size = Vector2(w1, h); var w2 := minf(420, s.x * .42); col2.position = Vector2(s.x - m[2] - w2 - 28, m[1]); col2.size = Vector2(w2, h)
 func _picked(k: int, i: int) -> void:
 	pick[k] = i
 	if k == 0:
@@ -75,29 +110,36 @@ func _picked(k: int, i: int) -> void:
 func _ship_view() -> void:
 	if pick[0] == 0 and dock.bopt.is_empty() and main.title[1].D.get("opt", []).is_empty(): main.show_title(1); return
 	var d := Net.refit_design(dock.opt) if pick[0] == 1 else Net.refit_design(dock.bopt) if dock.bopt.size() else Net.prototype()
-	if d.is_empty(): main.show_title(1 - pick[0])
-	else: main.show_refit(d)
+	if d.size(): main.show_refit(d); return
+	main.show_title(1 - pick[0])
+	if Net.alone(): var p: int = pick[0]; main.net.look(dock.opt if p == 1 else dock.bopt, func(m): if m.size() and pick[0] == p and not main.started: main.show_refit(m))
 
 func _process(dt: float) -> void:
-	fps = lerpf(fps, 1. / maxf(dt, .0001), .05); queue_redraw(); var s := size; var w := minf(s.x * .32, 460)
-	tex.position = Vector2(s.x - w - 14, 44); tex.size = Vector2(w, w); bar.size = Vector2(s.x - 700, 0); bar.position = Vector2(350, s.y - bar.get_combined_minimum_size().y - 12); parts.position = Vector2(s.x - w - 14, w + 126); parts.size = Vector2(w, 0)
-	berthb.position = Vector2(s.x / 2 - 60 - berthb.size.x / 2, 84); if berthb.visible and (main.st.is_empty() or main.st.get("nav", {}).get("hb", -1) < 0 or main.st.nav.md != 0 or ins or nav.mode != ""): berthb.visible = false
-	side.visible = main.st.size() > 0 and not ins and not dock.visible and nav.mode == ""; bar.visible = side.visible; side.size = s
+	fps = lerpf(fps, 1. / maxf(dt, .0001), .05); queue_redraw(); var s := size; var w := minf(s.x * .26, 400)
+	if col and menu.visible: _place_menu(s)
+	if tui: w = tui.lay(s)
+	else: tex.position = Vector2(s.x - w - 14, 44); cx = s.x / 2; cw = minf(520, 2 * (s.x / 2 - w - 34))
+	tex.size = Vector2(w, w); var bw := s.x - (700 if s.x > 1500 else 364); bar.size = Vector2(bw, 0); bar.position = Vector2(350, s.y - bar.get_combined_minimum_size().y - 12); parts.size = Vector2(w, 0); parts.position = Vector2(s.x - w - 14, w + 106)
+	if tui: parts.position = tui.parts_at(w)
+	berthb.position = Vector2(cx - berthb.size.x / 2, 84); if berthb.visible and (main.st.is_empty() or main.st.get("nav", {}).get("hb", -1) < 0 or main.st.nav.md != 0 or ins or nav.mode != ""): berthb.visible = false
+	side.visible = main.st.size() > 0 and not ins and not dock.visible and nav.mode == "" and not Gfx.touch; bar.visible = side.visible; side.size = s
 	if main.st.is_empty(): return
 	if main.net.last().at != side_at or absf(main.want - side.want) > .001: side_at = main.net.last().at; side.want = main.want; side.queue_redraw()
-	var m: Dictionary = main.net.last().me; var t: Dictionary = main.target(); tex.visible = t.has("rot") and not ins; if int(w) != main.zoom.size.x and w > 64: main.zoom.size = Vector2i(int(w), int(w))
+	var m: Dictionary = main.net.last().me; var t: Dictionary = main.target(); tex.visible = t.has("rot") and not ins; var zw := int(w * minf(2, get_window().content_scale_factor)); if zw != main.zoom.size.x and w > 64: main.zoom.size = Vector2i(zw, zw)
 	for k in TOG: btn[k].set_pressed_no_signal(bool(m.get(k, 0)))
-	btn.torp.modulate = OR if m.trl <= 0 and m.trn > 0 and t.get("l", 0) >= 2 else Color.WHITE
-	btn.spinal.modulate = OR if (m.trl <= 0 and m.trn > 0 and t.get("l", 0) >= 2 if main.net.has("torp") and not main.net.has("spinal") else m.e > .8 and m.dark <= 0) else Color.WHITE
-	btn.eject.visible = m.get("fuse", 0) > 0; btn.eject.modulate = Color(1, .4, .3)
-	var pulse := Color(1, .45, .35).lerp(Color.WHITE, .5 + .5 * sin(Net.now() * 9)); var gun_ := false; var torp_ := false
+	var none := Color(0, 0, 0, 0); var ready := Color(OR, .95); var pulse := Color(RD, .45 + .55 * absf(sin(Net.now() * 4.5))); var gun_ := false; var torp_ := false
 	for d in m.get("dgr", []): gun_ = gun_ or d.k < 2; torp_ = torp_ or d.k == 2
-	btn.threat.modulate = pulse if gun_ or torp_ else Color.WHITE; btn.field.modulate = pulse if gun_ and not m.field and m.col <= 0 else Color.WHITE
-	btn.phantom.modulate = pulse if (gun_ or torp_) and m.pcd <= 0 else Color.WHITE; btn.oracle.modulate = pulse if torp_ and not m.oracle else Color.WHITE
+	var D: Dictionary = main.net.design; var only: bool = main.net.has("torp") and not main.net.has("spinal"); var tw: float = 1. - m.trl / maxf(1, D.get("trm", 35.)); var tok: bool = m.trl <= 0 and m.trn > 0 and t.get("l", 0) >= 2; var aligned: bool = m.gerr >= 0 and t.has("pos") and m.gerr * t.pos.length() < 20
+	btn.eject.visible = m.get("fuse", 0) > 0; btn.eject.show_("원자로 분리", 1, pulse)
+	btn.torp.show_("어뢰" if m.trl <= 0 else "%d초" % ceili(m.trl), tw, ready if tok else none)
+	if only: btn.spinal.show_("어뢰" if m.trl <= 0 else "%d초" % ceili(m.trl), tw, ready if tok else none)
+	else: btn.spinal.show_("충전 중" if m.spool > 0 else "정전" if m.dark > 0 else "주포", minf(1, m.e / .8) if m.dark <= 0 else 0., Color(GR, .95) if aligned and m.e > .5 and m.dark <= 0 else none)
+	btn.missile.show_("%d초" % ceili(m.mrl) if m.mrl > 0 else "미사일" if m.mis > 0 else "없음", 1. if m.mrl <= 0 and m.mis > 0 else .35)
+	btn.threat.show_("위협 지정", 1, pulse if gun_ or torp_ else none); btn.field.show_("%d초" % ceili(m.col) if m.col > 0 else "왜곡장", 1. if m.col <= 0 else .3, pulse if gun_ and not m.field and m.col <= 0 else none)
+	btn.phantom.show_("%d초" % ceili(m.pcd) if m.pcd > 0 else "허상", 1. - m.pcd / maxf(1, D.get("pcm", 180.)), pulse if (gun_ or torp_) and m.pcd <= 0 else none); btn.oracle.show_("예측핵", 1, pulse if torp_ and not m.oracle else none)
 	var aim_t: bool = t.has("pos") and t.pos.normalized().dot(main.fwd()) > .985          # same cone as the server
-	btn.warp.text = "워프 %d초  6" % ceili(m.wcd) if m.get("wcd", 0) > 0 else "워프: %s 곁으로  6" % t.get("n", "표적") if aim_t else "워프: 시선 방향 %d km  6" % (main.net.design.get("warp", 0) / 4000.)
-	btn.warp.modulate = Color(.65, .75, 1) if m.get("wcd", 0) <= 0 and m.e >= .6 else Color(1, 1, 1, .55)
-	parts.visible = t.has("mods") and not ins
+	btn.warp.show_("%d초" % ceili(m.wcd) if m.get("wcd", 0) > 0 else "표적 워프" if aim_t else "워프 %dkm" % (D.get("warp", 0) / 4000.), .3 if m.get("wcd", 0) > 0 else minf(1, m.e / .6), Color(.6, .72, 1, .9) if m.get("wt", 0) > 0 else none)
+	parts.visible = t.has("mods") and not ins and nav.mode == "" and not dock.visible and (not tui or tui.parts_on)
 	if parts.visible:
 		if pcls != int(t.c):
 			pcls = int(t.c); for i in pbtn: pbtn[i].queue_free()
@@ -105,7 +147,7 @@ func _process(dt: float) -> void:
 			for i in TD.size():
 				var d: Dictionary = TD[i]
 				if not d.type in (["reactor", "engine", "magazine", "sensor", "core", "ring", "foundry", "oracle", "jammer"] if main.net.is_big(pcls) else ["reactor", "capacitor", "engine", "magazine", "sensor", "core", "turret", "launcher"]): continue
-				var b := Button.new(); b.text = main.part_name(d); b.focus_mode = FOCUS_NONE; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 12); parts.add_child(b); pbtn[i] = b
+				var b := Button.new(); b.text = main.part_name(d); b.focus_mode = FOCUS_NONE; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 14 if Gfx.touch else 12); parts.add_child(b); pbtn[i] = b
 				b.pressed.connect(func(): main.net.send("part %d" % (-1 if int(main.net.last().me.part) == i else i)))
 		for i in pbtn: pbtn[i].disabled = t.mods[i][0] <= 0; pbtn[i].set_pressed_no_signal(int(m.part) == i)
 
@@ -118,10 +160,10 @@ func brackets(p: Vector2, r: float, c: Color) -> void:
 	for a in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]: draw_line(p + a * r, p + a * Vector2(r, r * .45), c, 1.5, true); draw_line(p + a * r, p + a * Vector2(r * .45, r), c, 1.5, true)
 
 func _draw() -> void:
-	if note: mid(Vector2(size.x / 2, size.y * .2), note, OR, 22)
+	if note: mid(Vector2(size.x / 2, 40 if Gfx.touch else size.y * .2), note, OR, 22)
 	var st: Dictionary = main.st
 	if st.is_empty():
-		if menu.visible: draw_rect(Rect2(60, size.y / 2 - 430, 490, 860), Color(.01, .016, .024, .72))
+		if menu.visible: for c in [col, col2]: if c: draw_rect(Rect2(c.position.x - 24, 0, c.size.x + 48, size.y), Color(.01, .016, .024, .74))
 		return
 	if main.white > .01: draw_rect(Rect2(Vector2.ZERO, size), Color(.85, .93, 1, main.white))
 	var m: Dictionary = st.me; var t: Dictionary = main.target(); var s := size; var w := tex.size.x; var c := s / 2
@@ -151,6 +193,7 @@ func _draw() -> void:
 		if crowd and not sel and over != k.i: if not dead: txt(p + Vector2(22, 5), km(D), Color(col, .75), 12); continue
 		if crowd and not sel and over != k.i: continue
 		if sel and not dead: _band(p, D, cl)
+		if tui and not sel: txt(p + Vector2(22, 5), "%s%s  %s" % ["잔해 " if dead else "", k.get("n", "접촉 %d" % k.i), km(D)], Color(col, .85), 12); continue
 		txt(p + Vector2(25, -4), ("잔해 " if dead else "") + String(k.get("n", "접촉 %d" % k.i)), col); txt(p + Vector2(25, 13), "%s   %s %d m/s" % [km(D), "접근" if cl >= 0 else "이탈", absf(cl)], col, 13)
 	if t.has("vel"):
 		var rv: Vector3 = m.vel - t.vel
@@ -170,18 +213,21 @@ func _draw() -> void:
 	if ins or nav.mode != "" or dock.visible: return                                            # inside, only what is projected on the glass
 	# target view
 	var idle: bool = st.has("nav") and st.trk.is_empty(); var zp := tex.position; if idle: _own(st, m); return
-	panel(Rect2(zp - Vector2(0, 30), Vector2(w, 30))); txt(zp + Vector2(12, -10), String(t.get("n", "접촉 %d" % t.i)) if t.size() else "표적 확대", TX if t.size() else DIM)
-	if t.size(): var l := "락온 " + String(LVL[t.l]); txt(zp + Vector2(w - 12 - font.get_string_size(l, 0, -1, 14).x, -10), l, OR if t.l >= 3 else CY)
-	if not tex.visible: draw_rect(Rect2(zp, tex.size), Color(.01, .016, .022, .72)); mid(zp + tex.size / 2, "T로 표적을 지정하세요" if t.is_empty() else "방향만 확인됨. 레이더(R)로 거리를 재세요" if t.l == 1 else "영상 확보 중", DIM)
+	if tui: tui.target_view(t, m); _own(st, m); return
+	panel(Rect2(zp - Vector2(0, 30), Vector2(w, 30))); fit_txt(zp + Vector2(12, -10), String(t.get("n", "접촉 %d" % t.i)) if t.size() else "표적 없음", w - 130 if t.size() else w, TX if t.size() else DIM)
+	if t.is_empty(): txt(zp + Vector2(w - 12 - font.get_string_size("휠클릭이나 T로 지정", 0, -1, 13).x, -10), "휠클릭이나 T로 지정", CY, 13); _own(st, m); return
+	var l := String(LVL[t.l]); txt(zp + Vector2(w - 12 - font.get_string_size(l, 0, -1, 14).x, -10), l, OR if t.l >= 3 else CY)
+	if not tex.visible: draw_rect(Rect2(zp, tex.size), Color(.01, .016, .022, .72)); mid(zp + tex.size / 2, "방향만 확인됨. 레이더(R)로 거리를 재세요" if t.l == 1 else "영상 확보 중", DIM)
 	draw_rect(Rect2(zp, tex.size), LN, false, 1); panel(Rect2(zp + Vector2(0, w), Vector2(w, 50)))
-	if t.get("l", 0) >= 4 and int(main.net.design_of(int(t.i)).get("k", 2)) < 2: draw_rect(Rect2(zp + Vector2(0, w - 24), Vector2(w, 24)), Color(.01, .016, .022, .7)); txt(zp + Vector2(12, w - 7), RefitUI.title(main.net.design_of(int(t.i)).opt), CY, 13 if main.net.design_of(int(t.i)).opt.size() < 8 else 10)          # a component lock reads the refit
-	if t.has("pos"): txt(zp + Vector2(12, w + 20), "거리 %s   위치 오차 %d m%s" % [km(t.pos.length()), t.s, "   함포 사거리 밖" if t.pos.length() > main.net.design.get("reach", 1e9) else ""]); txt(zp + Vector2(12, w + 40), "사격 해법 %d%%   부위 락온 %d%%" % [t.sol * 100, t.pq * 100], DIM.lightened(.3))
-	else: txt(zp + Vector2(12, w + 20), "거리 미상" if t.size() else "표적 없음", DIM)
+	if t.get("l", 0) >= 4 and int(main.net.design_of(int(t.i)).get("k", 2)) < 2: draw_rect(Rect2(zp + Vector2(0, w - 24), Vector2(w, 24)), Color(.01, .016, .022, .7)); fit_txt(zp + Vector2(12, w - 7), RefitUI.title(main.net.design_of(int(t.i)).opt), w - 20, CY, 13)          # a component lock reads the refit
+	if t.has("pos"): fit_txt(zp + Vector2(12, w + 20), "거리 %s   오차 %d m%s" % [km(t.pos.length()), t.s, "   함포 사거리 밖" if t.pos.length() > main.net.design.get("reach", 1e9) else ""], w - 20); txt(zp + Vector2(12, w + 40), "사격 해법 %d%%   부위 락온 %d%%" % [t.sol * 100, t.pq * 100], DIM.lightened(.3))
+	else: txt(zp + Vector2(12, w + 20), "거리 미상", DIM)
 	_own(st, m)
 
 func _own(st: Dictionary, m: Dictionary) -> void:
 	var s := size; scope(st, m); dangers(st, m)
 	var y := 274.
+	if tui: tui.logs(); y = 1e4
 	for l in main.logs: var age: float = Net.now() - l[2]; if age < 9: txt(Vector2(18, y), l[0], Color(l[1], minf(1, 9 - age))); y += 20
 	var big := ""; var bc := RD
 	if m.alive and m.get("fuse", 0) > 0: big = "보조 원자로 폭발 %.1f초 전: E로 떼어 내세요" % m.fuse
@@ -191,7 +237,7 @@ func _own(st: Dictionary, m: Dictionary) -> void:
 	elif m.debt > .85: big = "관성 부채 %d%%: 회전을 멈추고 2번으로 끄세요" % (m.debt * 100)
 	elif m.spool > 0: big = "주포 충전 %.1f" % m.spool; bc = Color(.6, .82, 1)
 	elif m.dark > 0: big = "정전 %.1f" % m.dark
-	if big: mid(Vector2(s.x / 2 - 60, maxf(s.y * .2, 66. + (66. if st.has("nav") else 0.) + 66 * mini(3, m.dgr.size()))), big, bc, 24)
+	if big: mid(Vector2(cx, maxf(s.y * .2, 66. + (66. if st.has("nav") else 0.) + 66 * mini(3, m.dgr.size()))), big, bc, 18 if Gfx.touch and s.y < 560 else 24)
 
 func _band(p: Vector2, D: float, cl: float) -> void:
 	## is the target where the main weapon works best, and if not, when will it be
@@ -202,12 +248,12 @@ func _band(p: Vector2, D: float, cl: float) -> void:
 
 func dangers(st: Dictionary, m: Dictionary) -> void:
 	## what is about to hit us, how long is left, and what can be done about it
-	var tech := big; var cx := size.x / 2 - 60; var y := 34. + (66. if st.has("nav") else 0.); var L: Array = m.dgr.duplicate(); L.sort_custom(func(a, b): return a.t < b.t)
+	var tech := big; var y := 26. + (66. if st.has("nav") else 0.); var L: Array = m.dgr.duplicate(); L.sort_custom(func(a, b): return a.t < b.t)
 	for g in st.ms:
 		if int(g[10]) != 2 or g[11] < 1: continue
 		var q := at(Net.g([g[1], g[2], g[3]]) - main.cam.position); if not q[1] or not Rect2(Vector2.ZERO, size).grow(40).has_point(q[0]): continue
 		draw_colored_polygon(PackedVector2Array([q[0] + Vector2(0, -7), q[0] + Vector2(6, 0), q[0] + Vector2(0, 7), q[0] + Vector2(-6, 0)]), Color(RD, .9)); txt(q[0] + Vector2(11, 5), "어뢰 " + km(Net.g([g[1], g[2], g[3]]).length()), RD, 12)
-	for d in L.slice(0, 3):
+	for d in L.slice(0, 2 if tui else 3):
 		var who: String = main.net.names.get(int(d.i), "미상 적"); var head := "%s 주포 충전" % who if d.k == 0 else "주포탄 접근" if d.k == 1 else "어뢰 %d발 접근" % d.n; var tip := ""
 		if d.k == 0 and d.m >= 0: head += "   목표: " + main.part_name(main.net.design.mods[int(d.m)])
 		if d.k < 2:
@@ -218,9 +264,9 @@ func dangers(st: Dictionary, m: Dictionary) -> void:
 			elif d.t < 6.5: tip = "지금 1 왜곡장!"
 			else: tip = "Q 지정 후 먼저 쏘기   4 허상으로 조준 끊기   1 왜곡장으로 막기"
 		else: tip = "   ".join((["5 예측핵으로 요격 거리 늘리기"] if main.net.has("oracle") else []) + (["4 허상으로 유인"] if main.net.has("phantom") else []) + (["7 전파 방해로 눈 가리기"] if main.net.has("jam") else []) + (["왜곡장이 저절로 흩뜨립니다"] if main.net.has("field") else [])) if tech and (main.net.has("oracle") or main.net.has("phantom") or main.net.has("jam") or main.net.has("field")) else "M 요격은 자동입니다. 어뢰 반대쪽으로 X 최대 추력"
-		var hot := .75 + .25 * sin(Net.now() * (16 if d.t < 4 else 7)); var r := Rect2(cx - 250, y, 500, 58); draw_rect(r, Color(.13, .02, .02, .82)); draw_rect(r, Color(RD, hot), false, 1.5)
-		txt(r.position + Vector2(14, 23), head, Color(1, .72, .66), 16); var tt := "%.1f초" % d.t; txt(r.position + Vector2(486 - font.get_string_size(tt, 0, -1, 20).x, 25), tt, Color(1, hot, hot * .9), 20)
-		txt(r.position + Vector2(14, 44), tip, TX, 13); draw_rect(Rect2(r.position + Vector2(0, 54), Vector2(500 * clampf(d.t / 14., 0, 1), 4)), Color(RD, .9)); y += 66
+		var hot := .75 + .25 * sin(Net.now() * (16 if d.t < 4 else 7)); var r := Rect2(cx - cw / 2, y, cw, 58); draw_rect(r, Color(.13, .02, .02, .82)); draw_rect(r, Color(RD, hot), false, 1.5)
+		fit_txt(r.position + Vector2(14, 23), head, cw - 90, Color(1, .72, .66), 16); var tt := "%.1f초" % d.t; txt(r.position + Vector2(cw - 14 - font.get_string_size(tt, 0, -1, 20).x, 25), tt, Color(1, hot, hot * .9), 20)
+		fit_txt(r.position + Vector2(14, 44), tip, cw - 24, TX, 13); draw_rect(Rect2(r.position + Vector2(0, 54), Vector2(cw * clampf(d.t / 14., 0, 1), 4)), Color(RD, .9)); y += 66
 		var dir := Net.g(d.b); var q := at(dir * 1e5); var p: Vector2 = q[0]
 		if not q[1] or not Rect2(Vector2(40, 40), size - Vector2(80, 80)).has_point(p):
 			var l: Vector3 = main.cam.basis.inverse() * dir; var a := Vector2(l.x, -l.y).normalized(); p = size / 2 + a * minf(size.x, size.y) * .3; var n := a.orthogonal() * 13; draw_colored_polygon(PackedVector2Array([p + a * 24, p - a * 6 + n, p - a * 6 - n]), Color(RD, hot))
@@ -235,7 +281,7 @@ func ahead() -> int:
 	return best
 
 func scope(st: Dictionary, m: Dictionary) -> void:
-	var o := Vector2(130, 128); var R := 108.; draw_circle(o, R + 9, BG); var r := func(d): return R * minf(1, log(1 + d / 1000) / log(301.))
+	var o := sco; var R := sR; draw_circle(o, R + 9, BG); var r := func(d): return R * minf(1, log(1 + d / 1000) / log(301.))
 	for d in [10, 50, 300]: draw_arc(o, r.call(d * 1000), 0, TAU, 64, LN, 1, true); txt(o + Vector2(3, 13 - r.call(d * 1000)), str(d), DIM, 11)
 	var B: Array = main.net.design.get("band", [0, 0])
 	if B[1] > 0: var r0: float = r.call(B[0]); var r1: float = r.call(B[1]); draw_arc(o, (r0 + r1) / 2, 0, TAU, 72, Color(GR, .10), r1 - r0); draw_arc(o, r1, 0, TAU, 72, Color(GR, .75), 1.5, true); if r0 > 4: draw_arc(o, r0, 0, TAU, 48, Color(GR, .6), 1.2, true)
