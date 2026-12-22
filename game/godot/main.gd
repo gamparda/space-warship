@@ -40,6 +40,7 @@ func _ready() -> void:
 	if a.has("--strike"): var d4: Node = load("res://tests/strike.gd").new(); d4.main = self; add_child(d4)
 	if a.has("--dock"): var d7: Node = load("res://tests/dock.gd").new(); d7.main = self; add_child(d7)
 	if a.has("--inside"): var d8: Node = load("res://tests/inside.gd").new(); d8.main = self; add_child(d8)
+	if a.has("--doors"): var dD: Node = load("res://tests/doors.gd").new(); dD.main = self; add_child(dD)
 	if a.has("--refits"): add_child(load("res://tests/refits.gd").new())
 	if a.has("--pick"): var d6: Node = load("res://tests/pick.gd").new(); d6.main = self; add_child(d6)
 	if a.has("--helm"): var d5: Node = load("res://tests/helm.gd").new(); d5.main = self; add_child(d5)

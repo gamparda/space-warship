@@ -40,6 +40,7 @@ func _build() -> void:
 		return m
 	for r in ROOMS:
 		var s: Node = load("res://models/interior_%s.glb" % r).instantiate(); var mi: MeshInstance3D = s.find_children("*", "MeshInstance3D", true, false)[0]; var n := MeshInstance3D.new(); n.mesh = mi.mesh; n.material_override = mat.call(r); s.free(); vp.add_child(n); room_m[r] = n
+	for r in ["bridge", "reactor"]: var n := MeshInstance3D.new(); n.mesh = load("res://models/interior_frame_%s.res" % r); n.material_override = room_m[r].material_override; n.visible = false; vp.add_child(n); frame_m[r] = n          # tools/door_frames.gd
 	var ps: Node = load("res://models/interior_parts.glb").instantiate(); var leaf: Mesh; var ring: Mesh
 	for m in ps.find_children("*", "MeshInstance3D", true, false):
 		if "Leaf" in String(m.name): leaf = m.mesh
@@ -50,6 +51,8 @@ func _build() -> void:
 			var L := []
 			for k in 2: var n := MeshInstance3D.new(); n.mesh = leaf; n.material_override = pmat; n.rotation.y = PI * k; n.position = Vector3(d[0], 0, 0); vp.add_child(n); L.append(n)
 			doors.append({x = d[0], open = 0., L = L, want = false})
+	var dark := StandardMaterial3D.new(); dark.albedo_color = Color(.05, .055, .06); dark.roughness = .8; dark.metallic = .3
+	for d in doors: for q in [[Vector3(0, 1.6, 2.5), Vector3(.1, 5.4, 2.)], [Vector3(0, 1.6, -2.5), Vector3(.1, 5.4, 2.)], [Vector3(0, 3.55, 0), Vector3(.1, 1.5, 3.2)], [Vector3(0, -.6, 0), Vector3(.1, 1., 3.2)]]: var n := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = q[1]; n.mesh = bm; n.material_override = dark; n.position = q[0] + Vector3(d.x, 0, 0); vp.add_child(n)          # closes the wall round the door: space showed through the gaps beside the surround
 	var cr: ShaderMaterial = pmat.duplicate(); cr.set_shader_parameter("core_room", 1.)
 	for k in 3: var n := MeshInstance3D.new(); n.mesh = ring; n.material_override = cr; n.scale = Vector3.ONE * [2.75, 2.2, 2.75][k]; n.position = v3(A.reactor.core) + Vector3(0, [-2.6, .5, 3.4][k], 0); vp.add_child(n); rings.append(n)
 	# light that moves: the sun through the glass, gunfire, the core, turning red lamps
@@ -189,11 +192,12 @@ func update(dt: float, m: Dictionary) -> void:
 	if tick <= 0: tick = .1; panels.queue_redraw(); pvp.render_target_update_mode = SubViewport.UPDATE_ONCE
 	over.queue_redraw()
 
-var room_m := {}; var in_t := 0.
+var room_m := {}; var frame_m := {}; var in_t := 0.
 func _unseen(dt: float) -> void:
 	## behind a shut door nothing is drawn: not the rooms on the other side, and from the core not even the space outside
 	in_t += dt; var d0: bool = doors[0].open > 0.; var d1: bool = doors[1].open > 0.; var x := pos.x; var a: float = doors[0].x; var b: float = doors[1].x; var all := in_t < .5          # the reflections are caught just after going in
 	room_m.bridge.visible = all or x > a - .4 or d0; room_m.corridor.visible = all or (x < a + .4 or d0) and (x > b - .4 or d1); room_m.reactor.visible = all or x < b + .4 or d1 and (x < a + .4 or d0)
+	for r in frame_m: frame_m[r].visible = not room_m[r].visible and room_m.corridor.visible          # the surround of a door is part of the room behind it, but seen from the corridor
 	main.get_viewport().disable_3d = not room_m.bridge.visible and not room_m.corridor.visible          # the corridor has windows too
 
 func _hit(k: float) -> void:
