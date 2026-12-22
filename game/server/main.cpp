@@ -39,7 +39,7 @@ static std::string clean(std::string s) {
     return r.empty() ? "Captain" : r;
 }
 
-struct Player { Conn c; bool in = false; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
+struct Player { Conn c; bool in = false; std::string from; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
     Voyage* v = nullptr; bool travel = false, fresh = false; std::string key, name; Dest dest; int home = 0, homeSite = 0; std::set<int> been, done; };      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
 
 struct Server {
@@ -412,6 +412,8 @@ struct Server {
         if (path == "/ws") {
             std::string o = h["origin"], key = h["sec-websocket-key"];
             if (key.empty() || (!o.empty() && o != "http://" + h["host"] && o != "https://" + h["host"])) return reply("403 Forbidden", "text/plain", "bad origin");   // other sites may not drive the game
+            p.from = h["x-forwarded-for"]; int same = 0; for (auto& q : ps) same += !p.from.empty() && q->from == p.from;
+            if (same > 6) return reply("429 Too Many Requests", "text/plain", "");                // one house may not take every seat
             auto d = sha1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
             p.c.out += "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + base64(d.data(), 20) + "\r\n\r\n";
             p.c.ws = true; return;

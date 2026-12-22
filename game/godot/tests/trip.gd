@@ -8,7 +8,9 @@ func _process(dt: float) -> void:
 	if dt > .025: print("HITCH %.0f ms at %.2f s, mode %d, maps %s" % [dt * 1000, total, md(), main.space._maps.keys() if main.space._maps is Dictionary else ""])
 	if total > 260: check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
 func fin() -> void: print("TRIP DONE %s %s" % [what, "PASSED" if bad == 0 else "FAILED"]); main.net.quit_server(); get_tree().quit(bad)
-func snap(n: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, n])
+func snap(n: String) -> void:
+	if DisplayServer.get_name() == "headless": return
+	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, n])
 func fps(n: String) -> void:
 	var s := fr.duplicate(); fr.clear(); s.sort(); var sum := 0.; for x in s: sum += x
 	print("FPS %s avg %.0f, slowest 1%% %.0f, worst %.1f ms, vram %d MB" % [n, s.size() / sum, 1. / s[int(s.size() * .99)], s[-1] * 1000, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) >> 20])
@@ -41,6 +43,9 @@ func run() -> void:
 			if lum < .02: dull += 1; print("DARK %d %s %s kind %s %.3f" % [i, q.name, c.get("name", ""), c.get("kind", "star"), lum])
 		print("TRIP ok   %d systems drawn, %.2f ms each, worst %.1f ms, %d dark" % [n, sum / n, worst, dull]); fin(); return
 	await wait(.6); await snap("menu"); fps("title")
+	if what == "multi":                      # the button itself, on the real server
+		for b in main.hud.menu.find_children("*", "Button", true, false): if b.text == "함께 여행": b.pressed.emit()
+		check(await until(func(): return main.started and nav().size() > 0, 15.), "in the shared world: %s" % main.net._url); await wait(3.); await snap("in"); check(main.net.server_pid < 0, "no server of our own"); check(main.net.snaps.size() > 5, "snapshots flow"); fin(); return
 	if what == "dock":
 		for b in main.hud.menu.find_children("*", "Button", true, false): if b.text == "자료 출처": b.pressed.emit()
 		await wait(.3); await snap("credits")
