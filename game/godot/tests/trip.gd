@@ -2,10 +2,10 @@ extends Node
 ## Travels by itself through the real screens and keys.  godot --path game/godot -- --trip OUTDIR PORT moon|jump|dock [titan]
 var main: Node; var out := ""; var port := 8200; var what := ""; var big := false; var bad := 0; var fr: Array[float] = []; var total := 0.; var seen := {}
 func check(ok: bool, s: String) -> void: print("TRIP ", "ok   " if ok else "FAIL ", s); bad += 0 if ok else 1
-func _ready() -> void: var a := OS.get_cmdline_user_args(); var i := a.find("--trip"); out = a[i + 1]; port = int(a[i + 2]); what = a[i + 3]; big = "titan" in a; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); main.net.note.connect(func(k, _v): seen[k] = true); run.call_deferred()
+func _ready() -> void: var a := OS.get_cmdline_user_args(); var i := a.find("--trip"); out = a[i + 1]; port = int(a[i + 2]); what = a[i + 3]; big = "titan" in a; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); main.net.note.connect(func(k, _v): seen[k] = true); main.net.ask.connect(func(_a, _b = null, _c = null): seen["asked"] = true); run.call_deferred()
 func _process(dt: float) -> void:
 	total += dt; fr.append(dt)
-	if total > 170: check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
+	if total > 230: check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
 func fin() -> void: print("TRIP DONE %s %s" % [what, "PASSED" if bad == 0 else "FAILED"]); main.net.quit_server(); get_tree().quit(bad)
 func snap(n: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, n])
 func fps(n: String) -> void:
@@ -30,8 +30,9 @@ func trip(n: String, t: float) -> void:
 	check(await until(func(): return md() == 2, 16.), "under way"); await wait(4.); check(seen_dir(find(n)) < .5, "the bow points at %s: %.2f°" % [n, seen_dir(find(n))]); await snap("cruise_" + n); fps("cruise")
 	check(await until(func(): return md() == 0, t), "arrived at %s after %.0f s" % [n, total]); await wait(1.5); await snap("there_" + n); fps("arrival")
 func run() -> void:
-	await wait(1.5); await snap("menu"); fps("title"); main.play("127.0.0.1", "시험", true, 0, port, 1 if big else 0, "spine", [], "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
-	check(nav().hb == 0, "at the harbour of the Earth"); main.look(Space.off(Space.systems[0].bodies[2].p, nav().at)); await wait(1.); await snap("start"); fps("start")
+	await wait(.6); await snap("menu"); fps("title"); main.play("127.0.0.1", "시험", true, 0, port, 1 if big else 0, "spine", [], "on" if what == "again" else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
+	if what != "again": check(nav().hb == 0, "at the harbour of the Earth")
+	await snap("start"); fps("start")
 	match what:
 		"moon": await trip("달", 80.); await press(KEY_TAB); await wait(2.); await snap("inside"); await press(KEY_TAB)
 		"mars": await trip("화성", 130.)
@@ -39,7 +40,20 @@ func run() -> void:
 			await press(KEY_K); check(main.hud.nav.mode == "star", "K opens the stars"); main.hud.nav._pick(2); await wait(.4); await snap("stars"); main.hud.nav._pick(200); await wait(.4); await snap("route"); main.hud.nav._pick(2); main.hud.nav._go(true)
 			check(await until(func(): return md() == 3, 2.), "charging for the jump"); check(await until(func(): return md() == 4, 30.), "in the tunnel"); await wait(2.); fr.clear(); await wait(6.); await snap("tunnel"); fps("tunnel")
 			check(await until(func(): return md() == 0 and int(nav().sy) == 2, 25.), "at Alpha Centauri"); await wait(2.); await snap("arrive"); fps("arrive"); main.look(-Space.systems[2].at); await wait(1.); await snap("home_star"); await press(KEY_L); await wait(.3); await snap("map"); await press(KEY_L); check(main.hud.nav.been.has(2), "noted in the log")
+		"wreck":
+			await trip("버려진 순양함", 150.); await press(KEY_R); await wait(6.); main.act("target"); await snap("wreck"); var pa: float = nav().pa; await press(KEY_H); check(await until(func(): return seen.has("work"), 3.), "the boats are out"); await wait(4.); await snap("working"); check(await until(func(): return seen.has("found"), 20.), "found parts"); await wait(.5); check(nav().pa > pa, "%d spare parts" % nav().pa)
+		"den":
+			await trip("트로이 소행성군 소굴", 150.); check(seen.has("den"), "raiders at home"); main.act("xo"); fr.clear(); await wait(9.); main.act("look"); await wait(.6); await snap("fight"); fps("fight"); check(main.st.trk.size() > 0, "%d contacts" % main.st.trk.size()); await press(KEY_J); await wait(.5); check(main.hud.nav.mode == "sys", "no destination: the map opens"); main.hud.nav._pick(["p", 0]); main.hud.nav._go(true); check(await until(func(): return md() == 1, 2.), "charging under fire"); await wait(2.); await snap("flee"); check(await until(func(): return md() == 2, 26.), "away")
+		"inside": await press(KEY_TAB); await wait(1.5); await snap("bridge"); await press(KEY_L); await wait(.4); await snap("map"); check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "the mouse is free for the map"); await press(KEY_L); check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "and caught again"); main.hud.nav.route = [2]; await press(KEY_J); check(await until(func(): return md() == 4, 40.), "a jump from the bridge"); await wait(5.); await snap("tunnel"); fps("tunnel inside")
+		"again":
+			var v := nav(); check(int(v.sy) == 2, "still at the star where we stopped: %d" % int(v.sy))
+		"ambush":
+			var U: NavUI = main.hud.nav; await press(KEY_L); U._pick(find("화성")); U._go(true); check(await until(func(): return seen.has("ambush"), 140.), "stopped on the way after %.0f s" % total); await wait(1.); check(md() == 0, "out of the cruise"); main.act("xo"); await wait(5.); main.act("look"); await wait(.6); await snap("trap"); check(main.st.trk.size() > 0, "%d contacts" % main.st.trk.size()); await press(KEY_J); check(await until(func(): return md() == 2, 26.), "on the way again")
+		"mate":
+			check(await until(func(): return seen.has("asked"), 25.), "a comrade sets off and asks"); await wait(.3); await snap("asked"); await press(KEY_Y); check(await until(func(): return md() == 2, 20.), "we go along"); await wait(4.); await snap("together"); check(int(nav().cr) == 2, "two in the party"); check(await until(func(): return md() == 0, 80.), "there after %.0f s" % total); await wait(2.); await snap("there"); check(main.ships.size() >= 2, "%d ships in sight" % main.ships.size())
+		"die":
+			await trip("트로이 소행성군 소굴", 150.); main.act("free") if main.st.me.free else null; main.act("full"); check(await until(func(): return not main.st.me.alive, 80.), "lost after %.0f s" % total); await snap("lost"); await wait(6.); await press(KEY_SPACE); check(await until(func(): return main.st.me.alive and nav().hb == 0, 6.), "a new ship at the harbour"); await wait(2.); await snap("again")
 		"dock":
-			main.look(Space.off(Space.systems[0].sites[0].p, nav().at) + Vector3(0, 3000, 0)); main.dist = 700 * main.U; await wait(1.5); await snap("harbour"); fps("harbour"); await press(KEY_H); check(await until(func(): return main.hud.berthb.visible, 3.), "made fast"); await wait(.3); main.hud.berthb.pressed.emit(); check(main.hud.dock.visible, "the yard opens"); main.hud.dock.choose([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]); await wait(.5); await snap("yard"); main.hud.dock.launch.emit()
+			main.look(Space.off(Space.systems[0].sites[0].p, nav().at) + Vector3(0, -2500, 0)); main.dist = 700 * main.U; await wait(1.5); await snap("harbour"); fps("harbour"); await press(KEY_H); check(await until(func(): return main.hud.berthb.visible, 3.), "made fast"); await wait(.3); main.hud.berthb.pressed.emit(); check(main.hud.dock.visible, "the yard opens"); main.hud.dock.choose([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]); await wait(.5); await snap("yard"); main.hud.dock.launch.emit()
 			check(await until(func(): return main.net.design.opt.map(func(x): return int(x)) == ([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]), 4.), "refitted"); await wait(1.5); await snap("refitted"); check(main.ships.has(main.my_id), "our new ship is drawn")
 	fin()

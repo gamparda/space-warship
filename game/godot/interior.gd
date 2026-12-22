@@ -235,7 +235,7 @@ func _plot(m: Dictionary) -> void:                                    ## the tac
 	for i in 12: var a := i * TAU / 12; for r in [1.12, 1.2]: lines.surface_set_color(c); lines.surface_add_vertex(Vector3(cos(a), 0, sin(a)) * r)
 	var n := 0; var put := func(p: Vector3, z: float, col: Color, k: int) -> void: dots.set_instance_transform(k, Transform3D(Basis.from_scale(Vector3.ONE * z), p)); dots.set_instance_color(k, col)
 	for k in main.st.trk:
-		var col := Color(.4, .5, .55) if k.get("alive", 1) == 0 else Color(1, .62, .2) if k.i == m.tgt else Color(1, .22, .14)
+		var col := Color(.4, .5, .55) if k.get("alive", 1) == 0 else Color(.35, 1, .55) if k.has("fr") else Color(1, .62, .2) if k.i == m.tgt else Color(1, .22, .14)
 		if not k.has("pos"): var q: Vector3 = I * k.dir; lines.surface_set_color(Color(col, 0)); lines.surface_add_vertex(q * .25); lines.surface_set_color(Color(col, .5)); lines.surface_add_vertex(q * 1.2); continue
 		var p: Vector3 = sq.call(k.pos); if n < 60: put.call(p, .022 if k.i != m.tgt else .034, col * 1.6, n); n += 1
 		for e in [p, Vector3(p.x, 0, p.z)]: lines.surface_set_color(Color(col, .6)); lines.surface_add_vertex(e)
@@ -269,8 +269,8 @@ class Panels extends Control:
 		for r in [48, 95, 142]: draw_arc(c, r, 0, TAU, 60, DM, 2, true)
 		draw_line(c - Vector2(142, 0), c + Vector2(142, 0), DM, 1); draw_line(c - Vector2(0, 142), c + Vector2(0, 142), DM, 1); var I := Basis(m.rot).inverse(); draw_colored_polygon(PackedVector2Array([c + Vector2(0, -13), c + Vector2(7, 9), c + Vector2(-7, 9)]), CY); var near := 0
 		for k in main.st.trk:
-			var d: Vector3 = I * (k.pos if k.has("pos") else k.dir * 3e5); var r := minf(1, log(1 + d.length() / 4000.) / log(1 + 2e5 / 4000.)) * 142; var q := c + Vector2(d.z, -d.x).normalized() * r; var col := DM if k.get("alive", 1) == 0 else OR if k.i == m.tgt else RD
-			if k.get("alive", 1): near += 1
+			var d: Vector3 = I * (k.pos if k.has("pos") else k.dir * 3e5); var r := minf(1, log(1 + d.length() / 4000.) / log(1 + 2e5 / 4000.)) * 142; var q := c + Vector2(d.z, -d.x).normalized() * r; var col := DM if k.get("alive", 1) == 0 else Color(.4, .95, .55) if k.has("fr") else OR if k.i == m.tgt else RD
+			if k.get("alive", 1) and not k.has("fr"): near += 1
 			if k.has("pos"): draw_rect(Rect2(q - Vector2(5, 5), Vector2(10, 10)), col)
 			else: draw_line(c, q, Color(col, .5), 2)
 		if m.radar and m.dark <= 0: draw_line(c, c + Vector2.from_angle(Net.now() * 1.1) * 142, GR, 2)
@@ -299,6 +299,7 @@ class Overlay extends Control:
 	func _draw() -> void:
 		if not inside.on or inside.main.st.is_empty(): return
 		var m: Dictionary = inside.main.st.me; draw_circle(size / 2, 2, Color(.85, .93, .97, .5)); var y := size.y * .16
+		var said: Array = inside.main.hud.nav.said if inside.main.st.has("nav") else []; if said.size(): mid(30, said[0], Color(.83, .89, .92), 16); mid(52, said[1] + ("      " + said[2] if said[2] else ""), Color(.56, .83, .91), 14); if said[3]: mid(76, said[3], Color(.5, 1, .6), 15)
 		if not m.alive: mid(y, "지휘실 상실", Color(1, .4, .3), 26); mid(y + 30, "아무 키나 눌러 다시 출격" if m.dead > 5 else "", Color(.8, .88, .92)); return
 		if m.dark > 0: mid(y, "정전 %.1f초" % m.dark, Color(1, .42, .32), 22); y += 30
 		if m.hot: mid(y, "과열: 무기와 특수 장비가 꺼졌습니다", Color(1, .6, .29), 18); y += 26

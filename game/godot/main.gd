@@ -69,7 +69,8 @@ func _joined() -> void:
 	started = true; hud.enter()
 	for v in title: if is_instance_valid(v): v.queue_free()
 	set_size(1 if net.is_big(net.cls.get(net.me, 0)) else 0)
-	var f := Net.gq(net.last().me.q) * Vector3.RIGHT; look(f); dist_now = dist * 2.6
+	var f := Net.gq(net.last().me.q) * Vector3.RIGHT; look(f); dist_now = dist * 2.6; st = net.state()
+	if st.has("nav") and st.nav.hb >= 0: look(Space.off(Space.systems[int(st.nav.sy)].sites[int(st.nav.hb)].p, st.nav.at) + Vector3(0, -2500, 0))          # the harbour, with its world behind it
 
 func _refitted(_c: int) -> void:            ## a new ship at the berth
 	st = net.state(); if ships.has(my_id): ships[my_id].queue_free(); ships.erase(my_id)
@@ -331,7 +332,7 @@ func act(a: String) -> void:
 	match a:
 		"target":
 			var L := []
-			for t in net.last().trk: if t.get("alive", 1) != 0: L.append(t.i)
+			for t in net.last().trk: if t.get("alive", 1) != 0 and not t.has("fr"): L.append(t.i)
 			L.sort()
 			if L.is_empty(): say("탐지된 표적이 없습니다")
 			else: net.send("target %d" % L[(L.find(m.tgt) + 1) % L.size()])

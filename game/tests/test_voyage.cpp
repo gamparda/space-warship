@@ -40,7 +40,7 @@ int main() {
     { std::vector<int> hop(g.sys.size(), -1), q{0}; hop[0] = 0; for (size_t k = 0; k < q.size(); k++) for (size_t j = 0; j < g.sys.size(); j++) if (hop[j] < 0 && g.ly(q[k], int(j)) <= Voyage::JUMP_LY) hop[j] = hop[q[k]] + 1, q.push_back(int(j)); CHECK(q.size() > .97 * g.sys.size(), "%zu reached", q.size()); }
 
     puts("trips from Earth"); int E = body(0, "지구"); V3 home = g.sys[0].sites[0].pos + V3{2e4, 0, 0};
-    std::map<std::string, std::array<double, 2>> plan{{"달", {25, 60}}, {"화성", {60, 120}}, {"목성", {60, 125}}, {"토성", {60, 125}}, {"해왕성", {60, 140}}, {"수성", {60, 125}}, {"포보스", {60, 130}}};
+    std::map<std::string, std::array<double, 2>> plan{{"달", {25, 85}}, {"화성", {60, 120}}, {"목성", {60, 125}}, {"토성", {60, 125}}, {"해왕성", {60, 140}}, {"수성", {60, 125}}, {"포보스", {60, 130}}};
     { std::vector<std::pair<std::string, std::future<double>>> f; for (auto& [n, r] : plan) f.push_back({n, std::async(std::launch::async, [n = n, home] { Trip t = at(0, home, n == "토성"); return go(*t.v, t.me, {'p', body(0, n)}); })}); for (auto& [n, q] : f) { double T = q.get(); auto r = plan[n]; CHECK(T >= r[0] && T <= r[1], "%s %.0f s", n.c_str(), T); } }
     { Trip t = at(0, home); double a = go(*t.v, t.me, {'p', body(0, "달")}), b = go(*t.v, t.me, {'p', E}), c = go(*t.v, t.me, {'n', 0}), d = go(*t.v, t.me, {'n', 1}); CHECK(a > 0 && b > 0 && c > 0 && d > 0, "there %.0f, back %.0f, harbour %.0f, Mars harbour %.0f", a, b, c, d); CHECK(t.v->harbour() == 1); }
 

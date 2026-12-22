@@ -112,6 +112,9 @@ void World::sense(Ship& s) {
         t.id = o.id;
         if (t.fake) { t.level = 0; continue; }
         V3 rel = o.pos - s.pos; double dist = std::max(len(rel), 1.);
+        if (s.team == 2 && o.team == 2) {                                        // travelling companions tell each other where they are
+            t.unseen = 0; t.rangeQ = 1; t.sol = .5; t.partQ = t.sigma = 0; t.err = t.errV = {}; t.level = s.alive && o.real() ? 3 : 0; t.pos = o.pos; t.vel = o.vel; t.bearing = rel * (1 / dist); t.estA = o.acc; continue;
+        }
         double sig = o.spec().sig * (o.alive ? 1 + 24 * o.throttle + 4 * o.h() : .3);                       // engine plume is a beacon
         bool radar = radarOn && dist < RADAR_R * eff;
         bool ir = eff > 0 && dist < IR_R * std::sqrt(sig);

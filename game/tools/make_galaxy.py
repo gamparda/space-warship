@@ -18,7 +18,7 @@ KO = {'Sol': '태양계', 'Sun': '태양계', 'Proxima Centauri': '프록시마'
 EX = {'TRAPPIST-1': '트라피스트-1', 'Wolf 1061': '울프 1061', 'eps Eri': '에리다누스자리 엡실론', "Barnard's star": '바너드별', 'Proxima Cen': '프록시마', "Teegarden's Star": '티가든의 별', 'tau Cet': '고래자리 타우', '55 Cnc': '게자리 55', 'eps Ind A': '인디언자리 엡실론', 'LP 890-9': 'LP 890-9', 'Ross 128': '로스 128', 'Wolf 359': '울프 359', 'Lalande 21185': '랄랑드 21185', 'HD 219134': 'HD 219134', 'Fomalhaut': '포말하우트'}
 def star_name(s):
     if s['proper'] in KO: return KO[s['proper']]
-    if s['proper']: return s['proper']
+    if s['proper']: return re.sub(r'^Ross ', '로스 ', re.sub(r'^Wolf ', '울프 ', re.sub(r'^Lacaille ', '라카유 ', s['proper'])))
     m = re.match(r'(Gl|GJ|NN|Wo)\s*(.+)', s['gl'])
     return ('글리제 ' + m[2].strip() if m else 'HIP ' + s['hip'] if s['hip'] else 'HYG ' + s['id'])
 
@@ -163,8 +163,8 @@ for idx, y in enumerate(S):
                 ma = Rm * R.uniform(9, 14) * 1.9**j; mr = R.uniform(4e5, 2.4e6) * (1 if r > 2 else .7); u = R.uniform(0, 6.283); px, pz = frame(pole)
                 if ma > a * AU * (m * ME / (3 * M * MS))**(1 / 3) * .4: break
                 mp = tuple(c + ma * (math.cos(u) * p_ + math.sin(u) * q_) for c, p_, q_ in zip(pos, px, pz)); mk = kind(mr / RE, T_, R); bodies.append((mp, mr)); planet(f'{name or f"{num}행성"}의 {"첫째" if j == 0 else "둘째" if j == 1 else "셋째"} 달', mk, me, mp, mr, GR * 4.19 * mr**3 * 2500, T_, 2, 0, pole, 2 * math.pi * math.sqrt(ma**3 / mu) / 3600, -1, (0, 0), R.randrange(10**6), ma, 2 * math.pi * math.sqrt(ma**3 / mu), '')
-    # places worth stopping at. N kind: 0 harbour 1 wreck 2 distress call 3 raiders' den 4 strange signal
-    def near(b, q): v = norm((R.gauss(0, 1), R.gauss(0, 1), R.gauss(0, .5))); r = bodies[b][1] * q + 2e6; return tuple(c + r * w for c, w in zip(bodies[b][0], v))
+    # places worth stopping at, on the sunny side. N kind: 0 harbour 1 wreck 2 distress call 3 raiders' den 4 strange signal
+    def near(b, q): v = norm((R.gauss(0, 1), R.gauss(0, 1), R.gauss(0, .5))); v = tuple(-c for c in v) if sum(c * w for c, w in zip(bodies[b][0], v)) > 0 else v; r = bodies[b][1] * q + 2e6; return tuple(c + r * w for c, w in zip(bodies[b][0], v))
     def site(k, name, pos, b): W('N', k, name, *(g(c) for c in pos), b)
     if y is sol: site(0, '지구 정박지', near(num['earth'], 2.2), num['earth']); site(0, '화성 정박지', near(num['mars'], 2.6), num['mars']); site(0, '타이탄 정박지', near(num['saturn'], 5.), num['saturn']); site(1, '버려진 순양함', near(num['ceres'], 9.), num['ceres']); site(3, '트로이 소행성군 소굴', near(num['jupiter'], 30.), num['jupiter'])
     else:

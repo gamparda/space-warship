@@ -17,7 +17,8 @@ func nav() -> Dictionary: return main.st.get("nav", {})
 func sys() -> Dictionary: return Space.systems[int(nav().get("sy", 0))]
 func typing() -> bool: return mode == "star" and find.has_focus()
 func _show() -> void:
-	var on := mode != ""; box.visible = on; side.visible = on; find.visible = mode == "star"; mouse_filter = MOUSE_FILTER_STOP if on else MOUSE_FILTER_IGNORE; queue_redraw()
+	var on := mode != ""; box.visible = on; side.visible = on; find.visible = mode == "star"; mouse_filter = MOUSE_FILTER_STOP if on else MOUSE_FILTER_IGNORE; if hud.get_parent() is CanvasLayer: hud.get_parent().layer = 3 if on else 1          # over the bridge too
+	queue_redraw()
 func open(m: String) -> void:
 	if nav().is_empty(): return
 	if mode == "" and main.inside.on: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -152,6 +153,7 @@ func name_of(d: Array) -> String: var s := sys(); return s.bodies[d[1]].name if 
 func _process(dt: float) -> void:
 	var v := nav(); visible = v.size() > 0 and not hud.dock.visible; if not visible: return
 	if mode: _place()
+	if v.z != zone: zone = v.z; if v.md == 0 and v.hb >= 0 and mode == "": main.look(Space.off(sys().sites[int(v.hb)].p, v.at) + Vector3(0, -2500, 0))          # moved to a harbour
 	if asked.size() and Net.now() - asked.t > (10. if asked.to < 0 else 20.): asked = {}
 	# motes race past while the drive runs
 	var want := Vector3.ZERO
@@ -168,7 +170,8 @@ func _draw() -> void:
 	else: draw_rect(Rect2(Vector2.ZERO, size), Color(.008, .012, .018, .93)); _map_sys(v) if mode == "sys" else _map_star(v)
 
 func _strip(v: Dictionary) -> void:
-	var w := 520.; var o := Vector2(size.x / 2 - 60 - w / 2, 10); var s := sys(); var r := Rect2(o, Vector2(w, 60)); panel(r); var B: Array = s.bodies; var a := ""; var b := ""; var bar := -1.; var col := CY; var hint := ""
+	var w := 520.; var o := Vector2(size.x / 2 - 60 - w / 2, 10); var s := sys(); var r := Rect2(o, Vector2(w, 60)); if not main.inside.on: panel(r)
+	var B: Array = s.bodies; var a := ""; var b := ""; var bar := -1.; var col := CY; var hint := ""
 	var d := [v.d, int(v.di)]; var near: String = brief(B[int(v.b)].name) if v.b >= 0 else ""; var alt: float = v.alt
 	match int(v.md):
 		0:
@@ -184,6 +187,7 @@ func _strip(v: Dictionary) -> void:
 		2: a = "항행   " + pace(v.sp); b = "%s까지 %s   %s" % [brief(name_of(d)), far(left(d)), clock(eta(d))] if v.d != "-" else "직접 조종 중   %s까지 %s" % [near, far(alt)]; hint = "J 멈춤"
 		3: a = "도약 준비: %s" % Space.systems[int(v.gl)].name; b = "적이 조준하고 있어 두 배 오래 걸립니다" if v.pin else "뱃머리를 맞추는 중" if v.mt >= v.mf - .02 else "%d초   %.1f광년" % [ceili(v.mf - v.mt), s.at.distance_to(Space.systems[int(v.gl)].at)]; bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
 		4: var g: Dictionary = Space.systems[int(v.gl)]; a = "도약 중"; b = "%s에서 %s까지 %.1f광년" % [s.name, g.name, s.at.distance_to(g.at) * (1. - v.mt / v.mf)]; bar = v.mt / v.mf
+	said = [a, b, hint, "%s 함장이 출발합니다.  Y 함께 가기" % asked.n if asked.size() else ""]; if main.inside.on: return
 	txt(o + Vector2(14, 24), a, TX, 17); txt(o + Vector2(14, 47), b, col, 14); var pt := "예비 부품 %d" % v.pa; txt(o + Vector2(w - 14 - font.get_string_size(pt, 0, -1, 13).x, 22), pt, DIM.lightened(.3), 13)
 	if hint: var hw := font.get_string_size(hint, 0, -1, 14).x; draw_rect(Rect2(o + Vector2(w - 30 - hw, 31), Vector2(hw + 18, 22)), Color(.09, .24, .31, .95)); txt(o + Vector2(w - 21 - hw, 47), hint, TX, 14)
 	if bar >= 0: draw_rect(Rect2(o + Vector2(0, 57), Vector2(w * clampf(bar, 0, 1), 3)), col)
@@ -249,7 +253,7 @@ func _side() -> void:
 	elif mode == "star": route_t = path(sys().id, star) if star >= 0 and star != sys().id else []; go.text = "도약 시작" if route_t.size() < 2 else "첫 도약 시작"; go2.text = "경로로만 지정"; go.disabled = route_t.is_empty() or nav().md in [3, 4]; go2.disabled = route_t.is_empty()
 	for i in list.item_count: if list.get_item_metadata(i) == (sel if mode == "sys" else star): list.select(i)
 	queue_redraw()
-var route_t: Array = []
+var route_t: Array = []; var said: Array = []; var zone := -1.
 
 func _head(t: String, sub: String) -> void: txt(Vector2(24, 40), t, TX, 26); txt(Vector2(24, 62), sub, DIM.lightened(.3), 13)
 func _info(L: Array) -> void:                        ## lines on the right: [text, colour, size]

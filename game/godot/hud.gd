@@ -17,7 +17,9 @@ func _ready() -> void:
 	for b in BTN: var k := Button.new(); k.text = "%s  %s" % [b[1], b[2]]; k.focus_mode = FOCUS_NONE; k.toggle_mode = b[0] in TOG; k.pressed.connect(main.act.bind(b[0])); bar.add_child(k); btn[b[0]] = k
 	nav.main = main; nav.hud = self; add_child(nav); _menu(); dock.main = main; add_child(dock); dock.back.connect(func(): dock.visible = false; if not main.started: menu.visible = true; note = ""; _fit())
 	dock.launch.connect(func(): dock.visible = false; if main.started: main.net.send("refit " + " ".join(dock.now().map(func(x): return str(int(x))))) else: _go.call()); berthb.text = "개조하기"; berthb.focus_mode = FOCUS_NONE; berthb.add_theme_font_size_override("font_size", 17); berthb.pressed.connect(func(): berth(false); dock.open(int(main.net.design.get("k", 0)))); add_child(berthb); berthb.visible = false; _fit(); show_game(false)
-var berthb := Button.new()
+var berthb := Button.new(); var credit := Label.new()
+func _plate() -> StyleBoxFlat: var b := StyleBoxFlat.new(); b.bg_color = Color(.02, .032, .045, .94); b.border_color = LN; b.set_border_width_all(1); b.set_content_margin_all(16); return b
+const CREDITS := "별 28,901개와 항성계 876개의 위치, 밝기, 색\nHYG v4.4, David Nash (astronexus)   CC BY-SA 4.0\n거리와 이름을 정리하고 한글 이름을 붙여 고쳤습니다. 이 게임의 별 자료도 같은 조건으로 씁니다\n\n실제로 발견된 외계 행성 226개\nNASA Exoplanet Archive, Planetary Systems Composite Parameters, 2026-12-23\n측정되지 않은 값은 추정했고, 가상의 행성은 별 지도에 따로 표시했습니다\n\n태양계 천체의 2026년 12월 23일 위치\nNASA/JPL 자료\n\n행성과 은하수 그림\nSolar System Scope   CC BY 4.0   크기와 밝기를 고쳤습니다\n지구 땅과 바다: NASA Blue Marble Next Generation\n지구의 밤: NASA Black Marble 자료를 쓴 Solar System Scope 그림\n달의 높낮이: NASA SVS CGI Moon Kit (LOLA)"
 func berth(v: bool) -> void: berthb.visible = v         ## made fast at a harbour: the yard is open
 
 func show_game(v: bool) -> void: tex.visible = false; bar.visible = v; parts.visible = v
@@ -51,6 +53,8 @@ func _menu() -> void:
 		tripn.text = "새로 시작"; th.add_child(tripn); tripn.pressed.connect(func(): if tripn.text == "새로 시작": tripn.text = "정말 처음부터?" else: tr.call("new"))
 	_go = func(): go.call("127.0.0.1", true, [4, 6, 24, 6, 1, 1][pick[1]]); a.pressed.connect(func(): _go.call())
 	var h := HBoxContainer.new(); v.add_child(h); var ip := LineEdit.new(); ip.text = "127.0.0.1"; ip.size_flags_horizontal = SIZE_EXPAND_FILL; ip.placeholder_text = "서버 주소"; h.add_child(ip); var j := Button.new(); j.text = "서버 접속"; h.add_child(j); j.pressed.connect(func(): go.call(ip.text.strip_edges(), false, 1)); var jt := Button.new(); jt.text = "여행"; h.add_child(jt); jt.pressed.connect(func(): tr.call("on", ip.text.strip_edges(), false))
+	var cr := Button.new(); cr.text = "자료 출처"; cr.add_theme_font_size_override("font_size", 12); cr.set_anchors_preset(PRESET_BOTTOM_RIGHT); menu.add_child(cr); cr.position = Vector2(size.x - 110, size.y - 44); cr.pressed.connect(func(): credit.visible = not credit.visible)
+	credit.text = CREDITS; credit.add_theme_font_size_override("font_size", 13); credit.add_theme_stylebox_override("normal", _plate()); credit.visible = false; menu.add_child(credit); menu.resized.connect(func(): cr.position = menu.size - Vector2(104, 44); credit.position = menu.size - Vector2(credit.get_combined_minimum_size().x + 20, credit.get_combined_minimum_size().y + 56))
 	var q := Label.new(); q.text = "드래그로 둘러보고 휠로 거리를 바꿉니다.\n적이 있는 쪽을 보고 휠클릭하면 표적으로 지정합니다.\n8 km 함선은 나머지도 알아서 락온해 포탑과 미사일을 나눠 쏩니다.\nR 레이더 → T 표적 → G 포탑 사격\n경고가 뜨면 Q로 위협을 바로 표적 지정\n기수는 표적을 알아서 따라갑니다. 정렬되면 Space로 주포 발사\nW A S D 직접 조타, B 다시 표적 추적\nF 보는 방향으로 자동 회전\nShift, Ctrl 스로틀 올리고 내리기   X 최대   Z 끄기\nF11 전체 화면\nM 미사일   Tab 함선 안으로 들어가기\n1~7 특수 장비 (개조에 따라 다름)   N 공성 어뢰\nE 폭주한 보조 원자로 떼어 내기   Esc 두 번 이 화면으로\n6 워프: 표적을 보고 누르면 표적 곁으로, 아니면 보는 방향으로\n여행: L 항성계 지도   K 별 지도   J 출발하고 멈추기   H 정박, 작업정"; q.add_theme_color_override("font_color", Color(.62, .72, .78)); v.add_child(q)
 
 func _choice(v: Control, name_: String, L: Array, k: int) -> void:
@@ -104,7 +108,10 @@ func _process(dt: float) -> void:
 		for i in pbtn: pbtn[i].disabled = t.mods[i][0] <= 0; pbtn[i].set_pressed_no_signal(int(m.part) == i)
 
 static func km(d: float) -> String: return "%.1f km" % (d / 1000) if d >= 1e4 else "%d m" % d
-func at(d: Vector3) -> Array: var c: Camera3D = main.cam; var p := c.position + d; return [c.unproject_position(p), not c.is_position_behind(p)]
+func at(d: Vector3) -> Array:
+	var c: Camera3D = main.cam; var p := c.position + d
+	if absf(c.basis.z.dot(d)) < 1e-3 * d.length() or d == Vector3.ZERO: return [Vector2(-1e4, -1e4), false]          # level with the lens
+	return [c.unproject_position(p), not c.is_position_behind(p)]
 func brackets(p: Vector2, r: float, c: Color) -> void:
 	for a in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]: draw_line(p + a * r, p + a * Vector2(r, r * .45), c, 1.5, true); draw_line(p + a * r, p + a * Vector2(r * .45, r), c, 1.5, true)
 
@@ -128,7 +135,7 @@ func _draw() -> void:
 		if seen: draw_polyline(ring, Color(GR if m.gerr >= 0 and m.gerr < 1e-4 else OR, .55), 1.5, true)
 	var over := ahead(); var crowd: bool = st.trk.size() > 8
 	for k in st.trk:
-		var has: bool = k.has("pos"); var q := at(k.pos - main.cam.position if has else k.dir * 1e5); var sel: bool = k.i == m.tgt; var dead: bool = k.get("alive", 1) == 0; var col := DIM if dead else OR if sel else CY; var p: Vector2 = q[0]
+		var has: bool = k.has("pos"); var q := at(k.pos - main.cam.position if has else k.dir * 1e5); var sel: bool = k.i == m.tgt; var dead: bool = k.get("alive", 1) == 0; var col := DIM if dead else GR if k.has("fr") else OR if sel else CY; var p: Vector2 = q[0]
 		if not q[1] or p.x < 30 or p.y < 30 or p.x > s.x - 30 or p.y > s.y - 30 or (p.x > s.x - w - 130 and p.y < w + 110):
 			var l: Vector3 = main.cam.basis.inverse() * (k.pos if has else k.dir); var a := Vector2(l.x, -l.y).normalized(); p = c + a * minf(s.x, s.y) * .36; var n := a.orthogonal() * 7
 			draw_colored_polygon(PackedVector2Array([p + a * 13, p - a * 5 + n, p - a * 5 - n]), col); if not crowd or sel or over == k.i or (has and k.pos.length() < 3.5e4): txt(p + Vector2(16, 5), km(k.pos.length()) if has else "방향만", col)
@@ -221,7 +228,7 @@ func ahead() -> int:
 	## the living contact nearest to where the view points, wherever the cursor is; -1 if none is even roughly that way
 	var best := -1; var bd := deg_to_rad(45); var f: Vector3 = -main.cam.basis.z
 	for k in main.st.trk:
-		if k.get("alive", 1) == 0: continue
+		if k.get("alive", 1) == 0 or k.has("fr"): continue
 		var d: float = f.angle_to(k.pos - main.cam.position if k.has("pos") else k.dir); if d < bd: bd = d; best = int(k.i)
 	return best
 
@@ -234,6 +241,6 @@ func scope(st: Dictionary, m: Dictionary) -> void:
 	var cy := cos(main.yaw); var sy := sin(main.yaw); var to := func(d: Vector3): var v := Net.s(d); return Vector2(v.x * sy - v.y * cy, -(v.x * cy + v.y * sy))
 	draw_line(o, o + to.call(m.rot * Vector3.RIGHT) * 22, TX, 2, true)
 	for t in st.trk:
-		var c := OR if t.i == m.tgt else CY
+		var c := GR if t.has("fr") else OR if t.i == m.tgt else CY
 		if not t.has("pos"): var q: Vector2 = to.call(t.dir).normalized(); draw_dashed_line(o + q * 24, o + q * R, c, 1.3, 5)
 		else: var l: float = t.pos.length(); var k: float = r.call(l) / l; var q: Vector2 = o + to.call(t.pos) * k; var h := Vector2(0, -t.pos.y * k); draw_line(q, q + h, Color(c, .6), 1); draw_rect(Rect2(q + h - Vector2(3, 3), Vector2(6, 6)), c)

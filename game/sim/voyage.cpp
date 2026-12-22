@@ -73,7 +73,7 @@ void Voyage::hazards() {
         if (mode == Cruise || mode == Jump) continue;
         V3 up3 = origin + s.pos - B.pos; double alt = len(up3) - B.r; if (alt > B.stop * .5) continue;
         V3 n = norm(up3);
-        if (s.alive && alt < B.stop * .45 && (s.xo || s.bot)) { s.in.match = s.in.gun = s.in.manual = false; s.in.aim = n; s.in.throttle = dot(s.bow(), n) > .7 ? 1 : 0; }     // whoever has the helm pulls up
+        if (s.alive && alt < B.stop * .45 && (s.xo || s.bot)) { s.in.match = s.in.gun = s.in.manual = false; s.in.aim = n; s.xoHand[Ship::XHelm] = w.tick * DT; s.in.throttle = dot(s.bow(), n) > .7 ? 1 : 0; }     // whoever has the helm pulls up
         if (!s.bot && warnT <= 0 && s.alive) { notes.push_back({alt < B.air ? "air" : "low", int(alt / 1000), s.id}); low = true; }
         if (alt < B.air) {
             double k = 1 - alt / B.air; s.heat += s.spec().heat_j * (.02 + .5 * k * k) * DT; s.vel += (drift * -1 - s.vel) * (.02 * k * k * DT);
@@ -155,7 +155,7 @@ void Voyage::fly(double dt) {
         else if (t >= full) {
             chase = 0; for (auto& q : w.ships) if (q->bot && q->team == 1 && q->alive && q->real() && q->thrustMax() > .6 * q->spec().engine_n && len(q->pos - s->pos) < 4e5) chase += w.rng.uni() < .5;
             chaseT = 10 + w.rng.uni() * 12; bool j = mode == JumpCharge; mode = j ? Jump : Cruise; t = 0; full = j ? TUNNEL : 1; s->heat += (j ? .35 : .06) * s->spec().heat_j; if (j) chase = 0;
-            trip = distance(); ambushAt = !quiet && !chase && !j && trip > 3e9 && w.rng.uni() < .2 + .04 * here().danger ? .25 + .5 * w.rng.uni() : -1; notes.push_back({j ? "jump" : "cruise", chase, lead});
+            trip = distance(); ambushAt = !quiet && !chase && !j && trip > 3e9 && w.rng.uni() < fate * (.2 + .04 * here().danger) ? .25 + .5 * w.rng.uni() : -1; notes.push_back({j ? "jump" : "cruise", chase, lead});
         }
         return;
     }
@@ -198,7 +198,7 @@ void Voyage::arrive() {
         for (auto& q : wrecks) if (q.site == dest.i) return;
         size_t ev = w.events.size(); int id = spawn(N.kind == Site::Wreck ? 0 : 2, at, norm(w.rng.gauss3()), 0, "버려진 함선"); Ship* s = w.find(id); if (!s) return;
         s->bot = false; for (int k = 0; k < 14; k++) w.rip(*s, 400); w.crash(*s); w.events.resize(ev, Event{}); s->vel = {}; s->w = w.rng.gauss3() * .01; wrecks.push_back({id, dest.i});
-        if (!quiet && w.rng.uni() < (N.kind == Site::Signal ? .55 : .12 + .05 * here().danger)) { fight = dest.i; notes.push_back({"trap"}); raiders(0, 5e4, f); }
+        if (!quiet && w.rng.uni() < fate * (N.kind == Site::Signal ? .55 : .12 + .05 * here().danger)) { fight = dest.i; notes.push_back({"trap"}); raiders(0, 5e4, f); }
     } else if (N.kind == Site::Den) { if (fight == dest.i && foes()) return; fight = dest.i; notes.push_back({"den"}); int D = here().danger; bool big = m && m->big(); raiders(big ? 4 + D : 2 + D / 2, 6e4, f); }
     else if (N.kind == Site::Distress) {
         if (w.find(friendId)) return;
@@ -249,7 +249,7 @@ void Voyage::share(int n) { for (int c : crew) if (Ship* s = w.find(c)) s->parts
 std::unique_ptr<Voyage> Voyage::split() {
     auto n = std::make_unique<Voyage>(G, sys, origin, w.rng.next()); Voyage& v = *n; v.w.ids = w.ids; v.w.tick = w.tick; v.spawn = nullptr;
     for (int c : party) if (auto s = w.release(c)) { v.w.adopt(std::move(s)); v.crew.push_back(c); std::erase(crew, c); }
-    v.party = v.crew; v.mode = mode; v.t = t; v.full = full; v.speed = speed; v.trip = trip; v.lead = lead; v.goal = goal; v.dest = dest; v.hand = hand; v.done = done; v.chase = chase; v.chaseT = chaseT; v.ambushAt = ambushAt; v.quiet = quiet; v.drift = drift; v.calm = calm; v.age = age;
+    v.party = v.crew; v.mode = mode; v.t = t; v.full = full; v.speed = speed; v.trip = trip; v.lead = lead; v.goal = goal; v.dest = dest; v.hand = hand; v.done = done; v.chase = chase; v.chaseT = chaseT; v.ambushAt = ambushAt; v.quiet = quiet; v.fate = fate; v.drift = drift; v.calm = calm; v.age = age;
     mode = Free; party.clear(); lead = goal = -1; speed = 0; chase = 0; settle(); return n;
 }
 void Voyage::join(Voyage& o) {

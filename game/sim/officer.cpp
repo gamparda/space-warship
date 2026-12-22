@@ -52,11 +52,11 @@ void World::officer(Ship& s) {
     auto it = s.tracks.find(s.in.target); const Track* t = it == s.tracks.end() ? nullptr : &it->second;
     // the bow follows it, a few seconds after the captain has let go of the helm
     if (s.in.up || s.in.right) s.xoHand[Ship::XHelm] = now;
-    if (t && !s.in.match && !s.in.gun && free(Ship::XHelm, 6)) { s.in.gun = true; s.in.manual = false; say(Ship::XHelm, 1); }
+    if (t && !s.busy && !s.in.match && !s.in.gun && free(Ship::XHelm, 6)) { s.in.gun = true; s.in.manual = false; say(Ship::XHelm, 1); }
     double off = t && s.in.gun ? std::acos(std::clamp(dot(s.bow(), norm(t->level >= 2 ? t->pos - s.pos : t->bearing)), -1., 1.)) : 0;
 
     // a slug is already flying to where we would have been: change speed at the last moment that still counts
-    if (slug < 20 && s.xoThr < 0 && !s.in.match && s.warpT <= 0 && free(Ship::XThrottle, 5)) { s.xoThr = s.in.throttle; s.in.throttle = s.in.throttle > .5 ? 0 : 1; say(Ship::XThrottle, 1); }
+    if (slug < 20 && !s.busy && s.xoThr < 0 && !s.in.match && s.warpT <= 0 && free(Ship::XThrottle, 5)) { s.xoThr = s.in.throttle; s.in.throttle = s.in.throttle > .5 ? 0 : 1; say(Ship::XThrottle, 1); }
     else if (s.xoThr >= 0 && slug > 90) { s.in.throttle = s.xoThr; s.xoThr = -1; }
 
     // equipment, only what is on board

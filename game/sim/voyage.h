@@ -43,7 +43,7 @@ public:
     int job = -1, jobBy = -1; double jobT = 0;                                               // site the boats are at
     int chase = 0; double chaseT = 0;                                            // hunters on our wake
     struct Wreck { int ship, site; }; std::vector<Wreck> wrecks; int friendId = -1, fight = -1;       // fight: site whose raiders we are dealing with
-    double ambushAt = -1; bool quiet = false;                                    // share of the trip left when the trap closes; quiet: no surprises (tests)
+    double ambushAt = -1, fate = 1; bool quiet = false;                                    // share of the trip left when the trap closes; fate: how likely surprises are; quiet: none (tests)
 private:
     void share(int n); void fly(double dt); void hazards(); void leaveCharge(const char* why); void raiders(int n, double far, V3 from); void bots(); void repairs();
     V3 heading(V3 p) const; double limit(V3 p, V3 dir) const; double left(V3 p) const; Ship* leader() { return w.find(lead); }

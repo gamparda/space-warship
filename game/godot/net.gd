@@ -33,7 +33,7 @@ func start(host: String, captain: String, spawn_server: bool, bots := 1, port :=
 	voyage = trip; want_cls = c; want_opt = opt; _url = "ws://%s:%d/ws" % [host, port]; _name = captain; _on = true; _tries = 0
 	if spawn_server:
 		var root := root_dir(); var exe := server_exe()
-		if FileAccess.file_exists(exe): server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"] + (["--saves", OS.get_environment("SHIP_SAVES")] if OS.get_environment("SHIP_SAVES") else []))
+		if FileAccess.file_exists(exe): server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"] + (["--saves", OS.get_environment("SHIP_SAVES")] if OS.get_environment("SHIP_SAVES") else []) + (["--fate", OS.get_environment("SHIP_FATE")] if OS.get_environment("SHIP_FATE") else []))
 	_dial()
 
 static func root_dir() -> String: return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
@@ -172,4 +172,5 @@ func state() -> Dictionary:
 	return R
 
 func quit_server() -> void:
+	if open and voyage: ws.send_text("save"); for i in 12: ws.poll(); OS.delay_msec(8)
 	if server_pid > 0: OS.kill(server_pid); server_pid = -1
