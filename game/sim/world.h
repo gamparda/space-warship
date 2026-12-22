@@ -57,8 +57,9 @@ struct Ship {
     std::vector<int> locks; double lockT = 0;         // what the fire control holds, the designated target first, then the nearest
     bool locked(int i) const { return std::find(locks.begin(), locks.end(), i) != locks.end(); }
     int channels() const { return std::max(1, int(std::lround(spec().locks * hull.efficiency(Mod::Sensor)))); }
+    bool busy = false;                                // the cruise drive has everything: no guns, no field
     bool alive = true; double deadFor = 0;
-    int kills = 0;
+    int kills = 0, parts = 2;                         // spare parts, for repairs between the stars
     double botT = 0; V3 botJink; int botPhase = 0, botShot = -1; double botCd = 0, tReload = 0;
     int cls = 0, team = 0, alias = 0;
     // heat
@@ -124,6 +125,13 @@ public:
     void order(Ship&, bool on);                                       // the first officer takes over, or hands back
     void touch(Ship&, int what);                                      // Ship::XO: the captain's own hand on it
     void step();
+    std::unique_ptr<Ship> release(int id);                             // a ship leaves for another place ...
+    Ship* adopt(std::unique_ptr<Ship> s);                              // ... and arrives there, knowing nobody
+    bool mend(Ship&, int cells, double heal);                          // damage control: false when there is nothing left to do
+    void rip(Ship&, double dmg);                                       // the hull itself gives way somewhere
+    void crash(Ship&);
+    void kill(Ship& s, int from);                                      // checks whether the command deck is gone
+    int* ids = &nextId;                                                // several places share one count, so that a number always means the same ship
     bool lead(const Ship& s, const Track& t, V3 aimOffset, double muzzle, V3 from, V3& dir, double& tof) const;
     uint64_t hash() const;
 
@@ -138,6 +146,6 @@ private:
     void systems(Ship&); void defend(Ship&); void grow(Ship&); void spawnPhantoms(); void moveMissiles(); void assign(Ship&); void jump(Ship&); void shock(const Missile&, V3 at, int direct); void bend(Slug&);
     void moveSlugs(const std::vector<std::pair<V3, Q4>>& before);
     void applyDamage(Ship& s, DamageResult& r, const Slug& g);
-    void broken(Ship& s, const std::vector<int>& mods, int from); void blast(Ship& s, V3 at, double r, double dmg, int from); void kill(Ship& s, int from);
+    void broken(Ship& s, const std::vector<int>& mods, int from); void blast(Ship& s, V3 at, double r, double dmg, int from);
     int nextId = 1; uint32_t nextSlug = 1;
 };

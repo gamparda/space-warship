@@ -6,7 +6,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 # Engine-free combat core. Units: metres, seconds, kg, joules. +X = bow.
-add_library(sim STATIC sim/ship.cpp sim/refit.cpp sim/world.cpp sim/systems.cpp sim/officer.cpp)
+add_library(sim STATIC sim/ship.cpp sim/refit.cpp sim/world.cpp sim/systems.cpp sim/officer.cpp sim/galaxy.cpp sim/voyage.cpp)
 target_include_directories(sim PUBLIC sim)
 if(MSVC)
   target_compile_options(sim PUBLIC /W4 /utf-8)
@@ -33,6 +33,9 @@ target_compile_definitions(test_big_refit PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/
 add_executable(test_officer tests/test_officer.cpp)
 target_link_libraries(test_officer sim)
 target_compile_definitions(test_officer PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+add_executable(test_voyage tests/test_voyage.cpp)
+target_link_libraries(test_voyage sim)
+target_compile_definitions(test_voyage PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data" GALAXY="${CMAKE_SOURCE_DIR}/godot/data/galaxy.txt")
 # Debug only: a double-click exe in the project root that runs the sources with this debug server.
 if(WIN32 AND CMAKE_BUILD_TYPE STREQUAL "Debug")
   add_executable(SpaceWarship_DEBUG tools/debug_launcher.cpp)

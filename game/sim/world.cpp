@@ -44,7 +44,7 @@ static Q4 facingTo(V3 f) {
 }
 
 int World::spawn(const std::string& name, std::shared_ptr<const Design> d, V3 pos, V3 facing, bool bot) {
-    auto s = std::make_unique<Ship>(nextId++, name, d);
+    auto s = std::make_unique<Ship>((*ids)++, name, d);
     s->pos = pos; s->q = facingTo(facing); s->in.aim = norm(facing); s->bot = bot;
     s->alias = s->id;
     ships.push_back(std::move(s));
@@ -70,7 +70,7 @@ void World::respawn(Ship& s, V3 pos, V3 facing) {
 }
 void World::fireSpinal(int id) {
     Ship* s = find(id);
-    if (!s || !s->alive || s->spool > 0 || s->blackout > 0) return;
+    if (!s || !s->alive || s->spool > 0 || s->blackout > 0 || s->busy) return;
     if (s->hull.efficiency(Mod::Spinal) <= 0 || s->energy < .2 * s->spec().cap_j || s->hot) return;
     s->spool = s->spec().spin_spool; s->spinalReq = true;
 }
@@ -262,7 +262,7 @@ void World::gunnery(Ship& s) {
     struct Aim { int id; const Track* t; Ship* o; int n; }; std::vector<Aim> aims;          // what the battery may shoot at; [0] is the designated one
     for (int i : s.locks) if (Ship* q = find(i); q && q->alive) { auto k = s.tracks.find(i); if (k != s.tracks.end() && k->second.level >= 3 && (i == s.in.target || len(k->second.pos - s.pos) < S.slug_v * 15)) aims.push_back({i, &k->second, q, 0}); }
     for (auto& u : s.turrets) for (auto& a : aims) a.n += a.id == u.target;
-    bool dark = s.blackout > 0 || s.spool > 0 || s.hot;
+    bool dark = s.blackout > 0 || s.spool > 0 || s.hot || s.busy;
     // behind a distortion field the battery waits for a window and fires together
     bool shut = s.field > .05 && s.window <= 0; int ready = 0, able = 0;
     for (Turret& u : s.turrets) {
@@ -483,6 +483,15 @@ void World::think(Ship& s) {
     s.in.aim = norm(to * (dist > 5e4 ? 1.5 : -.2) + s.botJink);
     s.in.throttle = dist > 5e4 ? .8 : .5;
 }
+
+std::unique_ptr<Ship> World::release(int id) {
+    std::unique_ptr<Ship> r; for (auto& s : ships) if (s->id == id) r = std::move(s);
+    std::erase_if(ships, [](auto& s) { return !s; }); if (!r) return r;
+    remove(id);                                                                  // its phantoms, and what the others knew of it
+    r->tracks.clear(); r->locks.clear(); r->beams.clear(); r->in.target = r->in.part = -1; r->queued = 0; r->spinalReq = false; r->spool = 0; r->warpT = 0; r->window = 0; r->eating = -1; r->alias = r->id; r->xoPick = -1; r->phantomReq = false;
+    return r;
+}
+Ship* World::adopt(std::unique_ptr<Ship> s) { ships.push_back(std::move(s)); return ships.back().get(); }
 
 void World::step() {
     events.clear();

@@ -3,6 +3,34 @@
 #include <cstring>
 
 // ------------------------------------------------------------------ heat and housekeeping
+void World::rip(Ship& s, double dmg) {                                            // the hull itself gives way, outermost systems first
+    DamageResult r; const Hull& h = s.hull; const Design& D = *h.d; int n = D.count();
+    for (int k = 0; k < 400 && r.killed.empty(); k++) { int i = int(rng.uni() * n) % n; if (h.alive(i) && D.type[i] != Mod::Core) s.hull.damageCell(i, dmg * D.spec.hp_k, r); }
+    if (!r.killed.empty()) s.hull.refresh(r);
+    events.push_back({Event::Tear, tick, s.id, s.id, -1, int(r.killed.size() + r.severed.size()), {}, {}, 0});
+    broken(s, r.disabled, s.id);
+}
+void World::crash(Ship& s) {
+    DamageResult r; const Design& D = *s.hull.d;
+    for (int i = 0; i < D.count(); i++) if (D.type[i] == Mod::Core && s.hull.alive(i)) s.hull.damageCell(i, 1e9, r);
+    s.hull.refresh(r); kill(s, s.id);
+}
+bool World::mend(Ship& s, int cells, double heal) {
+    Hull& h = s.hull; const Design& D = *h.d; V3 core; for (auto& m : D.modules) if (m.type == Mod::Core) core = m.center;
+    std::vector<std::pair<double, int>> c; bool any = false;
+    for (int i = 0; i < D.count(); i++) {
+        if (D.type[i] == Mod::Empty) continue;
+        if (h.alive(i)) { double f = h.full(i); if (h.hp[i] < f) { h.hp[i] = float(std::min(f, h.hp[i] + f * heal)); any = true; } continue; }
+        int k[3]; D.coords(i, k); bool edge = false; any = true;
+        for (int a = 0; a < 3 && !edge; a++) for (int b : {-1, 1}) { int e[3] = {k[0], k[1], k[2]}; e[a] += b; if (D.inside(e) && h.alive(D.idx(e[0], e[1], e[2]))) edge = true; }
+        if (edge) c.push_back({len(D.pos(i) - core) - (D.type[i] == Mod::Conduit ? 3000 : D.owner[i] >= 0 ? 1500 : 0), i});
+    }
+    size_t n = std::min(c.size(), size_t(std::max(0, cells))); std::partial_sort(c.begin(), c.begin() + n, c.end());
+    for (size_t k = 0; k < n; k++) h.hp[c[k].second] = float(h.full(c[k].second) * .3);
+    if (n) { DamageResult r; h.refresh(r); }
+    return any;
+}
+
 void World::systems(Ship& s) {
     const Spec& S = s.spec(); const Hull& h = s.hull;
     double hh = s.h();
@@ -13,15 +41,8 @@ void World::systems(Ship& s) {
     if (s.hot && hh < .75) s.hot = false;
     if (!s.alive) { s.field = 0; s.queued = 0; s.beams.clear(); return; }
 
-    auto tear = [&](double dmg) {                                                // the hull itself gives way, outermost systems first
-        DamageResult r; const Design& D = *h.d; int n = D.count();
-        for (int k = 0; k < 400 && r.killed.empty(); k++) { int i = int(rng.uni() * n) % n; if (h.alive(i) && D.type[i] != Mod::Core) s.hull.damageCell(i, dmg * S.hp_k, r); }
-        if (!r.killed.empty()) s.hull.refresh(r);
-        events.push_back({Event::Tear, tick, s.id, s.id, -1, int(r.killed.size() + r.severed.size()), {}, {}, 0});
-        broken(s, r.disabled, s.id);
-    };
     s.tearT -= DT;
-    if (s.tearT <= 0 && (hh > 1.2 || s.debt > 1)) { s.tearT = .6; tear(60); }
+    if (s.tearT <= 0 && (hh > 1.2 || s.debt > 1)) { s.tearT = .6; rip(s, 60); }
 
     bool power = s.blackout <= 0 && !s.hot;
     // inertia debt drains as heat, and only while nothing more is being borrowed
@@ -38,7 +59,7 @@ void World::systems(Ship& s) {
         if ((tick + s.id) % 6 == 0) { s.alert = 99; for (auto& g : dangers(s)) if (g.kind < 2 || S.field_torp > 0) s.alert = std::min(s.alert, g.t); }
         ask = s.alert < 5 && hh < .9;
     }
-    bool up = ask && power && s.warpT <= 0 && S.field_r > 0 && ring > .3 && s.collapse <= 0 && s.spool <= 0 && s.draw(S.field_w * S.power());
+    bool up = ask && power && !s.busy && s.warpT <= 0 && S.field_r > 0 && ring > .3 && s.collapse <= 0 && s.spool <= 0 && s.draw(S.field_w * S.power());
     s.field = up ? std::min(ring, s.field + DT / 2.5) : std::max(0., s.field - DT / .8);
     if (s.field > 0 && s.load > 1) { s.field = 0; s.collapse = 12; s.load = 0; events.push_back({Event::FieldDown, tick, s.id, s.id, -1, 0, {}, {}, 0}); }
     // oracle
@@ -110,7 +131,7 @@ void World::broken(Ship& s, const std::vector<int>& mods, int from) {
 
 void World::fireMissiles(int id) {
     Ship* s = find(id);
-    if (!s || !s->alive || !s->real() || s->mReload > 0 || s->queued > 0 || s->missiles <= 0 || s->hot || s->hull.efficiency(Mod::Launcher) <= 0) return;
+    if (!s || !s->alive || !s->real() || s->busy || s->mReload > 0 || s->queued > 0 || s->missiles <= 0 || s->hot || s->hull.efficiency(Mod::Launcher) <= 0) return;
     bool any = false; for (int i : s->locks) any |= s->tracks[i].level >= 2;
     if (auto it = s->tracks.find(s->in.target); !any && (it == s->tracks.end() || it->second.level < 2)) return;
     s->queued = std::min(s->missiles, int(std::ceil(s->spec().m_salvo * s->hull.efficiency(Mod::Launcher)))); s->mReload = s->spec().m_reload;
@@ -118,7 +139,7 @@ void World::fireMissiles(int id) {
 
 // Torpedoes: slow, tough and heavy. One from every canister that is still there.
 void World::fireTorpedoes(int id) {
-    Ship* s = find(id); if (!s || !s->alive || s->tReload > 0 || s->hot || s->spec().torp_dmg <= 0) return;
+    Ship* s = find(id); if (!s || !s->alive || s->busy || s->tReload > 0 || s->hot || s->spec().torp_dmg <= 0) return;
     Ship* o = find(s->in.target); auto it = s->tracks.find(s->in.target);
     if (!o || it == s->tracks.end() || it->second.level < 2) return;
     const Design& D = *s->hull.d; const Design& O = *o->hull.d; int n = 0;
@@ -241,7 +262,7 @@ void World::defend(Ship& s) {
 
 // ------------------------------------------------------------------ short jump
 bool World::startWarp(int id, V3 dir) {
-    Ship* s = find(id); if (!s || !s->alive || !s->real() || s->spec().warp <= 0 || s->warpT > 0 || s->warpCd > 0 || s->hot || s->blackout > 0 || s->spool > 0) return false;
+    Ship* s = find(id); if (!s || !s->alive || !s->real() || s->spec().warp <= 0 || s->busy || s->warpT > 0 || s->warpCd > 0 || s->hot || s->blackout > 0 || s->spool > 0) return false;
     if (s->hull.efficiency(Mod::Ring) < .4 || s->energy < .6 * s->spec().cap_j) return false;
     s->warpDir = norm(dir); s->warpTo = -1; double d = s->spec().warp / 4;
     auto it = s->tracks.find(s->in.target); Ship* o = find(s->in.target);

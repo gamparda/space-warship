@@ -56,13 +56,14 @@ pts = [(p, a, c) for p, a, c, s, d in cat if seen(p, a, c, d)] + [q for q in far
 groups = collections.OrderedDict()
 for p, am, ci, s, d in sorted(cat, key=lambda c: c[4]):
     if d <= REACH: groups.setdefault(s['comp_primary'] or s['id'], []).append((p, am, ci, s, d))
+def side(a, b): return math.hypot(*cross(a, b)) / max(1e-9, math.hypot(*b))          # distance across the sky only: the depth in the catalogue is too noisy for pairs
 S = []
 for g in groups.values():
     left = list(g)
     while left:                                              # companions a long way off are places of their own
-        a = left[0]; mine = [q for q in left if math.dist(q[0], a[0]) < .06]; left = [q for q in left if q not in mine]; S.append({'pos': a[0], 'members': mine, 'planets': []})
+        a = left[0]; mine = [q for q in left if side(q[0], a[0]) < .02]; left = [q for q in left if q not in mine]; mine.sort(key=lambda q: q[1]); S.append({'pos': mine[0][0], 'members': mine, 'planets': []})      # the brightest one is the centre
 for y in S:
-    y['name'] = star_name(y['members'][0][3]); y['hip'] = {m[3]['hip'] for m in y['members'] if m[3]['hip']}; y['stars'] = [physics(m[3]['spect'], m[1], m[2]) + (m[3]['spect'] or '?',) for m in y['members']]
+    y['name'] = re.sub(r'(?<=\d)[A-C]$|(?<=\d) [A-C]$', '', star_name(y['members'][0][3])); y['hip'] = {m[3]['hip'] for m in y['members'] if m[3]['hip']}; y['stars'] = [physics(m[3]['spect'], m[1], m[2]) + (m[3]['spect'] or '?',) for m in y['members']]
 sol = next(y for y in S if math.hypot(*y['pos']) < 1e-3); sol['name'] = '태양계'; sol['stars'] = [(1, 1, 5772, 1, 'G', 'G2V')]; sol['pos'] = (0., 0., 0.)
 
 # ---------------------------------------------------------------- planets that have been found
@@ -115,7 +116,7 @@ MOONS = {'mars': [('포보스', 9.376e6, 1.1e4, ROCK), ('데이모스', 2.346e7,
          'uranus': [('아리엘', 1.909e8, 5.789e5, ICE), ('움브리엘', 2.66e8, 5.847e5, ROCK), ('티타니아', 4.363e8, 7.884e5, ICE), ('오베론', 5.835e8, 7.614e5, ICE)], 'neptune': [('트리톤', 3.548e8, 1.3534e6, ICE)], 'pluto': [('카론', 1.9596e7, 6.06e5, ICE)]}
 snap = {b['id']: b for b in json.load(open(SNAP, encoding='utf8'))['bodies']}
 def planet(name, k, parent, pos, R, mu, T, src, flag, pole, rot, tex, ring, seed, a, per, note):
-    W('P', name, k, parent, *(g(c) for c in pos), g(R), g(mu), round(T), src, flag, *(round(c, 5) for c in pole), round(rot, 3), tex, *(g(c) for c in ring), seed, g(stop_at(R, k)), atmosphere(k, R / RE) if tex not in (0, 3, 9, 10) else 0, g(a), g(per), note)
+    W('P', name, k, parent, *(g(c) for c in pos), g(R), g(mu), round(T), src, flag, *(round(c, 5) for c in pole), round(rot, 3), tex, *(g(c) for c in ring), seed, g(max(stop_at(R, k), ring[1] * 1.15 - R)), atmosphere(k, R / RE) if tex not in (0, 3, 9, 10) else 0, g(a), g(per), note)
 for idx, y in enumerate(S):
     R = random.Random('sys' + y['name'] + '%.3f' % math.hypot(*y['pos'])); D = math.hypot(*y['pos']); y['i'] = idx; st = y['stars']; M, Rs, T, L, cl = st[0][:5]
     danger = 1 if y is sol else max(1, min(5, round(1 + D / 14 + R.uniform(-.8, 1.4))))
@@ -123,7 +124,7 @@ for idx, y in enumerate(S):
     n = norm((R.gauss(0, 1), R.gauss(0, 1), R.gauss(0, 1))) if y is not sol else (0, 0, 1); ex, ey = frame(n); hz = math.sqrt(L); off = (0., 0., 0.); sep0 = 1e9
     for k, q in enumerate(st):                               # companions: real separation if the catalogue has it, otherwise a likely one
         if k:
-            if math.dist(y['members'][k][0], y['pos']) > 1e-5 and k < len(y['members']): v = tuple((a - b) * 63241 * AU for a, b in zip(y['members'][k][0], y['pos'])); q_ = math.hypot(*v); v = tuple(c * min(1, 400 * AU / q_) for c in v)
+            if side(y['members'][k][0], y['pos']) > 1e-5 and k < len(y['members']): u_, w_ = y['members'][k][0], y['pos']; t_ = math.hypot(*w_) / math.hypot(*u_); v = tuple((a * t_ - b) * 63241 * AU for a, b in zip(u_, w_)); q_ = math.hypot(*v); v = tuple(c * min(1, 400 * AU / q_) for c in v)
             else: r = {'센타우루스자리 알파': 23.5, '시리우스': 20., '프로키온': 15.}.get(y['name'], R.uniform(12, 60)) * AU; t = R.uniform(0, 6.283); v = tuple(r * (math.cos(t) * a + math.sin(t) * b) for a, b in zip(ex, ey))
             sep0 = min(sep0, math.hypot(*v) / AU); off = v
         W('T', q[5], '%.4g' % q[0], '%.4g' % (q[1] * RS), round(q[2]), '%.4g' % q[3], *(g(c) for c in (off if k else (0, 0, 0))), *rgb(q[2]))
