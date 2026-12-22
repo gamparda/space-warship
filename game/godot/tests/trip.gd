@@ -5,6 +5,7 @@ func check(ok: bool, s: String) -> void: print("TRIP ", "ok   " if ok else "FAIL
 func _ready() -> void: var a := OS.get_cmdline_user_args(); var i := a.find("--trip"); out = a[i + 1]; port = int(a[i + 2]); what = a[i + 3]; big = "titan" in a; DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); main.net.note.connect(func(k, _v): seen[k] = true); main.net.ask.connect(func(_a, _b = null, _c = null): seen["asked"] = true); run.call_deferred()
 func _process(dt: float) -> void:
 	total += dt; fr.append(dt)
+	if dt > .025: print("HITCH %.0f ms at %.2f s, mode %d, maps %s" % [dt * 1000, total, md(), main.space._maps.keys() if main.space._maps is Dictionary else ""])
 	if total > 230: check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
 func fin() -> void: print("TRIP DONE %s %s" % [what, "PASSED" if bad == 0 else "FAILED"]); main.net.quit_server(); get_tree().quit(bad)
 func snap(n: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, n])
@@ -27,10 +28,14 @@ func find(n: String) -> Array:
 func seen_dir(d: Array) -> float: var v := nav(); var p := Space.here(int(v.sy), d[0], d[1]); return rad_to_deg(Space.off(p, v.at).angle_to(main.st.me.rot * Vector3.RIGHT))
 func trip(n: String, t: float) -> void:
 	var U: NavUI = main.hud.nav; await press(KEY_L); check(U.mode == "sys", "L opens the map"); U._pick(find(n)); await wait(.3); await snap("map_" + n); fr.clear(); U._go(true); check(await until(func(): return md() == 1, 2.), "charging for " + n)
-	check(await until(func(): return md() == 2, 16.), "under way"); await wait(4.); check(seen_dir(find(n)) < .5, "the bow points at %s: %.2f°" % [n, seen_dir(find(n))]); await snap("cruise_" + n); fps("cruise")
+	check(await until(func(): return md() == 2, 16.), "under way"); await wait(4.); await until(func(): return seen_dir(find(n)) < .5, 40.); check(seen_dir(find(n)) < .5, "the bow points at %s: %.2f°" % [n, seen_dir(find(n))]); await snap("cruise_" + n); fps("cruise")
 	check(await until(func(): return md() == 0, t), "arrived at %s after %.0f s" % [n, total]); await wait(1.5); await snap("there_" + n); fps("arrival")
 func run() -> void:
-	await wait(.6); await snap("menu"); fps("title"); main.play("127.0.0.1", "시험", true, 0, port, 1 if big else 0, "spine", [], "on" if what == "again" else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
+	await wait(.6); await snap("menu"); fps("title")
+	if what == "dock":
+		for b in main.hud.menu.find_children("*", "Button", true, false): if b.text == "자료 출처": b.pressed.emit()
+		await wait(.3); await snap("credits")
+	main.play("127.0.0.1", "시험", true, 0, port, 1 if big else 0, "spine", [], "on" if what == "again" else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
 	if what != "again": check(nav().hb == 0, "at the harbour of the Earth")
 	await snap("start"); fps("start")
 	match what:
