@@ -1,22 +1,24 @@
 extends Node
 ## The same still scenes every time: speed per part and pictures to compare.  godot --path game/godot -- --bench OUTDIR [probe]
-var main: Node; var out := ""; var probe := false; var more: Array = []; var c := []; var t := []
+var main: Node; var out := ""; var probe := false; var only := ""; var more: Array = []; var c := []; var t := []
 const SHIPS := [[Vector3(5200, 900, -2600), 1], [Vector3(1500, 300, -1900), 0], [Vector3(3900, -500, 2500), 0], [Vector3(16000, 2000, -9000), 0], [Vector3(24000, 900, 5000), 0], [Vector3(60000, 4000, 20000), 1], [Vector3(-20000, 3000, 30000), 0]]
 func _ready() -> void:
-	var a := OS.get_cmdline_user_args(); out = a[a.find("--bench") + 1]; probe = a.has("probe"); Engine.time_scale = 0; seed(7); DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); run.call_deferred()
+	var a := OS.get_cmdline_user_args(); out = a[a.find("--bench") + 1]; probe = a.has("probe"); Engine.time_scale = 0; seed(7); DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); if a.has("only"): only = a[a.find("only") + 1]
+	run.call_deferred()
 func wait(n: int) -> void: for i in n: await get_tree().process_frame
 func gauge(n := 90) -> Dictionary:
 	var v := get_viewport().get_viewport_rid(); var g := []; var s := 0.; await wait(12); var t0 := Time.get_ticks_usec()
 	for i in n: await get_tree().process_frame; g.append(RenderingServer.viewport_get_measured_render_time_gpu(v)); s += RenderingServer.viewport_get_measured_render_time_cpu(v) + RenderingServer.get_frame_setup_time_cpu()
 	g.sort(); return {gpu = g[n / 2], cpu = s / n, ms = (Time.get_ticks_usec() - t0) * .001 / n, draws = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), tris = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), objs = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME), vram = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) >> 20}
 func show_(n: String) -> void:
+	if only and n != only: return
 	var r := await gauge(); print("BENCH %-12s gpu %6.2f ms  cpu %5.2f  frame %6.2f  draws %5d  objs %5d  tris %8d  vram %d" % [n, r.gpu, r.cpu, r.ms, r.draws, r.objs, r.tris, r.vram])
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(out + "/" + n + ".png")
 	if main.zoom.render_target_update_mode == SubViewport.UPDATE_ALWAYS: main.zoom.get_texture().get_image().save_png(out + "/" + n + "_zoom.png")
 	if not probe: return
 	var base: float = r.gpu; var env: Environment = main.env; var vp := get_viewport()
 	for k in [["sky", func(on): env.background_mode = Environment.BG_SKY if on else Environment.BG_COLOR], ["sunshadow", func(on): main.sun.shadow_enabled = on], ["ssao", func(on): env.ssao_enabled = on], ["glow", func(on): env.glow_enabled = on], ["msaa", func(on): vp.msaa_3d = Viewport.MSAA_2X if on else Viewport.MSAA_DISABLED], ["fxaa", func(on): vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if on else Viewport.SCREEN_SPACE_AA_DISABLED],
-			["hulls", func(on): for s in main.find_children("*", "ShipView", true, false): if s.hull: s.hull.visible = on], ["blocks", func(on): for s in main.find_children("*", "MultiMeshInstance3D", true, false): s.visible = on], ["ships", func(on): for s in ships(): s.visible = on]]:
+			["guts", func(on): for s in ships(): for g in s.guts: g.visible = on], ["hullpre", func(on): vp.use_occlusion_culling = false], ["hulls", func(on): for s in main.find_children("*", "ShipView", true, false): if s.hull: s.hull.visible = on], ["blocks", func(on): for s in main.find_children("*", "MultiMeshInstance3D", true, false): s.visible = on], ["ships", func(on): for s in ships(): s.visible = on]]:
 		k[1].call(false); var q := await gauge(40); k[1].call(true); print("   without %-10s gpu %6.2f  (costs %5.2f)  draws %d tris %d" % [k[0], q.gpu, base - q.gpu, q.draws, q.tris])
 func ships() -> Array: return main.get_children().filter(func(x): return x is ShipView and (x == main.title[main.get_meta("c", 1)] or x in more))
 func view(yaw: float, pitch: float, d: float, at := Vector3.ZERO, fov := 50.) -> void:

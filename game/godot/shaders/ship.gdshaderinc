@@ -46,12 +46,11 @@ void fragment() {
 #ifdef DAMAGE
 	{
 		vec3 g = vec3(lp.x, -lp.z, lp.y);                     // back to simulation axes
-		vec3 j = vec3(texture(tex_a, lp.yz / 13.0 / cs).r, texture(tex_a, lp.zx / 13.0 / cs).r, texture(tex_a, lp.xy / 13.0 / cs).r) - .5;
 		vec3 k = vec3(texture(tex_a, lp.yz / 3.1 / cs).g, texture(tex_a, lp.zx / 3.1 / cs).g, texture(tex_a, lp.xy / 3.1 / cs).g) - .5;
-#ifdef WHOLE
-		vec2 d = vec2(1.0, 0.0);                              // nothing broken yet: the same look without cutting holes
-#else
-		vec2 d = texture(dmg, ((g / cs + j * 9.0 + k * 2.2) / 5.0 + grid * .5) / grid).rg;
+		vec2 d = vec2(1.0, 0.0);                              // nothing broken near here: the same look without cutting holes
+#ifndef WHOLE
+		vec3 j = vec3(texture(tex_a, lp.yz / 13.0 / cs).r, texture(tex_a, lp.zx / 13.0 / cs).r, texture(tex_a, lp.xy / 13.0 / cs).r) - .5;
+		d = texture(dmg, ((g / cs + j * 9.0 + k * 2.2) / 5.0 + grid * .5) / grid).rg;
 		if (d.r < .5) discard;
 #endif
 		scorch = smoothstep(1.0, .68, d.r + k.x * .5);

@@ -9,10 +9,10 @@ var tab: Dictionary; var alive := PackedByteArray(); var ver := -1
 var mat: ShaderMaterial; var vol := ImageTexture3D.new(); var img: Array[Image] = []; var bytes: Array[PackedByteArray] = []
 var hot := {}; var hot_t := 0.0         # texture cell -> heat (dead) or fresh growth (alive)
 var turrets: Array = []; var plumes: Array = []; var puffs: Array = []; var pds := {}; var coils: Array = []
-var lamp: OmniLight3D; var hull: MeshInstance3D; var shell: MeshInstance3D; var muzzle: MeshInstance3D; var muzzle_light: OmniLight3D
+var lamp: OmniLight3D; var hull: Node3D; var skins: Array = []; var shell: MeshInstance3D; var muzzle: MeshInstance3D; var muzzle_light: OmniLight3D
 var guts: Array[MultiMeshInstance3D] = []; var seen := {}; var blocks: Array[MultiMesh] = []; var mods: Array = []; var throttle := 0.0
+var sound: ShaderMaterial; var known := {}               # sound: the hull material for slices without holes
 const WHOLE := "res://shaders/ship_whole.gdshader"; const HURT := "res://shaders/ship_hurt.gdshader"
-var whole := true                       # not a cell lost yet: a cheaper shader gives the same picture
 var pods: Array = []; var fld := 0.0; var coil := 0.0; var kick := 0.0
 
 static func load_parts() -> void:
@@ -21,6 +21,7 @@ static func load_parts() -> void:
 		var s: Node = load("res://models/%s.glb" % f).instantiate()
 		for m in s.find_children("*", "MeshInstance3D", true, false): parts[String(m.name).trim_suffix("_001").trim_suffix(".001")] = m.mesh
 		s.free()
+	for f in ResourceLoader.list_directory("res://models/lod"): parts[f.get_basename()] = load("res://models/lod/" + f)          # the same shapes with checked simpler versions; hulls in slices
 	mats.turret = make_mat(9.0); mats.battery = make_mat(46.0); mats.block = make_mat(60.0)
 	for k in ["plume", "holo", "warp", "coil"]: var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % k); mats[k] = m
 	mats.holo_small = mats.holo.duplicate(); mats.holo_small.set_shader_parameter("pitch", 3.0)
@@ -53,8 +54,10 @@ func setup(design: Dictionary) -> void:
 	for g in D.get("gone", []): for j in tab.near.get(int(g), []): bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2] = 0
 	if D.has("gone"): for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
 	vol.create(Image.FORMAT_RG8, nx, ny, nz, false, img)
-	mat = make_mat(230.0 if big else 26.0); whole = not D.has("gone") or D.gone.is_empty(); mat.shader = load(WHOLE if whole else HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
-	hull = MeshInstance3D.new(); hull.mesh = parts["Titan" if big else "Hull"]; hull.material_override = mat; add_child(hull)
+	mat = make_mat(230.0 if big else 26.0); mat.shader = load(HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
+	sound = mat.duplicate(); sound.shader = load(WHOLE); hull = Node3D.new(); add_child(hull)
+	var hn := "Titan_%d" if big else "Hull_%d"; var hk := 0
+	while parts.has(hn % hk): var hs := MeshInstance3D.new(); hs.mesh = parts[hn % hk]; hull.add_child(hs); _skin(hs, hn % hk); hk += 1
 	for k in 8 if big else 3:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = parts["Tile%d" % k] if big else parts["Guts%d" % k]
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mats.block if big else mats.turret; add_child(mi); guts.append(mi)
@@ -79,17 +82,51 @@ func setup(design: Dictionary) -> void:
 		mods.append([1.0, 1])
 	if big:
 		_plume(-1, Vector3(-3560, 0, 0), 330., 620., 16)
-		mat.set_shader_parameter("radx", _v4(rad)); mat.set_shader_parameter("coilx", _v4(cox)); mat.set_shader_parameter("ringx", -2060. if D.mods.any(func(d): return d.type == "ring") else 1e9)
+		for q in [mat, sound]: q.set_shader_parameter("radx", _v4(rad)); q.set_shader_parameter("coilx", _v4(cox)); q.set_shader_parameter("ringx", -2060. if D.mods.any(func(d): return d.type == "ring") else 1e9)
 		for i in cox.size():
 			var m := MeshInstance3D.new(); var t := TorusMesh.new(); t.inner_radius = 800; t.outer_radius = 850; t.rings = 96; t.ring_segments = 10; m.mesh = t; m.material_override = mats.coil; m.rotation.z = PI / 2; m.position.x = cox[i]
 			m.set_instance_shader_parameter("dir", 1. if i % 2 else -1.); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visible = false; add_child(m); coils.append(m)
 		shell = MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1; sp.height = 2; sp.radial_segments = 96; sp.rings = 48; shell.mesh = sp; shell.material_override = mats.warp; shell.scale = Vector3(5400, 3000, 3000); shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; shell.visible = false; add_child(shell)
 	elif D.has("opt") and cls == 0: _kit(D.opt)
-	if cls > 1: for m in [hull] + pods: m.set_instance_shader_parameter("livery", Vector3(.5, .012, .012) if cls == 2 else Vector3(.10, .05, .34))
+	if cls > 1: _look("livery", Vector3(.5, .012, .012) if cls == 2 else Vector3(.10, .05, .34))
+	for g in D.get("gone", []): _pierce(int(g))
 	var bow: float = D.get("bow", 160.) if not big else 3500.
 	lamp = OmniLight3D.new(); lamp.position = Vector3(-4300 if big else -165, 0, 0); lamp.omni_range = 190 * S; lamp.light_color = Color(.5, .7, 1); lamp.light_energy = 0; add_child(lamp)
 	muzzle = FX.glow(Color(.5, .75, 1, 0)); muzzle.position = Vector3(bow - 10, 0, 0); muzzle.scale = Vector3.ONE * 40 * S; add_child(muzzle)
 	muzzle_light = OmniLight3D.new(); muzzle_light.position = Vector3(bow - 4, 0, 0); muzzle_light.omni_range = 160 * S; muzzle_light.light_color = Color(.6, .8, 1); muzzle_light.light_energy = 0; add_child(muzzle_light)
+
+func _skin(m: MeshInstance3D, piece := "") -> Dictionary:
+	## a piece of hull: drawn with the cheaper material until something near it breaks. piece: name of the mesh, if it can be split finer
+	var b := m.mesh.get_aabb(); var lo := _cell(b.position) - Vector3i.ONE * 3; var hi := _cell(b.end) + Vector3i.ONE * 3          # the ragged edge of a hole reaches almost three cells
+	var s := {m = m, lo = lo, hi = hi, ok = true, sub = [], piece = piece}; m.material_override = sound; skins.append(s); return s
+
+func _cell(p: Vector3) -> Vector3i: return Vector3i(floori(p.x / C + nx * .5), floori(p.y / C + nz * .5), floori(p.z / C + ny * .5))          # Godot axes, z not flipped
+
+func _pierce(i: int) -> void:
+	## cell i broke or grew back: the hull pieces within reach of its ragged edge now need the material that cuts holes
+	var p := _cell(cell_pos(i)); var lo := p; var hi := p
+	for j in tab.near.get(i, []): var q := _cell(cell_pos(j)); lo = lo.min(q); hi = hi.max(q)          # the skin that goes with it
+	for s in skins.duplicate(): if s.ok and lo.x <= s.hi.x and hi.x >= s.lo.x and lo.y <= s.hi.y and hi.y >= s.lo.y and lo.z <= s.hi.z and hi.z >= s.lo.z: _tear(s, lo, hi)
+
+func _tear(s: Dictionary, lo: Vector3i, hi: Vector3i) -> void:
+	s.ok = false
+	if s.piece == "" or not parts.has(s.piece + "s0"): s.m.material_override = mat; return
+	s.m.visible = false
+	for k in 8:
+		if not parts.has(s.piece + "s%d" % k): continue
+		var m := MeshInstance3D.new(); m.mesh = parts[s.piece + "s%d" % k]; hull.add_child(m); s.sub.append(m); var q := _skin(m)
+		for x in known: m.set_instance_shader_parameter(x, known[x])
+		if lo.x <= q.hi.x and hi.x >= q.lo.x and lo.y <= q.hi.y and hi.y >= q.lo.y and lo.z <= q.hi.z and hi.z >= q.lo.z: _tear(q, lo, hi)
+
+func _mended() -> void:
+	for s in skins.duplicate():
+		s.ok = true; s.m.visible = true; s.m.material_override = sound
+		for m in s.sub: m.queue_free(); skins = skins.filter(func(q): return q.m != m)
+		s.sub = []
+
+func _look(k: String, v) -> void:                               # tell the hull and its fittings, only when it changed
+	if known.get(k) == v: return
+	known[k] = v; for s in skins: s.m.set_instance_shader_parameter(k, v)
 
 func _v4(a: Array) -> Vector4:
 	var v := Vector4(1e9, 1e9, 1e9, 1e9)
@@ -124,21 +161,23 @@ static func _tables(d: Dictionary) -> Dictionary:
 	for i in n: var o := int(d.owner[i]); if o >= 0: m[o].append(i)
 	return {cells = cells, base = base, own = own, near = f, mods = m}
 
+const SL := 10
 func _titan() -> void:
 	## 2733 blocks of superstructure, each tied to the cell it stands on
 	if not tab.has("blocks"):
 		var a := FileAccess.get_file_as_bytes("res://models/titan_tiles.bin").to_float32_array(); var buf := []; var at := {}
-		for k in 8: buf.append(PackedFloat32Array())
+		for k in 8 * SL: buf.append(PackedFloat32Array())
 		for r in a.size() / 13:
-			var o := r * 13; var k := int(a[o]); var y := Vector3(a[o + 4], a[o + 5], a[o + 6]).normalized(); var p := Vector3(a[o + 10], a[o + 11], a[o + 12]) - y * 25
+			var o := r * 13; var k := int(a[o]) + 8 * clampi(int(a[o + 10] / 802. + SL * .5), 0, SL - 1); var y := Vector3(a[o + 4], a[o + 5], a[o + 6]).normalized(); var p := Vector3(a[o + 10], a[o + 11], a[o + 12]) - y * 25
 			var x := clampi(int(p.x / C + nx * .5), 0, nx - 1); var yy := clampi(int(-p.z / C + ny * .5), 0, ny - 1); var z := clampi(int(p.y / C + nz * .5), 0, nz - 1); var c: int = tab.own[(x * ny + yy) * nz + z]
 			if not at.has(c): at[c] = []
 			at[c].append([k, buf[k].size() / 12])
 			for i in 3: buf[k].append_array([a[o + 1 + i], a[o + 4 + i], a[o + 7 + i], a[o + 10 + i]])
 		tab.blocks = buf; tab.block_at = at
-	for k in 8:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = parts["Tile%d" % k]; mm.instance_count = tab.blocks[k].size() / 12; mm.buffer = tab.blocks[k]
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mats.block; add_child(mi); blocks.append(mm)
+	for k in 8 * SL:                                             # by kind and by slice of the ship, so the unseen ones are skipped
+		var mm := MultiMesh.new(); blocks.append(mm); if tab.blocks[k].is_empty(): continue
+		mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = parts["Tile%d" % (k % 8)]; mm.instance_count = tab.blocks[k].size() / 12; mm.buffer = tab.blocks[k]
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mats.block; add_child(mi)
 	for g in D.get("gone", []): for b in tab.block_at.get(int(g), []): _block(b, false)
 
 func _plume(i: int, at: Vector3, r0: float, r1: float, rings: int) -> void:
@@ -188,7 +227,7 @@ func _pod(d: Dictionary, prof: Array) -> void:
 			for sg in [-1., 1.]:
 				var n: Vector3 = B[f[0]] * sg; var p: Vector3 = B[f[1]] * sg; var r: Vector3 = B[f[2]]
 				for q in [[-1, -1], [1, 1], [1, -1], [-1, -1], [-1, 1], [1, 1]]: st.set_color(Color(.8, 0, rnd, 5.5 / 32.)); st.set_normal(n.normalized()); st.add_vertex(o + n + p * q[0] + r * q[1])
-	var m := MeshInstance3D.new(); m.mesh = st.commit(); m.material_override = mat; add_child(m); pods.append(m)
+	var m := MeshInstance3D.new(); m.mesh = st.commit(); add_child(m); pods.append(m); _skin(m)
 
 # refit parts: drawn where their cells are, with the hull's own damage shader, so they break like the hull
 static func _p(x: float, y: float, z: float) -> Vector3: return Vector3(x + .5 - 30, z + .5 - 14.5, -(y + .5 - 14.5)) * 5.          # cell coordinates -> metres, Godot axes
@@ -251,7 +290,7 @@ func _kit(o: Array) -> void:
 			2: _turn(st, _p(33, 14, 14) + u * 20., u, [[-4, 3.6, 1], [.5, 3.6, 2], [1.5, 3.1, 12], [6., 2.2, 16], [6.6, 2.2, 1], [8.4, 0, 1]], 6)
 			3: if sg > 0: _turn(st, c, u, [[-4, 5.4, 1], [0, 5.4, 10], [.5, 5.4, 6], [1.2, 5., 12], [3.4, 4.2, 12], [5., 2.6, 12], [5.8, 0, 12]], 24)
 	st.index(); var me := st.commit()
-	if me and me.get_surface_count(): var m := MeshInstance3D.new(); m.mesh = me; m.material_override = mat; add_child(m); pods.append(m)
+	if me and me.get_surface_count(): var m := MeshInstance3D.new(); m.mesh = me; add_child(m); pods.append(m); _skin(m)
 	if D.has.field: shell = MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1; sp.height = 2; sp.radial_segments = 64; sp.rings = 32; shell.mesh = sp; shell.material_override = mats.warp; shell.scale = Vector3(230, 130, 130); shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; shell.visible = false; add_child(shell)
 
 static func _pb(x: float, y: float, z: float) -> Vector3: return Vector3(x + .5 - 51, z + .5 - 14.5, -(y + .5 - 14.5)) * 80.          # the same for the 8 km ship
@@ -288,7 +327,7 @@ func _big_kit(o: Array) -> void:
 			var u := Vector3(0, 0, s); var c := _pb(88.5, 14, 17) + u * 600.; _slab(st, c - u * 70, Basis(X * 150, u * 40, Vector3.UP * 100), 18, 10., 19); _turn(st, c - u * 40, u, [[0, 92, 19], [30, 92, 21], [40, 100, 2], [52, 100, 21], [60, 82, 4], [92, 66, 4], [116, 36, 4], [126, 0, 4]], 32)
 			for q in [[-120., 60.], [120., 60.], [-120., -60.], [120., -60.]]: _turn(st, c + X * q[0] + Vector3.UP * q[1] - u * 40, u, [[0, 16, 19], [30, 12, 21], [190, 5, 21], [230, 0, 11]], 10)
 	st.index(); var me := st.commit()
-	if me and me.get_surface_count(): var m := MeshInstance3D.new(); m.mesh = me; m.material_override = mat; add_child(m); pods.append(m)
+	if me and me.get_surface_count(): var m := MeshInstance3D.new(); m.mesh = me; add_child(m); pods.append(m); _skin(m)
 
 func _launcher(d: Dictionary) -> void:
 	var root := _root(d, 0. if big else C * .5 + .3); var w := 190. if big else 13.; var nn := 6 if big else 3; var st := SurfaceTool.new(); var a := BoxMesh.new(); var th := .5 if big else .11; a.size = Vector3(w, w * th, w * .7); st.append_from(a, 0, Transform3D(Basis(), Vector3(0, w * (.085 - th * .5), 0)))
@@ -311,14 +350,15 @@ func sync(k: Dictionary) -> Array:
 		var a: int = k.live[i]
 		if a == alive[i]: continue
 		alive[i] = a
-		if a: healed += 1; heal.append(i)
-		else: died.append(i)
+		if a: healed += 1; heal.append(i); _pierce(i)
+		else: died.append(i); _pierce(i)
 		for j in tab.near.get(i, []):
 			var z: int = j % nz; var o: int = ((j / nz) % ny * nx + j / (nz * ny)) * 2; bytes[z][o] = 255 if a else 0
 			if first: continue
 			hot[j] = 1.0
 		if big and tab.block_at.has(i): for b in tab.block_at[i]: _block(b, a == 1)
 	if healed > 1500 and died.is_empty(): hot.clear(); for b in bytes: for i in range(1, b.size(), 2): b[i] = 0          # respawned
+	if healed > 1500 and died.is_empty() and not tab.base.is_empty() and alive == tab.base: _mended()
 	if died.size() or healed: hot_t = 0; _upload(); _guts(died + heal)
 	return [] if first else died
 
@@ -327,7 +367,6 @@ func _block(b: Array, up: bool) -> void:
 	blocks[b[0]].set_instance_transform(b[1], Transform3D(Basis(Vector3(s[o], s[o + 4], s[o + 8]), Vector3(s[o + 1], s[o + 5], s[o + 9]), Vector3(s[o + 2], s[o + 6], s[o + 10])) if up else Basis.from_scale(Vector3.ONE * .001), Vector3(s[o + 3], s[o + 7], s[o + 11])))
 
 func _upload() -> void:
-	if whole: whole = false; mat.shader = load(HURT)
 	for j in hot: bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2 + 1] = int(hot[j] * 255)
 	for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
 	vol.update(img)
@@ -358,8 +397,7 @@ func update(dt: float, st: Dictionary) -> void:
 	throttle = st.get("thr", 0.0); var firing := st.get("spool", 0.0) as float; var full: float = D.get("spool", 3.0); var ch := 0. if firing <= 0 or not D.get("has", {}).get("spinal", 1) else clampf(1. - firing / full, 0, 1) + .1
 	if st.has("mods"): mods = st.mods
 	for x in [["drive", .012 + throttle], ["heat", st.get("heat", 0.0)], ["charge", ch]]:
-		hull.set_instance_shader_parameter(x[0], x[1])
-		for p in pods: p.set_instance_shader_parameter(x[0], x[1])
+		_look(x[0], x[1])
 	var total := 0.0
 	for p in plumes:
 		var i: int = p.get_meta("m"); var on := throttle
@@ -393,7 +431,7 @@ func update(dt: float, st: Dictionary) -> void:
 		var debt: float = st.get("debt", 0.0); var wc: float = 1. - st.wt / maxf(.1, st.wf) if st.get("wt", 0.0) > 0 else 0.; var w: float = maxf(st.get("fld", 0.0) * (.3 if st.get("win", 0.0) > 0 else 1.), wc * wc * 1.5); fld = lerpf(fld, w, 1 - exp(-dt * 6)); kick = maxf(0, kick - dt * 1.4)
 		coil = lerpf(coil, (1. if st.get("inertia", 0) and st.get("alpha", Vector3.ZERO).length() > 2e-4 else 0.) + minf(1., debt * 1.2) + wc * 1.4, 1 - exp(-dt * 3))
 		shell.visible = fld > .01; shell.scale = Vector3(5400, 3000, 3000) * (1. - .22 * wc); shell.set_instance_shader_parameter("power", fld); shell.set_instance_shader_parameter("load", clampf(maxf(st.get("load", 0.0) * .8, kick), 0, 1))
-		hull.set_instance_shader_parameter("field", fld); hull.set_instance_shader_parameter("coil", coil)
+		_look("field", fld); _look("coil", coil)
 		for m in coils: m.visible = coil > .02; m.set_instance_shader_parameter("power", coil); m.set_instance_shader_parameter("debt", debt)
 	elif shell:
 		fld = lerpf(fld, st.get("fld", 0.0), 1 - exp(-dt * 6)); kick = maxf(0, kick - dt * 1.4); shell.visible = fld > .01; shell.set_instance_shader_parameter("power", fld); shell.set_instance_shader_parameter("load", clampf(maxf(st.get("load", 0.0) * .8, kick), 0, 1))
