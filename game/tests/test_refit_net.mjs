@@ -1,0 +1,15 @@
+// Refits over the wire: only valid ones are built, others learn them only by locking on.   server --bots 4 ; node tests/test_refit_net.mjs PORT
+const url = `ws://127.0.0.1:${process.argv[2]}/ws`; let fails = 0;
+const ok = (c, t) => { console.log(c ? '  ok  ' : '  FAIL', t); fails += !c; }, wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await wait(20); } return false; };
+const client = (...first) => new Promise((res, rej) => { const w = new WebSocket(url), c = { w, d: {}, ev: [], send: m => w.send(m) }; w.onerror = rej; w.onopen = () => { for (const m of first) w.send(m); res(c); };
+  w.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 's') c.s = m; else if (m.t === 'design') { c.own ??= m; c.d[m.c] = m; } else if (m.t === 'hello') c.id = m.i; else if (m.t === 'e') c.ev.push(m); }; });
+const bad = await client('refit 9 9 9 9', 'refit 1 2', 'refit -1 0 0 0', 'refit a b c d', 'join X'); await until(() => bad.s && bad.own, 3000); ok(bad.own.opt.join('') === '0000', 'nonsense refits are ignored');
+const a = await client('refit 1 0 3 2', 'join A'), b = await client('refit 2 1 2 1', 'join B'); await until(() => a.s && b.s && a.own && b.own, 3000);
+ok(a.own.opt.join('') === '1032' && b.own.opt.join('') === '2121', 'each gets the ship they chose'); ok(a.own.has.torp && a.own.has.phantom && !a.own.has.spinal && a.s.me.trn === 4, 'and what is on it'); ok(b.s.me.tur.length === 8 && b.s.me.nc === 4, 'eight turrets, four channels');
+ok(Object.keys(a.d).length === 1, 'nothing known about other refits yet'); a.send('refit 0 0 0 0'); await wait(200); ok(a.s.me.trn === 4, 'no refitting in flight');
+const w8 = await client('ship 1', 'refit 0 0 0 1 0 1 0 1', 'refit 0 1 0 1 0 1 0 4', 'refit 0 1 0 1 0 1', 'join C'), t8 = await client('refit 0 3 1 3 0 2 2 3', 'join D'); await until(() => w8.s && t8.s && w8.own && t8.own, 5000);
+ok(!(w8.own.opt.length === 8), 'the same choice twice, or half a list, builds nothing'); ok(t8.own.opt.join('') === '03130223' && t8.own.has.torp && t8.own.has.spinal && t8.own.has.jam && !t8.own.has.field && t8.own.k === 1, 'eight numbers: the 8 km ship as chosen'); t8.send('jam 1'); ok(await until(() => t8.s.me.jam === 1, 1500), 'jammer on'); a.send('jam 1'); await wait(150); ok(!a.s.me.jam, 'none on the cruiser'); w8.w.close(); t8.w.close();
+a.send('radar 1'); a.send('target ' + b.id); ok(await until(() => a.s.trk.find(t => t.i === b.id)?.l >= 3, 30000) && a.d[a.s.trk.find(t => t.i === b.id).c].opt.join('') === '2121', 'a fire solution shows the other hull');
+a.send('torp'); ok(await until(() => a.s.me.trl > 30 && a.ev.filter(e => e.y === 'launch' && e.sp === 4 && e.f === a.s.me.i).length === 4, 2000), 'four torpedoes leave'); a.send('eject'); await wait(200); ok(a.s.me.mods.every(m => m[0] === 1), 'a healthy reactor cannot be thrown off'); 
+a.send('phantom'); ok(await until(() => a.s.ph.length === 1, 1500), 'one phantom'); a.send('respawn'); a.w.close(); b.w.close(); bad.w.close(); await wait(200); console.log(fails ? `FAILED ${fails}` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

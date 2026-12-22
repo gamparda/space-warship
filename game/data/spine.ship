@@ -1,0 +1,132 @@
+# SPINE cruiser, 300 m. 5 m cells, x 0 = stern .. 59 = bow, y/z centre = 14
+# box  type name x0 x1 y0 y1 z0 z1 armour nx ny nz      later lines overwrite earlier ones
+# shell = only the outer layer of the box
+name SPINE
+size 60 29 29
+# structure
+box   hull      -        6  51 13 15 13 15 0
+box   hull      -        49 49 10 18 10 18 0
+box   armor     -        8  9  10 18 10 18 20
+box   armor     -        6  7  11 17 11 17 15
+# stand-off bow shield
+box   armor     -        51 53 10 18 10 18 60
+box   armor     -        54 55 11 17 11 17 60
+box   armor     -        56 57 12 16 12 16 60
+# forward and aft weapon blocks, command drum
+box   hull      -        41 47 11 17 11 17 0
+shell armor     -        41 47 11 17 11 17 25
+box   hull      -        20 27 11 17 11 17 0
+shell armor     -        20 27 11 17 11 17 25
+box   hull      -        28 32 11 17 11 17 0
+shell armor     -        28 32 11 17 11 17 30
+# propellant
+box   tank      TANK_A   33 40 10 12 10 12 2
+box   tank      TANK_B   33 40 16 18 10 12 2
+box   tank      TANK_C   33 40 10 12 16 18 2
+box   tank      TANK_D   33 40 16 18 16 18 2
+# power: reactor and two redundant bus lines above/below the gun
+box   reactor   REACTOR  12 16 13 15 13 15 10
+box   conduit   BUS_TOP  6  48 14 14 15 15 0
+box   conduit   BUS_BOT  6  48 14 14 13 13 0
+box   reactor   REACTOR  12 16 13 15 13 15 10
+box   conduit   BUS_AFT  6  6  12 16 12 16 0
+box   capacitor CAP_A    24 26 12 13 13 15 0
+box   capacitor CAP_F    34 36 12 13 13 15 0
+# radiators: four long panels on the diagonals, booms root them to the reactor frame
+box   hull      -        11 11 13 13 13 14 0
+box   hull      -        11 11 12 12 12 13 0
+box   hull      -        17 17 13 13 13 14 0
+box   hull      -        17 17 12 12 12 13 0
+box   radiator  RAD_A    11 17 11 11 11 12 0
+box   radiator  RAD_A    11 17 10 10 10 11 0
+box   radiator  RAD_A    11 17 9  9  9  10 0
+box   radiator  RAD_A    11 17 8  8  8  9  0
+box   radiator  RAD_A    11 17 7  7  7  8  0
+box   radiator  RAD_A    11 17 6  6  6  7  0
+box   radiator  RAD_A    11 17 5  5  5  6  0
+box   radiator  RAD_A    11 17 4  4  4  5  0
+box   hull      -        11 11 15 15 13 14 0
+box   hull      -        11 11 16 16 12 13 0
+box   hull      -        17 17 15 15 13 14 0
+box   hull      -        17 17 16 16 12 13 0
+box   radiator  RAD_B    11 17 17 17 11 12 0
+box   radiator  RAD_B    11 17 18 18 10 11 0
+box   radiator  RAD_B    11 17 19 19 9  10 0
+box   radiator  RAD_B    11 17 20 20 8  9  0
+box   radiator  RAD_B    11 17 21 21 7  8  0
+box   radiator  RAD_B    11 17 22 22 6  7  0
+box   radiator  RAD_B    11 17 23 23 5  6  0
+box   radiator  RAD_B    11 17 24 24 4  5  0
+box   hull      -        11 11 13 13 14 15 0
+box   hull      -        11 11 12 12 15 16 0
+box   hull      -        17 17 13 13 14 15 0
+box   hull      -        17 17 12 12 15 16 0
+box   radiator  RAD_C    11 17 11 11 16 17 0
+box   radiator  RAD_C    11 17 10 10 17 18 0
+box   radiator  RAD_C    11 17 9  9  18 19 0
+box   radiator  RAD_C    11 17 8  8  19 20 0
+box   radiator  RAD_C    11 17 7  7  20 21 0
+box   radiator  RAD_C    11 17 6  6  21 22 0
+box   radiator  RAD_C    11 17 5  5  22 23 0
+box   radiator  RAD_C    11 17 4  4  23 24 0
+box   hull      -        11 11 15 15 14 15 0
+box   hull      -        11 11 16 16 15 16 0
+box   hull      -        17 17 15 15 14 15 0
+box   hull      -        17 17 16 16 15 16 0
+box   radiator  RAD_D    11 17 17 17 16 17 0
+box   radiator  RAD_D    11 17 18 18 17 18 0
+box   radiator  RAD_D    11 17 19 19 18 19 0
+box   radiator  RAD_D    11 17 20 20 19 20 0
+box   radiator  RAD_D    11 17 21 21 20 21 0
+box   radiator  RAD_D    11 17 22 22 21 22 0
+box   radiator  RAD_D    11 17 23 23 22 23 0
+box   radiator  RAD_D    11 17 24 24 23 24 0
+# propulsion
+box   engine    ENG_A    0  5  11 13 11 13 5
+box   engine    ENG_B    0  5  15 17 11 13 5
+box   engine    ENG_C    0  5  11 13 15 17 5
+box   engine    ENG_D    0  5  15 17 15 17 5
+box   rcs       RCS_A1   10 10 10 11 10 11 0
+box   rcs       RCS_A2   10 10 17 18 10 11 0
+box   rcs       RCS_A3   10 10 10 11 17 18 0
+box   rcs       RCS_A4   10 10 17 18 17 18 0
+box   rcs       RCS_F1   50 50 10 11 10 11 0
+box   rcs       RCS_F2   50 50 17 18 10 11 0
+box   rcs       RCS_F3   50 50 10 11 17 18 0
+box   rcs       RCS_F4   50 50 17 18 17 18 0
+# command and sensors
+box   core      CORE     29 31 12 13 13 15 10
+box   conduit   -        31 31 14 14 16 17 0
+box   conduit   -        31 31 14 14 11 12 0
+box   sensor    SENS_U   30 32 13 15 18 18 0
+box   sensor    SENS_D   30 32 13 15 10 10 0
+# magazines
+box   magazine  MAG_F    44 46 12 13 16 16 5
+box   magazine  MAG_A    21 23 15 16 16 16 5
+# turret feeds
+box   conduit   -        44 44 14 14 16 17 0
+box   conduit   -        44 44 14 14 11 12 0
+box   conduit   -        44 44 11 13 15 15 0
+box   conduit   -        44 44 15 17 15 15 0
+box   conduit   -        23 23 11 13 15 15 0
+box   conduit   -        23 23 15 17 15 15 0
+box   turret    TUR_FU   43 45 13 15 18 18 20 0 0 1
+box   turret    TUR_FD   43 45 13 15 10 10 20 0 0 -1
+box   turret    TUR_FL   43 45 10 10 13 15 20 0 -1 0
+box   turret    TUR_FR   43 45 18 18 13 15 20 0 1 0
+box   turret    TUR_AL   22 24 10 10 13 15 20 0 -1 0
+box   turret    TUR_AR   22 24 18 18 13 15 20 0 1 0
+box   spinal    SPINAL   26 59 14 14 14 14 30
+# missile banks (aft module, dorsal/ventral) and laser point defence on the eight corners
+box   launcher  VLS_U    22 24 13 15 18 18 10 0 0 1
+box   launcher  VLS_D    22 24 13 15 10 10 10 0 0 -1
+box   conduit   -        23 23 14 14 16 17 0
+box   conduit   -        23 23 14 14 11 12 0
+box   pd        PD_F1    44 44 17 17 17 17 10 0 1 1
+box   pd        PD_F2    44 44 11 11 17 17 10 0 -1 1
+box   pd        PD_F3    44 44 11 11 11 11 10 0 -1 -1
+box   pd        PD_F4    44 44 17 17 11 11 10 0 1 -1
+box   pd        PD_A1    23 23 17 17 17 17 10 0 1 1
+box   pd        PD_A2    23 23 11 11 17 17 10 0 -1 1
+box   pd        PD_A3    23 23 11 11 11 11 10 0 -1 -1
+box   pd        PD_A4    23 23 17 17 11 11 10 0 1 -1

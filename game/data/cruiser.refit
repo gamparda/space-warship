@@ -1,0 +1,104 @@
+# Cruiser refits: what each choice changes on spine.ship.  @ group+number, then lines of the design format.
+#   -NAME  drops the lines of a module      ^line  is laid down before the hull, so the hull keeps what it needs
+# K main weapon, D defence, E engine room, S electronics. Tuned with tools/refit_lab.
+@* every refit
+param plate 35.5
+param spin_dmg 900
+param phantom_n 1
+param phantom_t 18
+param phantom_cd 180
+param phantom_keep .5
+param field_auto 1
+param best_hi 70000
+@K0 spinal gun
+@K1 어뢰
+-SPINAL
+box hull - 26 59 14 14 14 14 0
+box magazine TORP_A 31 42 7 9 10 12 2
+box magazine TORP_B 31 42 19 21 10 12 2
+box magazine TORP_C 31 42 7 9 16 18 2
+box magazine TORP_D 31 42 19 21 16 18 2
+param role 0
+param torp_dmg 12000
+param torp_hp 3000
+param torp_reload 35
+param best_hi 45000
+@K2 포격
+-SPINAL
+box hull - 26 59 14 14 14 14 0
+box conduit - 27 27 11 13 15 15 0
+box conduit - 27 27 15 17 15 15 0
+box turret TUR_ML 26 28 10 10 13 15 20 0 -1 0
+box turret TUR_MR 26 28 18 18 13 15 20 0 1 0
+param tur_w 1.7e9
+param tur_j 3.4e9
+param best_hi 60000
+@K3 저격
+box conduit DRUM_BUS 46 46 9 13 15 15 0
+box conduit DRUM_BUS 46 46 15 19 15 15 0
+box capacitor CAP_L 30 47 7 9 16 18 2
+box capacitor CAP_R 30 47 19 21 16 18 2
+param role 0
+param spin_v 30000
+param spin_dmg 3000
+param spin_spool 5
+param spin_dark 12
+param cap_j 1.2e11
+@D0 표준
+@D1 중장갑
+^shell armor - 20 32 10 18 10 18 40
+^shell armor - 41 48 10 18 10 18 40
+@D2 요격
+box pd PD_M1 28 28 17 17 17 17 10 0 1 1
+box pd PD_M2 28 28 11 11 17 17 10 0 -1 1
+box pd PD_M3 28 28 11 11 11 11 10 0 -1 -1
+box pd PD_M4 28 28 17 17 11 11 10 0 1 -1
+box pd PD_N1 47 47 17 17 17 17 10 0 1 1
+box pd PD_N2 47 47 11 11 17 17 10 0 -1 1
+box pd PD_N3 47 47 11 11 11 11 10 0 -1 -1
+box pd PD_N4 47 47 17 17 11 11 10 0 1 -1
+param pd_range 13000
+@D3 왜곡장
+box conduit - 19 19 14 14 10 12 0
+box ring RING_A 19 19 9 19 19 19 10
+box ring RING_A 19 19 9 19 9 9 10
+box ring RING_A 19 19 9 9 10 18 10
+box ring RING_A 19 19 19 19 10 18 10
+param field_r 500
+@E0 표준
+@E1 고출력
+param engine_n 1.25e+09
+param eng_heat 7.5e+09
+param rcs_n 2.4e+07
+param vent 1
+@E2 방열
+param rad_w 9e9
+param heat_j 2e11
+box radiator RAD_A 11 17 3 3 3 4 0
+box radiator RAD_B 11 17 25 25 3 4 0
+box radiator RAD_C 11 17 3 3 24 25 0
+box radiator RAD_D 11 17 25 25 24 25 0
+box radiator RAD_A 11 17 2 2 2 3 0
+box radiator RAD_B 11 17 26 26 2 3 0
+box radiator RAD_C 11 17 2 2 25 26 0
+box radiator RAD_D 11 17 26 26 25 26 0
+box radiator RAD_A 11 17 1 1 1 2 0
+box radiator RAD_B 11 17 27 27 1 2 0
+box radiator RAD_C 11 17 1 1 26 27 0
+box radiator RAD_D 11 17 27 27 26 27 0
+@E3 원자로
+box reactor AUX 18 19 13 15 16 18 10
+param aux_w 2.4e9
+@S0 정밀조준
+param jerk 0.12
+@S1 다중락온
+box sensor SENS_L 33 34 13 15 18 18 5
+box sensor SENS_R 33 34 13 15 10 10 5
+param locks 4
+param jerk 0.12
+param radar_w 7e8
+@S2 허상
+box decoy DECOY_U 33 33 14 14 18 18 5
+box decoy DECOY_D 33 33 14 14 10 10 5
+@S3 예측핵
+box oracle ORACLE 33 34 14 14 18 18 5

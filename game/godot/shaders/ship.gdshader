@@ -1,0 +1,120 @@
+// One material for the whole fleet. COLOR: r occlusion, g bevel, b random per plate, a material id.
+shader_type spatial;
+render_mode cull_disabled;
+uniform sampler2D tex_a : repeat_enable, filter_linear_mipmap_anisotropic;   // blotch, chips, streaks, grain
+uniform sampler2D tex_n : repeat_enable, filter_linear_mipmap_anisotropic;   // panel lines: normal xy, height
+uniform sampler3D dmg : filter_linear, repeat_disable;                       // r alive, g heat
+uniform bool damage = false;
+uniform vec3 grid = vec3(60.0, 29.0, 29.0);
+uniform float tile = 24.0;
+uniform float panel = 1.0;
+instance uniform vec3 livery = vec3(.56, .125, .026);   // squadron colour, replaces the orange paint
+instance uniform float wreck = 0.0;
+instance uniform float drive = 0.0;
+instance uniform float heat = 0.0;
+instance uniform float charge = 0.0;    // spinal seam
+instance uniform float coil = 0.0;      // inertia store
+instance uniform float field = 0.0;     // warp ring
+uniform float cell = 5.0;
+uniform vec4 radx = vec4(1e9);         // radiator rings of the big ship
+uniform vec4 coilx = vec4(1e9);
+uniform float ringx = 1e9;
+varying vec3 lp;
+varying vec3 ln;
+varying flat float mid;
+
+// colour, roughness | metal, wear, emission, tint variation
+const vec4 C[28] = {vec4(.200,.222,.230,.52), vec4(.085,.097,.105,.55), vec4(.56,.125,.026,.50), vec4(.034,.037,.041,.62), vec4(.62,.61,.57,.5),
+	vec4(.36,.36,.37,.34), vec4(.105,.108,.116,.42), vec4(.60,.27,.13,.30), vec4(.022,.022,.024,.65), vec4(.62,.36,.03,.55), vec4(1.,.62,.28,.5), vec4(1.,.04,.015,.5),
+	vec4(.03,.012,.05,.06), vec4(1.,.13,.018,.6), vec4(.85,.075,.012,.6), vec4(.42,.03,.01,.6), vec4(.35,.62,1.,.5), vec4(.46,.45,.42,.48),
+	vec4(.072,.079,.088,.46), vec4(.040,.044,.050,.52), vec4(.032,.034,.039,.6), vec4(.24,.24,.25,.38), vec4(.07,.073,.078,.45), vec4(.50,.22,.10,.36), vec4(1.,.30,.06,.5), vec4(1.,.17,.025,.5), vec4(1.,.70,.42,.5), vec4(.5,.5,.48,.5)};
+const vec4 P[28] = {vec4(0.,1.,0.,.30), vec4(0.,1.,0.,.25), vec4(0.,1.,0.,.12), vec4(.2,.4,0.,.2), vec4(0.,1.,0.,.05),
+	vec4(1.,.3,0.,.2), vec4(1.,.4,0.,.2), vec4(1.,.3,0.,.2), vec4(0.,0.,0.,.2), vec4(0.,1.,0.,0.), vec4(0.,0.,9.,0.), vec4(0.,0.,6.,0.),
+	vec4(.6,0.,0.,0.), vec4(0.,0.,2.6,.2), vec4(0.,0.,1.5,.2), vec4(0.,0.,.7,.2), vec4(0.,0.,14.,0.), vec4(0.,.6,0.,.06),
+	vec4(.2,1.,0.,.28), vec4(.2,.9,0.,.28), vec4(.2,.4,0.,.3), vec4(1.,.3,0.,.2), vec4(1.,.4,0.,.2), vec4(1.,.3,0.,.2), vec4(0.,0.,1.6,0.), vec4(0.,0.,1.5,0.), vec4(0.,0.,7.,0.), vec4(0.,.6,0.,.06)};
+
+void vertex() {
+	lp = VERTEX; ln = NORMAL; mid = floor(COLOR.a * 32.0);
+}
+vec4 tri(sampler2D t, vec3 p, vec3 w) { return texture(t, p.zy) * w.x + texture(t, p.xz) * w.y + texture(t, p.xy) * w.z; }
+
+float hh(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float band(vec4 c, float x) { vec4 d = smoothstep(vec4(95.0), vec4(55.0), abs(c - x)); return max(max(d.x, d.y), max(d.z, d.w)); }
+
+void fragment() {
+	int id = clamp(int(mid + .1), 0, 27);
+	vec4 c = C[id], q = P[id];
+	vec3 n = normalize(ln), w = pow(abs(n), vec3(6.0)); w /= w.x + w.y + w.z;
+	float hot = 0.0, scorch = 0.0, grow = 0.0; float cs = cell / 5.0;
+	if (damage) {
+		vec3 g = vec3(lp.x, -lp.z, lp.y);                     // back to simulation axes
+		vec3 j = vec3(texture(tex_a, lp.yz / 13.0 / cs).r, texture(tex_a, lp.zx / 13.0 / cs).r, texture(tex_a, lp.xy / 13.0 / cs).r) - .5;
+		vec3 k = vec3(texture(tex_a, lp.yz / 3.1 / cs).g, texture(tex_a, lp.zx / 3.1 / cs).g, texture(tex_a, lp.xy / 3.1 / cs).g) - .5;
+		vec2 d = texture(dmg, ((g / cs + j * 9.0 + k * 2.2) / 5.0 + grid * .5) / grid).rg;
+		if (d.r < .5) discard;
+		scorch = smoothstep(1.0, .68, d.r + k.x * .5);
+		hot = d.g * smoothstep(.70, .5, d.r + k.y * .25);
+		grow = d.g * smoothstep(.72, .97, d.r);                   // alive and still warm: freshly rebuilt
+	}
+	vec3 tp = lp / tile + COLOR.b * .37;
+	vec4 a = tri(tex_a, tp, w), f = tri(tex_a, tp * 5.3, w);
+	if (id == 2) c.rgb = livery;
+	bool painted = q.x < .5 && q.z < .01 && id != 8;
+	vec3 col = c.rgb * (1.0 + (COLOR.b - .5) * 2.0 * q.w);
+	float rough = c.a + (a.w - .5) * .28;
+	bool big = id >= 18; float px0 = length(fwidth(lp));
+	if (big && id < 21) {                                      // block panelling at three scales sells the size
+		float b = hh(floor(lp / vec3(234., 130., 130.) + .37)) * .45 + hh(floor(lp / vec3(68., 38., 38.) + .23)) * .35 + mix(.5, hh(floor(lp / vec3(32., 13., 13.) + .31)), smoothstep(14., 5., px0)) * .2;
+		col *= 1.0 + (b - .5) * 1.5; rough += (b - .5) * .3;
+	}
+	if (id == 9) col = mix(col, vec3(.022), step(.5, fract((lp.x + lp.y + lp.z) / .7)));
+	col = mix(col, vec3(.055, .05, .045), smoothstep(.42, .75, a.r) * (big ? .22 : .55));
+	float ao = COLOR.r;
+	col = mix(col, vec3(.02, .018, .016), (1.0 - smoothstep(.05, .62, ao)) * .62);
+	float metal = q.x;
+	if (painted) {
+		float streak = smoothstep(.55, .8, texture(tex_a, vec2(lp.x / (tile * 3.0), (lp.y + lp.z) / (tile * .55))).b);
+		col = mix(col, vec3(.40, .39, .37), streak * (big ? .04 : .16));
+		float px = length(fwidth(lp)), near = 1.0 - smoothstep(.12, .7, px);
+		float e = mix(.25, 1.0, near) * clamp(COLOR.g * smoothstep(.40, .55, f.g) + smoothstep(.70, .76, f.g * .6 + a.g * .4), 0.0, 1.0) * q.y * (big ? .3 : 1.0);
+		col = mix(col, vec3(.36, .35, .34), e * .8); metal = mix(metal, .9, e); rough -= e * .16;
+	} else if (q.x > .5) col = mix(col, vec3(.55), COLOR.g * .4);
+	// scribed panels and fasteners
+	if (panel > 0.0 && q.z < .01 && (id < 3 || id == 17 || (big && id < 21))) {
+		vec3 pt = lp / tile * 1.6 + COLOR.b * 3.1;
+		vec4 h = tri(tex_n, pt, w); vec2 nx = h.xy * 2.0 - 1.0;
+		vec3 t1 = normalize(abs(n.y) > .8 ? cross(n, vec3(1, 0, 0)) : cross(n, vec3(0, 1, 0))), t2 = cross(n, t1);
+		n = normalize(n + (t2 * nx.x + t1 * nx.y) * .55 * panel);
+		col *= mix(.45, 1.0, h.z); rough += (1.0 - h.z) * .2;
+	}
+	vec3 em = c.rgb * q.z;
+	if (q.z > .01) col *= .12;
+	if (id == 16) em *= drive;
+	if (id >= 13 && id <= 15) em *= .25 + 1.7 * heat;
+	if (id == 24) em *= .35 + charge * 9.0 + drive * .8;
+	if (id == 25) em *= .5 + heat * 3.5;
+	if ((id == 19 || id == 20) && px0 < 30.0) {               // lit windows
+		vec3 an = abs(ln); vec2 u = an.x > an.y && an.x > an.z ? lp.yz : an.y > an.z ? lp.xz : lp.xy; u /= vec2(15., 10.);
+		vec2 ce = floor(u), fr = (fract(u) - .5) * vec2(15., 10.); float r = max(1.1, px0 * .8), on = step(.85, hh(vec3(ce, float(id)))) * step(.46, texture(tex_a, u / 90.0).r);
+		em += vec3(1., .66, .36) * on * smoothstep(r, r * .4, length(fr)) * 5.0 * (1.1 / r) * (1.0 - wreck);
+	}
+	if (damage && cell > 40.0) {
+		float rr = length(lp.yz), flick = .75 + .25 * sin(TIME * 9.0 + lp.x * .05 + atan(lp.y, lp.z) * 12.0);
+		float rib = .35 + .65 * step(.35, fract(atan(lp.y, lp.z) * 18.0));
+		em += mix(vec3(.5, .03, .004), vec3(2.4, .7, .14), smoothstep(.4, 1.1, heat)) * smoothstep(.12, 1.0, heat) * band(radx, lp.x) * smoothstep(420., 520., rr) * smoothstep(835., 795., rr) * rib * 1.5;
+		em += vec3(.55, .75, 1.6) * coil * band(coilx, lp.x) * smoothstep(420., 520., rr) * flick * 1.4;
+		em += vec3(.45, .38, 1.5) * field * smoothstep(110., 60., abs(lp.x - ringx)) * smoothstep(860., 930., rr) * (.5 + .5 * sin(atan(lp.y, lp.z) * 24.0 - TIME * 5.0)) * 1.6;
+	}
+	float burn = max(scorch, wreck * (.72 + .28 * smoothstep(.3, .6, a.r)));
+	col = mix(col, vec3(.012, .011, .010), burn * (.72 + .28 * a.r)); rough = mix(rough, .92, burn); metal *= 1.0 - burn; em *= 1.0 - step(.3, burn);
+	em += (vec3(.55, .022, .002) * smoothstep(.05, .5, hot) + vec3(1.6, .34, .03) * smoothstep(.35, .8, hot) + vec3(5.0, 3.0, 1.2) * smoothstep(.7, 1.0, hot));
+	if (grow > .01) {                                         // nano lattice: bright seams crawling over raw metal
+		vec3 h = abs(fract(lp / (cell * .11)) - .5); float e = 1.0 - smoothstep(.02, .10, min(min(max(h.x, h.y), max(h.y, h.z)), max(h.x, h.z)));
+		float wave = .5 + .5 * sin(dot(lp, vec3(1., 1.3, .8)) / cell * 5.0 - TIME * 7.0);
+		col = mix(col, vec3(.03, .05, .05), grow * .7); em += vec3(.18, 2.6, 1.8) * grow * (e * 1.6 + .22) * (.35 + wave);
+	}
+	if (!FRONT_FACING) { col *= .25; n = -n; ao *= .5; }
+	ALBEDO = col; METALLIC = metal; ROUGHNESS = clamp(rough, .05, 1.0); EMISSION = em;
+	AO = mix(.25, 1.0, smoothstep(0.0, .7, ao)); AO_LIGHT_AFFECT = .35;
+	NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * n, 0.0)).xyz);
+}

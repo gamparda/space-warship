@@ -1,0 +1,143 @@
+#pragma once
+#include <algorithm>
+#include <array>
+#include <deque>
+#include <unordered_map>
+#include "ship.h"
+
+constexpr double DT = 1.0 / 60;
+constexpr double G0 = 9.80665;
+
+// Everything a player may ask for. The server never trusts anything beyond this.
+struct Input {
+    double throttle = 0;
+    V3 aim{1, 0, 0};            // desired bow direction, world
+    bool hold = true;           // steer towards aim
+    double up = 0, right = 0;   // hand on the helm, -1..1; takes over from every autopilot, and the ship holds where it stops
+    bool manual = false;
+    bool match = false;         // autopilot: cancel velocity relative to the target (flip and burn)
+    bool gun = false;           // autopilot: lay the spinal gun on the lead point of the target
+    bool radar = false;
+    bool weaponsFree = false;
+    int target = -1;
+    int part = -1;              // module index on the target
+    bool field = false, inertia = false, nano = false, oracle = false, jam = false, eject = false, torpedo = false;     // the last two are one-off orders     // end-tier systems
+};
+
+struct Track {                  // what one ship knows about another
+    int id = -1;
+    int level = 0;              // 0 none 1 bearing 2 track 3 fire solution 4 component lock
+    double rangeQ = 0, sol = 0, partQ = 0, unseen = 1e9;
+    V3 err, errV;               // unit noise, scaled by quality
+    V3 estA;
+    V3 pos, vel;                // estimates (valid from level 2)
+    double look = 0; bool fake = false;          // this observer has seen through the decoy
+    V3 bearing;                 // valid from level 1
+    double sigma = 0;           // 1-sigma position error
+};
+
+struct Turret { int module; double az = 0, el = 0, charge = 0; bool onTarget = false, blocked = false, inArc = false; int target = -1, avoid = -1; double hold = 0, stuck = 0; };
+
+struct HitRecord { uint64_t tick; int shooter; V3 entry, exit; std::vector<int> cells; int spinal; };   // for X-ray replay
+
+struct Ship {
+    int id; std::string name; bool bot = false;
+    Hull hull;
+    V3 pos, vel, w; Q4 q;       // pos = grid centre; w in body axes
+    V3 acc;                     // last tick, world
+    V3 lastAim{1, 0, 0}, aimRate; double gunErr = -1; V3 gunDir{1, 0, 0};   // bow tracking; gunErr rad left after the muzzle field has bent the shot, -1 = no solution; gunDir = where the spinal shot goes
+    Input in;
+    double throttle = 0, energy = 0;
+    double steer() const { return spec().steer * (spinalReq ? 1.5 : 1); }   // deg; once charging the field reaches further, so a crossing target is not lost
+    double spool = 0, blackout = 0; bool spinalReq = false;
+    int ammo = 0;
+    std::vector<Turret> turrets;
+    std::unordered_map<int, Track> tracks;
+    std::vector<HitRecord> hits;
+    std::vector<int> locks; double lockT = 0;         // what the fire control holds, the designated target first, then the nearest
+    bool locked(int i) const { return std::find(locks.begin(), locks.end(), i) != locks.end(); }
+    int channels() const { return std::max(1, int(std::lround(spec().locks * hull.efficiency(Mod::Sensor)))); }
+    bool alive = true; double deadFor = 0;
+    int kills = 0;
+    double botT = 0; V3 botJink; int botPhase = 0, botShot = -1; double botCd = 0, tReload = 0;
+    int cls = 0, team = 0, alias = 0;
+    // heat
+    double heat = 0; bool hot = false; double tearT = 0;
+    // missiles and point defence
+    int missiles = 0, queued = 0, tube = 0; double mReload = 0, mRipple = 0;
+    std::vector<std::pair<int, uint32_t>> beams;     // module, missile id: lasers burning this tick
+    // distortion field: bends incoming slugs, but nothing heavy gets out except through a window
+    double alert = 99;           // seconds until the next heavy shot lands, for a field that raises itself
+    double field = 0, load = 0, collapse = 0, windowT = 0, window = 0;
+    // short jump: the ring charges, then the ship is somewhere else
+    double warpT = 0, warpCd = 0, warpFull = 1; int warpTo = -1; V3 warpDir;
+    // inertia store: turn like a cruiser now, pay the debt later
+    double debt = 0;
+    // what a broken part does next
+    double fuse = 0, ventT = 0; int fuseM = -1, ventM = -1;
+    // nano foundry
+    double matter = 1, growT = 0; int grown = 0, eating = -1;
+    // phantom fleet
+    int phantomOf = -1; double phantomCd = 0, ttl = 0, ttl0 = 75; bool phantomReq = false; V3 drift;
+    // first officer (officer.cpp)
+    enum XO { XField, XInertia, XNano, XOracle, XJam, XRadar, XGuns, XTarget, XHelm, XThrottle, XPhantom, XMissile, XTorp, XCount };
+    bool xo = false, xoHurt = false; int xoMine = 0, xoPick = -1; double xoThr = -1, xoCalm = 99;      // xoMine: switches it turned on; xoThr: ordered throttle, kept during a dodge
+    std::array<double, XCount> xoHand{}, xoWait{}; std::vector<std::pair<int, int>> xoSay;            // when the captain last did it by hand; reports to the captain
+    const Spec& spec() const { return hull.d->spec; }
+    double h() const { return heat / spec().heat_j; }
+    bool draw(double watts);                          // take power for one tick; half of it ends up as heat
+    bool real() const { return phantomOf < 0; }
+    bool big() const { return hull.d->cell > 40; }
+    Ship(int i, std::string n, std::shared_ptr<const Design> d);
+    double energyMax() const;
+    double thrustMax() const;
+    double power() const;                             // what the reactors give now, W
+    int torpedoes() const;                            // canisters left
+    V3 bow() const { return rot(q, {1, 0, 0}); }
+};
+
+struct Slug { uint32_t id; int owner; V3 pos, vel; double energy, age = 0; int spinal = 0; bool bent = false; double push = 0; };   // spinal: 0 light 1 spinal 2 missile 3 heavy 4 torpedo
+struct Missile { uint32_t id; int owner, target; V3 pos, vel, acc, off; double hp = 60, age = 0, dv = 8000, dmg = 500; int burners = 0; double weave = 0; bool torp = false, lost = false, bent = false; };
+struct Threat { V3 at; double t; int kind; };
+struct Danger { int kind, from; double t; V3 dir; int part = -1, count = 1; };     // kind 0 spinal gun charging at us, 1 its slug on the way, 2 torpedoes
+
+struct Event {
+    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock } type;
+    uint64_t tick; int from, to; int module = -1; int count = 0; V3 a, b; int spinal = 0;
+};
+
+class World {
+public:
+    explicit World(uint64_t seed = 1) { rng.s ^= seed * 0x9E3779B97F4A7C15ull; if (!rng.s) rng.s = 1; }
+    int spawn(const std::string& name, std::shared_ptr<const Design> d, V3 pos, V3 facing, bool bot = false);
+    void remove(int id);
+    Ship* find(int id);
+    void respawn(Ship& s, V3 pos, V3 facing);
+    void fireSpinal(int id);
+    void fireMissiles(int id);
+    void firePhantoms(int id);
+    void fireTorpedoes(int id);
+    bool startWarp(int id, V3 dir);                                   // along dir, or next to the target if dir points at it
+    std::vector<Danger> dangers(const Ship& s) const;                 // what the captain has seconds to answer
+    void predict(const Ship& o, double T, V3& p, Q4& q) const;        // where the oracle thinks a ship will be
+    std::vector<Threat> threats(const Ship& s) const;                 // incoming fire that will connect, local coordinates
+    void order(Ship&, bool on);                                       // the first officer takes over, or hands back
+    void touch(Ship&, int what);                                      // Ship::XO: the captain's own hand on it
+    void step();
+    bool lead(const Ship& s, const Track& t, V3 aimOffset, double muzzle, V3 from, V3& dir, double& tof) const;
+    uint64_t hash() const;
+
+    std::vector<std::unique_ptr<Ship>> ships;
+    std::vector<Slug> slugs;
+    std::vector<Missile> missiles;
+    std::vector<Event> events;      // produced by the last step()
+    uint64_t tick = 0;
+    Rng rng;
+private:
+    void officer(Ship&); void think(Ship&); void raid(Ship&, const Track&); void snipe(Ship&, const Track&); void sense(Ship&); void fly(Ship&); void gunnery(Ship&);
+    void systems(Ship&); void defend(Ship&); void grow(Ship&); void spawnPhantoms(); void moveMissiles(); void assign(Ship&); void jump(Ship&); void shock(const Missile&, V3 at, int direct); void bend(Slug&);
+    void moveSlugs(const std::vector<std::pair<V3, Q4>>& before);
+    void applyDamage(Ship& s, DamageResult& r, const Slug& g);
+    void broken(Ship& s, const std::vector<int>& mods, int from); void blast(Ship& s, V3 at, double r, double dmg, int from); void kill(Ship& s, int from);
+    int nextId = 1; uint32_t nextSlug = 1;
+};

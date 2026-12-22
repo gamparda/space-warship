@@ -1,0 +1,100 @@
+#pragma once
+#include <memory>
+#include <string>
+#include <vector>
+#include "vec.h"
+
+enum class Mod : uint8_t { Empty, Hull, Armor, Conduit, Reactor, Capacitor, Engine, Rcs, Tank, Radiator, Magazine, Sensor, Core, Turret, Spinal, Pd, Launcher, Ring, Coil, Foundry, Decoy, Oracle, Jammer, Count };
+struct ModInfo { const char* name; double tonnes; double hp; bool conducts; bool needsPower; };
+const ModInfo& info(Mod m);
+
+// Numbers that differ from ship to ship. `param <name> <value>` in a design file overrides the cruiser defaults.
+struct Spec {
+    double reactor_w = 5e9, cap_j = 6e10, engine_n = 9e8, rcs_n = 1.6e7, radar_w = 5e8;
+    double tur_j = 5e9, tur_w = 1e9, slug_v = 1e4, slug_kg = 50, slug_dmg = 120, slug_kind = 0, slew = 10, el_min = -4, el_max = 50, pivot = 6, muzzle = 25, ammo = 400;
+    double spin_v = 2e4, spin_kg = 2000, spin_dmg = 1500, spin_spool = 3, spin_dark = 6, bow = 160, steer = 1.5;     // steer: degrees the muzzle field can bend the spinal shot off the axis
+    double radius = 260, tip = 150, mass_k = 1, hp_k = 1, sig = 1;
+    double heat_j = 1.2e11, rad_w = 5e9, eng_heat = 2.5e9;
+    double m_salvo = 6, m_ammo = 36, m_reload = 14, m_dmg = 500;
+    double pd_range = 10000, pd_dps = 60, pd_w = 5e7;
+    double field_r = 0, field_auto = 0;     // field_auto: goes up by itself when a heavy shot is seconds away
+    double phantom_n = 3, phantom_t = 75, phantom_cd = 100, phantom_keep = 0;     // keep: share of the solution the enemy still has; 0 = the lock is lost
+    double aux_w = 0, plate = 0, vent = 0, best_lo = 0, best_hi = 0;     // second reactor (module AUX); armour thickness that weighs as much as a plain cell, 0 = thickness weighs nothing; engines burst sideways; best range of the main weapon
+    double gimbal = 0;                // 1: the nozzles swing so that uneven thrust pushes through the centre of mass
+    double jerk = .25;                // how badly a burn of the target spoils the solution, per g and second
+    double locks = 1;                 // ships the fire control can hold a solution on at once
+    double warp = 0;                  // longest jump, m
+    double torp_r = 0;                // blast radius of a torpedo against everything near the target
+    double field_heat = .25;          // share of the heat capacity one bent heavy shot costs
+    double nano_k = 1;                // how fast the foundries rebuild
+    double lock_k = 1;                // how fast a firing solution settles
+    double field_torp = 0, field_w = .35;      // chance that a torpedo or missile entering the field loses its way; share of the power the field takes
+    double jam_r = 0;                 // reach of the jammer
+    double role = 0, torp_dmg = 0, torp_hp = 4500, torp_reload = 45;          // captain: 0 brawler 1 torpedo raider 2 lancer
+    double power() const { return reactor_w + aux_w; }
+    double* get(const std::string& k);
+};
+
+struct ModuleDef {
+    Mod type; std::string name;
+    V3 center;              // local, metres from grid centre
+    V3 normal{0, 0, 1};     // turret mount direction
+    std::vector<int> cells;
+    bool mounted = false;   // centre given by the model, not by the cells
+};
+
+struct Design {
+    std::string name;
+    Spec spec;
+    double cell = 5;
+    int n[3] = {0, 0, 0};
+    std::vector<Mod> type;
+    std::vector<int16_t> owner;     // module index or -1
+    std::vector<float> armour;      // cost to enter the cell, damage units
+    std::vector<ModuleDef> modules;
+    int count() const { return n[0] * n[1] * n[2]; }
+    int idx(int x, int y, int z) const { return (x * n[1] + y) * n[2] + z; }
+    void coords(int i, int c[3]) const { c[2] = i % n[2]; i /= n[2]; c[1] = i % n[1]; c[0] = i / n[1]; }
+    V3 pos(int i) const {
+        int c[3]; coords(i, c);
+        return {(c[0] + .5 - n[0] / 2.) * cell, (c[1] + .5 - n[1] / 2.) * cell, (c[2] + .5 - n[2] / 2.) * cell};
+    }
+    bool inside(const int c[3]) const { for (int k = 0; k < 3; k++) if (c[k] < 0 || c[k] >= n[k]) return false; return true; }
+    static std::shared_ptr<const Design> parse(const std::string& text);   // throws std::runtime_error
+    static std::shared_ptr<const Design> load(const std::string& path);
+    void wire();                    // lays the shortest conduits through the hull to modules cut off from the reactors
+    void prune();                   // removes cells that hang in space, and modules that lost every cell
+};
+
+struct ModuleState { int alive = 0; double eff = 1; bool powered = true; bool working() const { return eff > 0 && powered; } };
+
+struct DamageResult {
+    std::vector<int> killed;            // destroyed directly
+    std::vector<int> severed;           // cut loose from the core
+    std::vector<int> detonated;         // magazine module indices
+    std::vector<int> lostPower, disabled;
+    V3 entry, exit;
+    bool hit = false, coreLost = false;
+};
+
+// Damageable hull: cells, power network, mass properties.
+struct Hull {
+    std::shared_ptr<const Design> d;
+    std::vector<float> hp;
+    std::vector<ModuleState> mods;
+    double mass = 0; V3 com; M3 inertia, invInertia;
+    uint32_t version = 0;
+    bool coreAlive = true;
+
+    explicit Hull(std::shared_ptr<const Design> design);
+    bool alive(int i) const { return hp[i] > 0; }
+    // Walk a segment (local grid-centred coordinates) and spend `energy` on what it meets.
+    double full(int i) const { return info(d->type[i]).hp * d->spec.hp_k; }
+    bool trace(V3 a, V3 b, V3& at) const;                    // first live cell on a segment
+    DamageResult penetrate(V3 a, V3 b, double energy);
+    bool blocked(V3 from, V3 dir, int ignoreModule) const;   // own hull in the line of fire?
+    double efficiency(Mod t) const;                          // 0..1 over all modules of a type
+    void damageCell(int i, double dmg, DamageResult& r);
+    double cellMass(int i) const;
+    void refresh(DamageResult& r);                           // severing, power, mass after damage
+};

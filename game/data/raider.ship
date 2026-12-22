@@ -1,0 +1,15 @@
+# Torpedo raider: the cruiser hull with four torpedo canisters strapped outside the tanks. Hit a canister and it goes up.
+base spine.ship
+name RAIDER
+box   magazine  TORP_A   31 42 7  9  10 12 2
+box   magazine  TORP_B   31 42 19 21 10 12 2
+box   magazine  TORP_C   31 42 7  9  16 18 2
+box   magazine  TORP_D   31 42 19 21 16 18 2
+param role 1
+param engine_n 4e9
+param rcs_n 4e7
+param eng_heat 2.5e9
+param m_ammo 24
+param torp_dmg 40000
+param torp_hp 4500
+param torp_reload 45

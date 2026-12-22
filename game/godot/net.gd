@@ -1,0 +1,146 @@
+class_name Net extends Node
+## Connection to the C++ combat server. Keeps the last snapshots and hands out interpolated states.
+signal report(k: int, v: int)
+signal joined
+signal event(e: Dictionary)
+signal lost(why: String)
+const DELAY := .1
+var ws := WebSocketPeer.new()
+var design: Dictionary                     # our own ship
+var designs := {}                          # class -> design
+var cls := {}                              # ship id -> class
+var want_cls := 0                          # 0 cruiser, 1 titan
+var want_opt: Array = []                   # refit of the cruiser
+var me := -1
+var snaps: Array[Dictionary] = []
+var masks := {}            # ship id -> {ver, full, live, flips}
+var names := {}
+var open := false
+var server_pid := -1
+var _url := ""; var _name := ""; var _tries := 0; var _t := 0.0; var _q: Array = []; var _on := false; var _in := false
+
+static func g(a) -> Vector3: return Vector3(a[0], a[2], -a[1])            # simulation (Z up) -> Godot (Y up)
+static func s(v: Vector3) -> Vector3: return Vector3(v.x, -v.z, v.y)
+static func gq(a) -> Quaternion: return Quaternion(a[1], a[3], -a[2], a[0]).normalized()
+static func now() -> float: return Time.get_ticks_usec() * 1e-6
+
+func start(host: String, captain: String, spawn_server: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0]) -> void:
+	want_cls = c; want_opt = opt; _url = "ws://%s:%d/ws" % [host, port]; _name = captain; _on = true; _tries = 0
+	if spawn_server:
+		var root := root_dir(); var exe := server_exe()
+		if FileAccess.file_exists(exe): server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"])
+	_dial()
+
+static func root_dir() -> String: return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+static func server_exe() -> String: return OS.get_environment("SHIP_SERVER") if OS.get_environment("SHIP_SERVER") else root_dir().path_join("build/server.exe")          # the DEBUG launcher picks its own build
+static var _refits := {}
+static func refit_design(opt: Array) -> Dictionary:      ## a refitted cruiser with its numbers, worked out by the combat server itself
+	var code := "".join(opt.map(func(x): return str(int(x))))
+	if not _refits.has(code):
+		var o := []
+		if not FileAccess.file_exists(server_exe()) or OS.execute(server_exe(), ["--root", root_dir(), "--dump-refit", code], o) != 0: return {}
+		var d = JSON.parse_string(o[0]); if not d is Dictionary: return {}
+		_refits[code] = d
+	return _refits[code]
+
+static func prototype() -> Dictionary:                   ## the 8 km ship with everything on board
+	if not _refits.has("proto"):
+		var o := []; if not FileAccess.file_exists(server_exe()) or OS.execute(server_exe(), ["--root", root_dir(), "--dump-class", "1"], o) != 0: return {}
+		var d = JSON.parse_string(o[0]); if not d is Dictionary: return {}
+		_refits.proto = d
+	return _refits.proto
+
+func _dial() -> void:
+	ws = WebSocketPeer.new(); ws.inbound_buffer_size = 8 << 20; ws.max_queued_packets = 4096; ws.connect_to_url(_url)
+
+func send(m: String) -> void:
+	if open: ws.send_text(m)
+
+func _process(dt: float) -> void:
+	if not _on: return
+	ws.poll()
+	match ws.get_ready_state():
+		WebSocketPeer.STATE_OPEN:
+			if not open: open = true; for x in ["delta", "class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
+			while ws.get_available_packet_count() > 0: _take(JSON.parse_string(ws.get_packet().get_string_from_utf8()))
+		WebSocketPeer.STATE_CLOSED:
+			if open: open = false; _on = false; lost.emit("서버 연결이 끊겼습니다"); return
+			_t += dt
+			if _t > .4:
+				_t = 0; _tries += 1
+				if _tries > 12: _on = false; lost.emit("서버에 접속하지 못했습니다")
+				else: _dial()
+	var T := now() - DELAY
+	while _q.size() and _q[0].at <= T: event.emit(_q.pop_front())
+
+func _take(m) -> void:
+	if not m is Dictionary: return
+	m.at = now()
+	match m.t:
+		"s":
+			var o: Array = m.me.p
+			for t in m.trk:
+				if t.has("p"): t.rel = g([t.p[0] - o[0], t.p[1] - o[1], t.p[2] - o[2]])
+				if t.has("n"): names[int(t.i)] = t.n
+				t.i = int(t.i); t.l = int(t.l)
+			m.me.tgt = int(m.me.tgt); var mi := int(m.me.i); cls[mi] = int(m.me.c)
+			if mi != me and masks.has(me): masks[mi] = masks[me]; masks.erase(me)          # phantoms shuffled the numbers
+			me = mi
+			for t in m.trk: if t.has("c"): cls[t.i] = int(t.c)
+			if snaps.size() and g(m.me.p).distance_to(g(snaps[-1].me.p)) > 3e4: snaps.clear()          # we jumped: nothing to blend with
+			snaps.append(m)
+			if snaps.size() > 12: snaps.pop_front()
+			if not _in: _in = true; joined.emit()
+		"mask":
+			var h: PackedByteArray = m.b.to_ascii_buffer(); var L := PackedByteArray(); L.resize(h.size() * 4); cls[int(m.i)] = int(m.c)
+			for c in h.size():
+				var v := h[c]
+				if v == 48: continue
+				v = v - 48 if v < 58 else v - 87; var o := c * 4; L[o] = v & 1; L[o + 1] = v >> 1 & 1; L[o + 2] = v >> 2 & 1; L[o + 3] = v >> 3
+			L.resize(designs[int(m.c)].owner.size()); masks[int(m.i)] = {ver = int(m.ver), full = int(m.ver), live = L, flips = []}
+		"flip":
+			var k: Dictionary = masks.get(int(m.i), {})
+			if k.is_empty(): return
+			var f := PackedInt32Array(m.f)
+			for i in f: k.live[i] = 1 - k.live[i]
+			k.ver = int(m.ver); k.flips.append([k.ver, f])
+			if k.flips.size() > 200: k.flips.pop_front(); k.full = k.flips[0][0] - 1
+		"design":
+			designs[int(m.c)] = m
+			if design.is_empty(): design = m                    # the first one is always our own
+		"hello": me = int(m.i)
+		"xo": report.emit(int(m.k), int(m.v))
+		"e": m.f = int(m.f); m.o = int(m.o); m.m = int(m.m); _q.append(m)
+
+func design_of(id: int) -> Dictionary: return designs.get(cls.get(id, -1), design)
+func is_big(c: int) -> bool: return int(designs.get(c, {}).get("k", 0)) == 1
+func has(what: String) -> bool: return bool(design.get("has", {}).get(what, 0))
+func last() -> Dictionary: return snaps[-1] if snaps.size() else {}
+
+func state() -> Dictionary:
+	## own ship plus everything else relative to it, 100 ms in the past
+	if snaps.is_empty(): return {}
+	if snaps.size() == 1: snaps.append(snaps[0])
+	var T := now() - DELAY; var i := snaps.size() - 2
+	while i > 0 and snaps[i].at > T: i -= 1
+	var a := snaps[i]; var b := snaps[i + 1]
+	var k := clampf((T - a.at) / maxf(.001, b.at - a.at), 0, 1.5); var q := minf(k, 1)
+	var m: Dictionary = b.me.duplicate(); m.rot = gq(a.me.q).slerp(gq(b.me.q), q); m.vel = g(a.me.v).lerp(g(b.me.v), k)
+	m.dgr = b.me.get("dgr", []); m.wb = g(a.me.w).lerp(g(b.me.w), q); m.alpha = (g(b.me.w) - g(a.me.w)) / .05
+	var tr := []
+	for t in b.trk:
+		var u: Dictionary = t.duplicate(); u.dir = g(t.b)
+		if t.has("rel"): u.pos = t.rel; u.vel = g(t.v)
+		if t.has("q"): u.rot = gq(t.q)
+		for o in a.trk:
+			if o.i != t.i: continue
+			u.dir = g(o.b).lerp(u.dir, q).normalized()
+			if t.has("rel") and o.has("rel") and o.rel.distance_to(t.rel) < 3e4: u.pos = o.rel.lerp(t.rel, k)
+			if t.has("q") and o.has("q"): u.rot = gq(o.q).slerp(u.rot, q)
+			if t.has("tur") and o.has("tur"): u.tur0 = o.tur
+		tr.append(u)
+	m.tur0 = a.me.tur; m.k = q
+	return {me = m, trk = tr, pr = b.pr, ms = b.ms, la = b.la, ph = b.ph, o = b.me.p, dt = T - b.at}
+
+func quit_server() -> void:
+	if server_pid > 0: OS.kill(server_pid); server_pid = -1

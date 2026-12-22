@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>함선 전투 시험</title>
+<style>
+:root{--c:#8fd3e8;--h:#ff9a4a;--bad:#ff5a48;--dim:#5b7482;--bg:#070b10e0;--ln:#24343f}
+*{box-sizing:border-box}body{margin:0;background:#04060a;color:#cfe0e8;font:13px/1.45 "Malgun Gothic","Segoe UI",sans-serif;overflow:hidden;user-select:none}
+canvas{position:fixed;inset:0;width:100vw;height:100vh}#ov{pointer-events:none}
+.p{position:fixed;background:var(--bg);border:1px solid var(--ln);padding:8px 10px}.p h2{margin:0 0 5px;font-size:12px;font-weight:600;color:var(--dim)}
+#zoom{right:12px;top:12px;width:min(34vw,460px);height:calc(min(34vw,460px) + 58px);background:none;pointer-events:none}#zoom h2{background:var(--bg);margin:-8px -10px 0;padding:6px 10px;display:flex;justify-content:space-between}
+#zinfo{position:absolute;left:0;right:0;bottom:0;padding:6px 10px;background:var(--bg);font-variant-numeric:tabular-nums}
+#parts{right:12px;top:calc(min(34vw,460px) + 82px);width:min(34vw,460px);max-height:calc(100vh - min(34vw,460px) - 190px);overflow:auto;display:none}
+#parts button{margin:2px;padding:3px 7px;font-size:12px}
+#sys{left:12px;bottom:12px;width:300px;font-variant-numeric:tabular-nums}
+.bar{display:grid;grid-template-columns:62px 1fr 66px;gap:8px;align-items:center;margin:3px 0}.bar i{display:block;height:7px;background:#16222a;position:relative}.bar i b{position:absolute;inset:0 auto 0 0;background:var(--c)}.bar span:last-child{text-align:right}
+#tur{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:6px}#tur div{border:1px solid var(--ln);padding:2px 0;text-align:center;font-size:11px}
+#ctl{left:50%;transform:translateX(-50%);bottom:12px;display:flex;flex-wrap:wrap;gap:5px;justify-content:center;max-width:calc(100vw - 660px)}
+button{font:inherit;color:inherit;background:#101a21;border:1px solid #2c404c;padding:6px 10px;cursor:pointer}button:hover{border-color:var(--c)}button:focus-visible{outline:2px solid var(--c)}
+button.on{background:#173745;border-color:var(--c);color:#fff}button.hot{border-color:var(--h);color:var(--h)}button:disabled{opacity:.4;cursor:default}kbd{font:11px Consolas,monospace;color:var(--dim);margin-left:5px}
+#log{left:12px;top:252px;width:300px;background:none;border:0;padding:0;pointer-events:none}#log div{padding:1px 0;text-shadow:0 0 4px #000}.w{color:var(--bad)}.g{color:var(--h)}
+#join{inset:0;background:#04060ad9;display:grid;place-content:center;border:0;text-align:center;z-index:5}#join h1{font-size:26px;font-weight:600;margin:0 0 14px}#join input{font:inherit;font-size:16px;padding:9px 12px;background:#0b1319;color:#fff;border:1px solid #2c404c;width:230px}#join button{font-size:16px;padding:9px 20px}
+#join p{color:#93a9b5;max-width:520px;margin:16px auto 0;text-align:left}
+#big{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:22px;text-align:center;text-shadow:0 0 8px #000;pointer-events:none}
+@media(max-width:1100px){#ctl{max-width:calc(100vw - 340px);left:auto;right:12px;transform:none}#ctl kbd{display:none}}
+</style></head><body>
+<canvas id="gl"></canvas><canvas id="ov"></canvas>
+<div class="p" id="zoom"><h2><span id="zname">표적 확대</span><span id="zlvl"></span></h2><div id="zinfo">표적 없음</div></div>
+<div class="p" id="parts"><h2>부위 지정</h2><div id="plist"></div></div>
+<div class="p" id="log"></div>
+<div class="p" id="sys"><h2>함선 상태</h2><div id="bars"></div><div id="tur"></div></div>
+<div class="p" id="ctl"></div><div id="big"></div>
+<form class="p" id="join"><div><h1>함선 전투 시험</h1><input id="nm" maxlength="8" placeholder="함장 이름" aria-label="함장 이름"> <button>출격</button>
+<p>마우스를 끌어 둘러보고 <b>F</b>로 함수를 시선 방향에 맞춥니다. <b>R</b> 레이더, <b>T</b> 표적 지정, <b>C</b> 표적 보기, 락온이 3단계가 되면 <b>G</b>로 포탑이 쏩니다. <b>B</b>로 주포를 정렬하고 <b>Space</b>로 발사합니다.</p></div></form>
+<script src="client.js"></script></body></html>

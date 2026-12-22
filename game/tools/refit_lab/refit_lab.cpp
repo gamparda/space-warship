@@ -1,0 +1,84 @@
+// Balance lab: AI captains in random refits fight each other under the real rules.
+//   refit_lab DATA_DIR FIGHTS duel|team|preset SEED [NAME=VALUE ...]      NAME=VALUE: extra `param` for the option, e.g. E3.aux_w=2e9
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <mutex>
+#include <thread>
+#include "refit.h"
+#include "world.h"
+using P = std::shared_ptr<const Design>;
+static const char* NM[4][4] = {{"spinal", "torpedo", "guns", "sniper"}, {"plain", "armour", "lasers", "field"}, {"std", "thrust", "cooling", "reactor"}, {"aim", "multi", "phantom", "oracle"}};
+struct Res { double s, T; bool kill; };
+static double left(Ship& s) { if (!s.alive) return 0; double m = 0; for (auto& x : s.hull.mods) m += x.working(); return m / s.hull.mods.size(); }
+static Res fight(std::vector<P> a, std::vector<P> b, int sd) {
+    World w(sd); int n = a.size(), k; double an = sd * 1.7, d = sd % 3 == 0 ? 3e4 : sd % 3 == 1 ? 5e4 : 9e4; V3 p{std::cos(an) * d / 2, std::sin(an) * d / 2, 2e3}, q = norm(V3{-p.y, p.x, 0}); std::vector<int> id[2];
+    for (k = 0; k < n; k++) for (int side = 0; side < 2; side++) { V3 o = q * ((k - (n - 1) / 2.) * 9e3) + V3{0, 0, (k % 2) * 4e3}; bool first = (sd + side) & 1; V3 at = first ? p + o : -p - o; int i = w.spawn("s", first ? a[k] : b[k], at, norm(-at), true); w.find(i)->team = first ? 1 : 2; id[!first].push_back(i); }
+    auto up = [&](int z) { int c = 0; for (int i : id[z]) c += w.find(i)->alive; return c; };
+    for (k = 0; k < 60 * 240 && up(0) && up(1); k++) w.step();
+    double x[2] = {}; for (int z = 0; z < 2; z++) for (int i : id[z]) x[z] += left(*w.find(i)) / n;
+    return {x[0] - x[1] > .12 / n ? 1. : x[1] - x[0] > .12 / n ? 0. : .5, k / 60., !up(0) || !up(1)};
+}
+template <class F> static void parallel(int n, F f) { std::atomic<int> nx{0}; std::vector<std::thread> t; for (int i = 0; i < 9; i++) t.emplace_back([&] { int k; while ((k = nx++) < n) f(k); }); for (auto& x : t) x.join(); }
+// The 8 km ship alone against a pack of 24: what each choice is worth in kills and in what is left of the ship.
+static const char* BG[4][4] = {{"spinal", "batteries", "missiles", "siege torp"}, {"field", "armour", "lasers", "nano"}, {"warp", "inertia", "reactor", "radiators"}, {"24 locks", "phantoms", "oracle", "jammer"}};
+static int bigLab(const std::string& dir, int N, int seed, int foes, const std::vector<std::string>& extra) {
+    BigRefit rf = BigRefit::load(dir + "/titan.ship", dir + "/titan.refit"); auto R = Design::load(dir + "/raider.ship"), L = Design::load(dir + "/lancer.ship"), T = Design::load(dir + "/titan.ship");
+    for (auto& s : extra) { size_t d = s.find('.'), e = s.find('='); BigRefit::Rule u{true, {}, "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"}; if (s[0] != '*') u.of.push_back({int(std::string("KDES").find(s[0])), s[1] - '0'}); rf.rules.push_back(u); }
+    std::vector<P> D(BigRefit::COUNT); std::atomic<int> bad{0}; double lo = 1e30, hi = 0; std::mutex mu;
+    if (N <= 0) parallel(BigRefit::COUNT, [&](int i) { try { D[i] = rf.make(i); Hull h(D[i]); std::lock_guard<std::mutex> l(mu); lo = std::min(lo, h.mass); hi = std::max(hi, h.mass); } catch (const std::exception& e) { std::lock_guard<std::mutex> l(mu); if (bad++ < 6) { auto o = BigRefit::choices(i); printf("  BAD "); for (int x : o) printf("%d", x); printf(" %s\n", e.what()); } } });
+    if (N <= 0) printf("%d refits, %d broken, mass %.2e to %.2e, prototype %.2e\n", BigRefit::COUNT, int(bad), lo, hi, Hull(T).mass); if (bad || N <= 0) return bad;
+    if (foes == 1) {                                                          // one refit against another
+        std::vector<std::array<int, 2>> c(N); std::vector<Res> q(N); Rng rg; rg.s = seed; for (auto& x : c) for (int& y : x) y = int(rg.uni() * BigRefit::COUNT) % BigRefit::COUNT;
+        parallel(N, [&](int i) { World w(seed + i); int id[2]; for (int k = 0; k < 2; k++) { double d = 4e4 + i % 3 * 2e4; V3 p{(k ? -1 : 1) * d, 0, 0}; id[k] = w.spawn("t", rf.make(c[i][k]), p, norm(p * -1.), true); w.find(id[k])->cls = 1; }
+            for (int k = 0; k < 60 * 300 && w.find(id[0])->alive && w.find(id[1])->alive; k++) w.step();
+            double d = left(*w.find(id[0])) - left(*w.find(id[1])); q[i] = {d > .05 ? 1. : d < -.05 ? 0. : .5, 0, !w.find(id[0])->alive || !w.find(id[1])->alive}; });
+        double K = 0; for (auto& x : q) K += 100. * x.kill / N; printf("%d duels, %.0f%% end by a kill\n", N, K); std::vector<double> W(16, 0);
+        for (int it = 0; it < 500; it++) { std::vector<double> G(16, 0); for (int i = 0; i < N; i++) { double f = 0, x[16] = {}; auto a = BigRefit::choices(c[i][0]), b = BigRefit::choices(c[i][1]); for (int k = 0; k < 8; k++) x[k / 2 * 4 + a[k]]++, x[k / 2 * 4 + b[k]]--; for (int z = 0; z < 16; z++) f += x[z] * W[z]; f = q[i].s - 1 / (1 + std::exp(-f)); for (int z = 0; z < 16; z++) G[z] += f * x[z]; } for (int z = 0; z < 16; z++) W[z] += 1.2 * G[z] / N; for (int g = 0; g < 4; g++) { double m = 0; for (int k = 0; k < 4; k++) m += W[g * 4 + k] / 4; for (int k = 0; k < 4; k++) W[g * 4 + k] -= m; } }
+        for (int g = 0; g < 4; g++) { for (int k = 0; k < 4; k++) printf("  %-10s %3.0f%%", BG[g][k], 100 / (1 + std::exp(-W[g * 4 + k]))); puts(""); } return 0;
+    }
+    struct X { int code; double kills, left; bool dead; }; std::vector<X> r(N + 40); Rng rg; rg.s = seed; for (int i = 0; i < N + 40; i++) r[i].code = i < N ? int(rg.uni() * BigRefit::COUNT) % BigRefit::COUNT : -1;
+    parallel(N + 40, [&](int i) {
+        World w(seed + i); int t = w.spawn("t", r[i].code < 0 ? T : rf.make(r[i].code), {}, {1, 0, 0}, true); w.find(t)->cls = 1;
+        for (int k = 0; k < foes; k++) { double a = k * 6.283 / foes + seed + i; V3 p{std::cos(a) * 6e4, std::sin(a) * 6e4, (k % 5 - 2) * 4e3}; bool lan = k % 4 == 3; if (lan) p = p * 1.9; w.find(w.spawn("e", lan ? L : R, p, norm(p * -1.), true))->team = 1; }
+        for (int k = 0; k < 60 * 240 && w.find(t)->alive && w.find(t)->kills < foes; k++) w.step();
+        r[i].kills = w.find(t)->kills; r[i].left = left(*w.find(t)); r[i].dead = !w.find(t)->alive;
+    });
+    double mk = 0, ml = 0, md = 0, pk = 0, pl = 0; for (int i = 0; i < N; i++) mk += r[i].kills / N, ml += r[i].left / N, md += 100. * r[i].dead / N; for (int i = N; i < N + 40; i++) pk += r[i].kills / 40, pl += r[i].left / 40;
+    printf("%d fights against %d: mean %.1f kills, %.0f%% left, %.0f%% lost.  prototype %.1f kills, %.0f%% left\n", N, foes, mk, 100 * ml, md, pk, 100 * pl);
+    for (int g = 0; g < 4; g++) for (int o = 0; o < 4; o++) {
+        double a[2] = {}, b[2] = {}, n[2] = {}, v = 0; for (int i = 0; i < N; i++) { auto q = BigRefit::choices(r[i].code); int h = q[2 * g] == o || q[2 * g + 1] == o; a[h] += r[i].kills; b[h] += r[i].left; n[h]++; v += (r[i].kills - mk) * (r[i].kills - mk) / N; }
+        printf("  %-10s kills %+5.1f   left %+5.0f%%   (error %.1f)\n", BG[g][o], a[1] / n[1] - a[0] / n[0], 100 * (b[1] / n[1] - b[0] / n[0]), 2 * std::sqrt(v / N));
+    }
+    return 0;
+}
+int main(int c, char** v) {
+    if (c > 4 && std::string(v[3]).rfind("big", 0) == 0) return bigLab(v[1], atoi(v[2]), atoi(v[4]), atoi(v[3] + 3) ? atoi(v[3] + 3) : 24, std::vector<std::string>(v + 5, v + c));      // big24: against 24
+    std::string dir = v[1], mode = v[3]; Refit rf = Refit::load(dir + "/spine.ship", dir + "/cruiser.refit"); int N = atoi(v[2]), seed = atoi(v[4]);
+    for (int i = 5; i < c; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); rf.option[std::string("KDES").find(s[0])][s[1] - '0'] += "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"; }
+    std::vector<P> D(256); for (int i = 0; i < 256; i++) D[i] = rf.make(i);
+    if (mode == "preset") {
+        const int pr[4] = {Refit::code({0, 1, 0, 3}), Refit::code({1, 0, 1, 0}), Refit::code({2, 2, 3, 1}), Refit::code({3, 1, 3, 2})}; const int A[6] = {0, 0, 0, 1, 1, 2}, B[6] = {1, 2, 3, 2, 3, 3}; double X[4][4] = {}; std::mutex mu;
+        parallel(6 * N, [&](int i) { int a = A[i % 6], b = B[i % 6]; Res r = fight({D[pr[a]]}, {D[pr[b]]}, seed + i / 6); std::lock_guard<std::mutex> l(mu); X[a][b] += 100 * r.s / N; X[b][a] += 100 * (1 - r.s) / N; });
+        for (auto& r : X) printf("  %4.0f %4.0f %4.0f %4.0f\n", r[0], r[1], r[2], r[3]);
+        return 0;
+    }
+    int n = mode == "team" ? 3 : 1; Rng rg; rg.s = seed; struct J { int a[3], b[3]; }; std::vector<J> js(N); std::vector<Res> res(N);
+    for (auto& j : js) for (int k = 0; k < 3; k++) { j.a[k] = int(rg.uni() * 256) & 255; j.b[k] = int(rg.uni() * 256) & 255; }
+    parallel(N, [&](int i) { std::vector<P> a, b; for (int k = 0; k < n; k++) a.push_back(D[js[i].a[k]]), b.push_back(D[js[i].b[k]]); res[i] = fight(a, b, seed % 100000 + i + 1); });
+    double T = 0, K = 0; for (auto& r : res) T += r.T / N, K += 100. * r.kill / N;
+    printf("%s, %d fights, mean %.0f s, %.0f%% end by a kill\n", mode.c_str(), N, T, K);
+    std::vector<double> W(16, 0);                                             // logistic fit: what each choice adds, everything else equal
+    for (int it = 0; it < 400; it++) {
+        std::vector<double> G(16, 0);
+        for (int i = 0; i < N; i++) { double f = 0, x[16] = {}; for (int k = 0; k < n; k++) for (int g = 0; g < 4; g++) x[g * 4 + (js[i].a[k] >> 2 * g & 3)]++, x[g * 4 + (js[i].b[k] >> 2 * g & 3)]--; for (int z = 0; z < 16; z++) f += x[z] * W[z]; double e = res[i].s - 1 / (1 + std::exp(-f)); for (int z = 0; z < 16; z++) G[z] += e * x[z]; }
+        for (int z = 0; z < 16; z++) W[z] += 1.5 * G[z] / N;
+        for (int g = 0; g < 4; g++) { double m = 0; for (int k = 0; k < 4; k++) m += W[g * 4 + k] / 4; for (int k = 0; k < 4; k++) W[g * 4 + k] -= m; }
+    }
+    for (int g = 0; g < 4; g++) { for (int k = 0; k < 4; k++) printf("  %-8s %3.0f%%", NM[g][k], 100 / (1 + std::exp(-W[g * 4 + k]))); puts(""); }
+    if (n > 1) return 0;
+    double X[4][4] = {}, Y[4][4] = {}; for (int i = 0; i < N; i++) { int u = js[i].a[0] & 3, z = js[i].b[0] & 3; X[u][z] += res[i].s; Y[u][z]++; X[z][u] += 1 - res[i].s; Y[z][u]++; }
+    puts("  weapon against weapon (row wins)"); for (int u = 0; u < 4; u++) { printf("  %-8s", NM[0][u]); for (int z = 0; z < 4; z++) printf(" %4.0f", 100 * X[u][z] / std::max(1., Y[u][z])); puts(""); }
+    std::vector<std::pair<double, int>> b; for (int i = 0; i < 256; i++) { double f = 0; for (int g = 0; g < 4; g++) f += W[g * 4 + (i >> 2 * g & 3)]; b.push_back({f, i}); } std::sort(b.begin(), b.end());
+    for (int i : {255, 254, 0, 1}) { printf("  %.0f%%", 100 / (1 + std::exp(-b[i].first))); for (int g = 0; g < 4; g++) printf(" %s", NM[g][b[i].second >> 2 * g & 3]); } puts("");
+}

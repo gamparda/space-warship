@@ -1,0 +1,16 @@
+# Lancer: stands off at 100 km and charges one very heavy shot. The two drums beside the bow are its extra capacitors.
+base spine.ship
+name LANCER
+box   conduit   DRUM_BUS 46 46 9  13 15 15 0
+box   conduit   DRUM_BUS 46 46 15 19 15 15 0
+box   capacitor CAP_L    30 47 7  9  16 18 2
+box   capacitor CAP_R    30 47 19 21 16 18 2
+param role 2
+param spin_v 30000
+param spin_dmg 45000
+param spin_kg 300
+param spin_spool 10
+param spin_dark 12
+param cap_j 1.2e11
+param reactor_w 8e9
+param heat_j 3e11

@@ -1,0 +1,9 @@
+# built from source
+game/build/
+game/dbg/
+game/godot/.godot/
+__pycache__/
+*.pyc
+*.blend1
+debug.log
+/SpaceWarship_DEBUG.exe
