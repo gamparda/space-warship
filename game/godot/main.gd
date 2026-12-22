@@ -28,6 +28,7 @@ func _ready() -> void:
 	for c in 2: var v := ShipView.new(); add_child(v); v.setup(JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % ["design", "titan"][c]))); title[c] = v
 	show_title(1)
 	var a := OS.get_cmdline_user_args()
+	if a.has("--bench"): var d9: Node = load("res://tests/bench.gd").new(); d9.main = self; add_child(d9)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())
 	if a.has("--demo"): var d: Node = load("res://tests/demo.gd").new(); d.main = self; add_child(d)
 	if a.has("--closeup"): add_child(load("res://tests/closeup.gd").new())

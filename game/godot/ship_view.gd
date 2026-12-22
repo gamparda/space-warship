@@ -11,6 +11,8 @@ var hot := {}; var hot_t := 0.0         # texture cell -> heat (dead) or fresh g
 var turrets: Array = []; var plumes: Array = []; var puffs: Array = []; var pds := {}; var coils: Array = []
 var lamp: OmniLight3D; var hull: MeshInstance3D; var shell: MeshInstance3D; var muzzle: MeshInstance3D; var muzzle_light: OmniLight3D
 var guts: Array[MultiMeshInstance3D] = []; var seen := {}; var blocks: Array[MultiMesh] = []; var mods: Array = []; var throttle := 0.0
+const WHOLE := "res://shaders/ship_whole.gdshader"; const HURT := "res://shaders/ship_hurt.gdshader"
+var whole := true                       # not a cell lost yet: a cheaper shader gives the same picture
 var pods: Array = []; var fld := 0.0; var coil := 0.0; var kick := 0.0
 
 static func load_parts() -> void:
@@ -51,7 +53,7 @@ func setup(design: Dictionary) -> void:
 	for g in D.get("gone", []): for j in tab.near.get(int(g), []): bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2] = 0
 	if D.has("gone"): for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
 	vol.create(Image.FORMAT_RG8, nx, ny, nz, false, img)
-	mat = make_mat(230.0 if big else 26.0); mat.set_shader_parameter("damage", true); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
+	mat = make_mat(230.0 if big else 26.0); whole = not D.has("gone") or D.gone.is_empty(); mat.shader = load(WHOLE if whole else HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
 	hull = MeshInstance3D.new(); hull.mesh = parts["Titan" if big else "Hull"]; hull.material_override = mat; add_child(hull)
 	for k in 8 if big else 3:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = parts["Tile%d" % k] if big else parts["Guts%d" % k]
@@ -325,6 +327,7 @@ func _block(b: Array, up: bool) -> void:
 	blocks[b[0]].set_instance_transform(b[1], Transform3D(Basis(Vector3(s[o], s[o + 4], s[o + 8]), Vector3(s[o + 1], s[o + 5], s[o + 9]), Vector3(s[o + 2], s[o + 6], s[o + 10])) if up else Basis.from_scale(Vector3.ONE * .001), Vector3(s[o + 3], s[o + 7], s[o + 11])))
 
 func _upload() -> void:
+	if whole: whole = false; mat.shader = load(HURT)
 	for j in hot: bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2 + 1] = int(hot[j] * 255)
 	for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
 	vol.update(img)
