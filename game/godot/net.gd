@@ -22,15 +22,21 @@ var masks := {}            # ship id -> {ver, full, live, flips}
 var names := {}
 var open := false
 var swap := -1; var server_pid := -1; var voyage := ""; var key := ""      # voyage: "" a plain battle, "new", "on" go on where we left
-var _url := ""; var _name := ""; var _tries := 0; var _t := 0.0; var _q: Array = []; var _on := false; var _in := false
+var word := ""; var _url := ""; var _name := ""; var _tries := 0; var _t := 0.0; var _q: Array = []; var _on := false; var _in := false
 
 static func g(a) -> Vector3: return Vector3(a[0], a[2], -a[1])            # simulation (Z up) -> Godot (Y up)
 static func s(v: Vector3) -> Vector3: return Vector3(v.x, -v.z, v.y)
 static func gq(a) -> Quaternion: return Quaternion(a[1], a[3], -a[2], a[0]).normalized()
 static func now() -> float: return Time.get_ticks_usec() * 1e-6
 
+static func address(host: String, port: int) -> String:  ## a name goes through the encrypted web port, a bare number straight to the server
+	host = host.strip_edges().trim_suffix("/")
+	if host.contains("://"): return host + "/ws"
+	if host == "localhost" or host.get_slice(":", 0).is_valid_ip_address(): return "ws://%s/ws" % (host if host.contains(":") else "%s:%d" % [host, port])
+	return "wss://%s/ws" % host
+
 func start(host: String, captain: String, spawn_server: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0], trip := "") -> void:
-	voyage = trip; want_cls = c; want_opt = opt; _url = "ws://%s:%d/ws" % [host, port]; _name = captain; _on = true; _tries = 0
+	voyage = trip; want_cls = c; want_opt = opt; _url = address(host, port); _name = captain; _on = true; _tries = 0
 	if spawn_server:
 		var root := root_dir(); var exe := server_exe()
 		if FileAccess.file_exists(exe): server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"] + (["--saves", OS.get_environment("SHIP_SAVES")] if OS.get_environment("SHIP_SAVES") else []) + (["--fate", OS.get_environment("SHIP_FATE")] if OS.get_environment("SHIP_FATE") else []))
@@ -78,7 +84,7 @@ func _process(dt: float) -> void:
 	ws.poll()
 	match ws.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
-			if not open: open = true; for x in ["delta"] + (["key " + captain_key(), "voyage " + voyage] if voyage else []) + ["class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
+			if not open: open = true; for x in (["pass " + word] if word and not server_pid > 0 else []) + ["delta"] + (["key " + captain_key(), "voyage " + voyage] if voyage else []) + ["class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
 			while ws.get_available_packet_count() > 0: _take(JSON.parse_string(ws.get_packet().get_string_from_utf8()))
 		WebSocketPeer.STATE_CLOSED:
 			if open: open = false; _on = false; lost.emit("서버 연결이 끊겼습니다"); return
@@ -130,7 +136,9 @@ func _take(m) -> void:
 			if design.is_empty(): design = m                    # the first one is always our own
 		"hello": me = int(m.i)
 		"n": note.emit(m.k, int(m.v))
-		"no": refuse.emit(m.k, m.w)
+		"no":
+			if m.w == "pass": open = false; _on = false; ws.close(); lost.emit("서버 암호가 맞지 않습니다")
+			else: refuse.emit(m.k, m.w)
 		"ask": ask.emit(m.n, int(m.i))
 		"log": logbook.emit(m)
 		"refit": swap = int(m.c)

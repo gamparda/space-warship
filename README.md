@@ -6,6 +6,10 @@
 - 빌드: `cmake -S game -B game/dbg -G Ninja && cmake --build game/dbg`
 - 문서: [여행 구현](docs/항성계_여행_구현.md), [여행 계획](docs/항성계_여행_계획.md), [개조 기획](docs/개조_기획.md)
 
+## 밖에서 접속하는 서버
+
+우분투에서 `~/space-warship`에 두고 사용자 서비스 `space-warship`으로 돌린다. 서버는 127.0.0.1:8095에서만 듣고, Caddy가 `wss://gampa.xyz/warship/ws`로 이어 준다(`game/deploy/caddy-apply.sh`). 암호는 그 기기의 `~/space-warship/server.env`에 있고, 게임 메뉴의 서버 주소 칸에 `gampa.xyz/warship`과 암호를 넣는다. 환경 변수 `SHIP_PASS`가 있으면 서버는 암호 없는 접속을 끊는다.
+
 ## 자료 출처
 
 - 별: HYG v4.4, David Nash (astronexus), CC BY-SA 4.0. 고쳐 만든 `game/godot/data/galaxy.txt`, `stars.bin`도 같은 조건으로 쓴다.

@@ -2,6 +2,7 @@
 #include "ws.h"
 #include <algorithm>
 #include <chrono>
+#include <csignal>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,7 @@
 #include "voyage.h"
 
 using Clock = std::chrono::steady_clock;
+static volatile std::sig_atomic_t stopping = 0;
 static std::string fmt(const char* f, ...) {
     char b[1024]; va_list a; va_start(a, f); int n = vsnprintf(b, sizeof b, f, a); va_end(a);
     return std::string(b, std::clamp(n, 0, int(sizeof b) - 1));
@@ -37,11 +39,11 @@ static std::string clean(std::string s) {
     return r.empty() ? "Captain" : r;
 }
 
-struct Player { Conn c; int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
+struct Player { Conn c; bool in = false; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
     Voyage* v = nullptr; bool travel = false, fresh = false; std::string key, name; Dest dest; int home = 0, homeSite = 0; std::set<int> been, done; };      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
 
 struct Server {
-    World w; World* cur = &w; std::unique_ptr<Galaxy> galaxy; std::vector<std::unique_ptr<Voyage>> voyages; std::string saves; int serial = 0; std::vector<std::shared_ptr<const Design>> designs; std::vector<std::string> designMsg; std::string web; int foe = 0; double fate = 1; bool solo = false; Refit refit; BigRefit big;
+    World w; World* cur = &w; std::unique_ptr<Galaxy> galaxy; std::vector<std::unique_ptr<Voyage>> voyages; std::string saves, pass; int serial = 0; std::vector<std::shared_ptr<const Design>> designs; std::vector<std::string> designMsg; std::string web; int foe = 0; double fate = 1; bool solo = false; Refit refit; BigRefit big;
     static constexpr int REFIT = 4;                                              // classes: 0 cruiser as delivered, 1 titan, 2 raider, 3 lancer, then 4 + refit code
     static constexpr int BIG = REFIT + Refit::COUNT, ALL = BIG + BigRefit::COUNT;    // and the refits of the 8 km ship after those
     static bool isBig(int c) { return c == 1 || c >= BIG; }
@@ -96,6 +98,7 @@ struct Server {
     std::string file(const Player& p) const { return p.key.empty() || saves.empty() ? "" : saves + "/" + p.key + ".sav"; }
     void keep(Player& p) {                                                       // everything needed to go on tomorrow
         std::string f = file(p); Ship* s = p.v ? p.v->w.find(p.ship) : nullptr; if (f.empty() || !s) return;
+        if (std::error_code e; !std::filesystem::exists(f, e)) { size_t n = 0; for (auto it = std::filesystem::directory_iterator(saves, e); !e && it != std::filesystem::directory_iterator(); it.increment(e)) n++; if (n > 2000) return; }     // made-up names must not fill the disk
         for (size_t i = 0; i < p.v->done.size(); i++) if (p.v->done[i]) p.done.insert(p.v->sys * 100 + int(i));
         bool under = p.v->mode == Voyage::Jump; V3 o = under || !s->alive ? V3{} : p.v->origin; const auto& N = galaxy->sys[p.home].sites; int sys = p.v->sys;
         if (under || !s->alive) { sys = p.home; if (p.homeSite < int(N.size())) o = berth(p.home, p.homeSite); }
@@ -338,6 +341,8 @@ struct Server {
 
     void command(Player& p, const std::string& m) {
         std::istringstream in(m); std::string op; in >> op; World& w = at(p); cur = &w;
+        if (op == "pass") { std::string k; in >> k; p.in = k == pass; if (p.in || pass.empty()) return; }
+        if (!pass.empty() && !p.in) { p.c.text("{\"t\":\"no\",\"k\":\"pass\",\"w\":\"pass\"}"); p.c.closing = true; return; }       // nothing at all without the password
         if (op == "key" && p.ship < 0) { std::string k; in >> k; if (k.size() >= 8 && k.size() <= 40 && std::all_of(k.begin(), k.end(), [](char c) { return isalnum(uint8_t(c)); })) p.key = k; return; }
         if (op == "voyage" && p.ship < 0) { std::string k; in >> k; p.travel = galaxy != nullptr; p.fresh = k != "on"; return; }
         if (op == "delta") { p.delta = true; return; }
@@ -406,11 +411,12 @@ struct Server {
         auto reply = [&](const char* st, const char* ty, const std::string& b) { p.c.out += fmt("HTTP/1.1 %s\r\nContent-Type: %s; charset=utf-8\r\nContent-Length: %zu\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n", st, ty, b.size()) + b; p.c.closing = true; };
         if (path == "/ws") {
             std::string o = h["origin"], key = h["sec-websocket-key"];
-            if (key.empty() || (!o.empty() && o != "http://" + h["host"])) return reply("403 Forbidden", "text/plain", "bad origin");   // other sites may not drive the game
+            if (key.empty() || (!o.empty() && o != "http://" + h["host"] && o != "https://" + h["host"])) return reply("403 Forbidden", "text/plain", "bad origin");   // other sites may not drive the game
             auto d = sha1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
             p.c.out += "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + base64(d.data(), 20) + "\r\n\r\n";
             p.c.ws = true; return;
         }
+        if (!pass.empty()) return reply("404 Not Found", "text/plain", "");             // open to the internet: the game only, no pages
         static const std::map<std::string, std::pair<const char*, const char*>> files = {{"/", {"index.html", "text/html"}}, {"/client.js", {"client.js", "text/javascript"}}};
         auto f = files.find(path.substr(0, path.find('?')));
         if (method != "GET" || f == files.end()) return reply("404 Not Found", "text/plain", "not found");
@@ -431,15 +437,16 @@ struct Server {
     }
     void run(double seconds) {
         auto start = Clock::now(), next = start, busy = start; int n = 0;
-        while (seconds <= 0 || std::chrono::duration<double>(Clock::now() - start).count() < seconds) {
+        while (!stopping) { if (seconds > 0 && std::chrono::duration<double>(Clock::now() - start).count() >= seconds) break;
             fd_set rd; FD_ZERO(&rd); FD_SET(ls, &rd); Sock mx = ls; for (auto& p : ps) { FD_SET(p->c.s, &rd); mx = std::max(mx, p->c.s); }
-            timeval tv{0, 2000}; select(int(mx) + 1, &rd, nullptr, nullptr, &tv);
+            timeval tv{0, ps.empty() ? 40000 : 2000}; select(int(mx) + 1, &rd, nullptr, nullptr, &tv);
             for (;;) { Sock s = accept(ls, nullptr, nullptr); if (s == INVALID_SOCKET) break;
                 if (ps.size() >= 24) { closesocket(s); continue; }
                 setNB(s); int one = 1; setsockopt(s, IPPROTO_TCP, TCP_NODELAY, (char*)&one, sizeof one); ps.push_back(std::make_unique<Player>()); ps.back()->c.s = s; }
             for (auto& p : ps) { if (FD_ISSET(p->c.s, &rd)) p->c.pump(); if (!p->c.ws && !p->c.closing) http(*p);
-                if (p->c.ws) for (auto& m : p->c.messages()) if (p->budget > 0) { p->budget--; command(*p, m); } }
+                if (p->c.ws) for (auto& m : p->c.messages()) if (p->budget > 0) { p->budget--; command(*p, m); if (p->c.closing) break; } }
             auto now = Clock::now(); int guard = 0;
+            for (auto& p : ps) if (p->ship < 0 && now - p->since > std::chrono::seconds(15)) p->c.dead = true;      // came in and never joined
             if (!ps.empty()) busy = now;
             if (solo && now - busy > std::chrono::seconds(20)) return;              // started by a game window that is gone
             while (now >= next && guard++ < 6) {
@@ -466,6 +473,7 @@ struct Server {
             std::erase_if(ps, [&](auto& p) { if (!p->c.dead) return false; closesocket(p->c.s); if (p->ship >= 0) { printf("leave: ship %d\n", p->ship); fflush(stdout); depart(*p); left = true; } return true; });
             if (left) fillBots();
         }
+        for (auto& p : ps) if (p->v) keep(*p);                                    // told to stop: nobody loses a voyage
     }
 };
 
@@ -480,7 +488,8 @@ int main(int argc, char** argv) {
     WSADATA wd; WSAStartup(MAKEWORD(2, 2), &wd);
 #endif
     try {
-        Server s(seed); s.port = port; s.bots = bots; s.lan = lan; s.solo = solo; s.fate = fate; s.web = root + "/web";
+        Server s(seed); s.port = port; s.bots = bots; s.lan = lan; s.solo = solo; s.fate = fate; s.web = root + "/web"; if (const char* k = getenv("SHIP_PASS")) s.pass = k;
+        std::signal(SIGINT, [](int) { stopping = 1; }); std::signal(SIGTERM, [](int) { stopping = 1; });
         s.saves = saves.empty() ? root + "/save" : saves; try { s.galaxy = std::make_unique<Galaxy>(Galaxy::load(root + "/godot/data/galaxy.txt")); } catch (const std::exception& e) { fprintf(stderr, "no travelling: %s\n", e.what()); }
         s.foe = foe; s.refit = Refit::load(root + "/data/spine.ship", root + "/data/cruiser.refit"); s.big = BigRefit::load(root + "/data/titan.ship", root + "/data/titan.refit"); s.designs.resize(Server::ALL);
         for (int c = 0; c < (dumpCode >= 0 ? 2 : Server::REFIT); c++) { static const char* F[] = {"", "titan", "raider", "lancer"}; s.designs[c] = c ? Design::load(root + "/data/" + F[c] + ".ship") : s.refit.make(0); s.makeDesign(c); }

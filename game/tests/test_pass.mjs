@@ -1,0 +1,6 @@
+// The password of a server open to the internet.   SHIP_PASS=... server --port N ; node tests/test_pass.mjs URL PASSWORD
+const [url, word] = process.argv.slice(2); let fails = 0; const ok = (c, t) => { console.log(c ? '  ok  ' : '  FAIL', t); fails += !c; }, wait = t => new Promise(r => setTimeout(r, t));
+const go = async (first, t) => { const w = new WebSocket(url), o = { s: 0, no: 0, shut: false, any: 0 }; w.onmessage = e => { const m = JSON.parse(e.data); o.any++; if (m.t === 's') o.s++; if (m.t === 'no') o.no++; }; w.onclose = () => o.shut = true; w.onerror = () => {}; w.onopen = () => { for (const m of first) w.send(m); }; await wait(t); o.w = w; return o; };
+const [a, b, c, d] = await Promise.all([go(['delta', 'join A'], 2500), go(['pass wrong', 'join B'], 2500), go(['pass ' + word, 'delta', 'join C'], 2500), go([], 18000)]);
+ok(!a.s && a.shut && a.any === 1, 'without the password: shut out, told nothing'); ok(!b.s && b.shut, 'a wrong one too'); ok(c.s > 20, `with it: playing, ${c.s} snapshots`); ok(d.shut, 'a visitor who never says anything is shown out');
+c.w.close(); const p = await fetch(url.replace(/^ws/, 'http').replace(/ws$/, '')).then(r => r.status).catch(() => 0); ok(p === 404, `no pages: ${p}`); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

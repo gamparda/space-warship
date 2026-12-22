@@ -84,7 +84,11 @@ struct Conn {
     void flush() {
         size_t o = 0;
         while (o < out.size()) {
+#ifdef MSG_NOSIGNAL
+            int n = send(s, out.data() + o, int(std::min<size_t>(out.size() - o, 65536)), MSG_NOSIGNAL);       // a client that vanished must not end the server
+#else
             int n = send(s, out.data() + o, int(std::min<size_t>(out.size() - o, 65536)), 0);
+#endif
             if (n > 0) o += n; else { if (!wouldBlock()) dead = true; break; }
         }
         out.erase(0, o);

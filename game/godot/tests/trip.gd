@@ -44,7 +44,7 @@ func run() -> void:
 	if what == "dock":
 		for b in main.hud.menu.find_children("*", "Button", true, false): if b.text == "자료 출처": b.pressed.emit()
 		await wait(.3); await snap("credits")
-	main.play("127.0.0.1", "시험", true, 0, port, 1 if big else 0, "spine", [], "on" if what in ["again", "help"] else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
+	var far := OS.get_environment("SHIP_HOST"); main.net.word = OS.get_environment("SHIP_WORD"); main.play(far if far else "127.0.0.1", "시험", far == "", 0, port, 1 if big else 0, "spine", [], "on" if what in ["again", "help"] else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
 	if not what in ["again", "help"]: check(nav().hb == 0, "at the harbour of the Earth")
 	await snap("start"); fps("start")
 	match what:
