@@ -3,8 +3,9 @@ class_name FX extends Node3D
 static var glow_mat: ShaderMaterial
 static var line_mat: ShaderMaterial
 static var quad: QuadMesh
+static var trail_mat: ShaderMaterial; static var trail_i := PackedInt32Array()
 var glows: Array = []; var lights: Array = []; var bits: Array = []; var mms: Array[MultiMesh] = []; var tracers := {}; var beams: Array = []
-var dust: MultiMesh; var dust_p: Array[Vector3] = []
+var dust_m := ShaderMaterial.new(); var dust_o := Vector3.ZERO; var dust_p: Array[Vector3] = []
 var cam_pos := Vector3.ZERO; var U := 1.                 # U: size of our ship relative to the cruiser
 var trails := {}; var tm := ImmediateMesh.new(); var lasers: Array = []; var heads: Array = []
 
@@ -12,6 +13,7 @@ static func mats() -> void:
 	if glow_mat: return
 	glow_mat = ShaderMaterial.new(); glow_mat.shader = load("res://shaders/glow.gdshader")
 	line_mat = glow_mat.duplicate(); line_mat.set_shader_parameter("line", true)
+	trail_mat = ShaderMaterial.new(); trail_mat.shader = load("res://shaders/trail.gdshader"); for i in 50: trail_i.append_array([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3])
 	quad = QuadMesh.new(); quad.custom_aabb = AABB(-Vector3.ONE, Vector3.ONE * 2)
 
 static func glow(c: Color) -> MeshInstance3D:
@@ -26,10 +28,10 @@ func _ready() -> void:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = ShipView.parts["Bit%d" % k]; mm.instance_count = 128; mm.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = ShipView.mats.turret; mi.custom_aabb = AABB(-Vector3.ONE * 1e5, Vector3.ONE * 2e5); add_child(mi); mms.append(mm)
 	mats(); var ti := MeshInstance3D.new(); ti.mesh = tm; ti.layers = 4; var lm := StandardMaterial3D.new(); lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; lm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; lm.vertex_color_use_as_albedo = true; lm.cull_mode = BaseMaterial3D.CULL_DISABLED; ti.material_override = lm; ti.custom_aabb = AABB(-Vector3.ONE * 3e5, Vector3.ONE * 6e5); ti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(ti)
-	dust = MultiMesh.new(); dust.transform_format = MultiMesh.TRANSFORM_3D; dust.mesh = BoxMesh.new(); dust.instance_count = 260
-	var di := MultiMeshInstance3D.new(); di.multimesh = dust; var dm := StandardMaterial3D.new(); dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; dm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; dm.albedo_color = Color(.16, .18, .21)
-	di.material_override = dm; di.custom_aabb = AABB(-Vector3.ONE * 1e4, Vector3.ONE * 2e4); di.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(di)
 	for i in 260: dust_p.append(Vector3(randf(), randf(), randf()) * 900)
+	var dust := MultiMesh.new(); dust.transform_format = MultiMesh.TRANSFORM_3D; dust.mesh = BoxMesh.new(); dust.instance_count = 260; for i in 260: dust.set_instance_transform(i, Transform3D(Basis(), dust_p[i]))
+	var di := MultiMeshInstance3D.new(); di.multimesh = dust; dust_m.shader = load("res://shaders/dust.gdshader")
+	di.material_override = dust_m; di.custom_aabb = AABB(-Vector3.ONE * 1e4, Vector3.ONE * 2e4); di.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(di)
 
 func flash(p: Vector3, v: Vector3, size: float, life: float, c: Color, light := 0.0, parent: Node3D = null) -> void:
 	var m := glow(c); (parent if parent else self).add_child(m); m.position = p; m.scale = Vector3.ONE * size; glows.append([m, v, life, life, size, c, parent != null])
@@ -56,30 +58,46 @@ func beam(p: Vector3, d: Vector3, v: Vector3, w := 1.) -> void:
 
 func missile(id: int, p: Vector3, plume: Vector3, mv: Vector3, side: int, dt: float, seen: float, torp := false) -> void:
 	## exhaust plus a fading ion trail left in the frame the missile was launched from
-	if not trails.has(id): trails[id] = {p = PackedVector3Array(), mv = mv, side = side, torp = torp, t = 0., head = p, burn = false}
-	var t: Dictionary = trails[id]; t.seen = seen; t.head = p; t.burn = plume.length() > .5; t.dir = plume; t.t -= dt
-	if t.t <= 0: t.t = .06; t.p.append(p); if t.p.size() > 46: t.p.remove_at(0)
+	if not trails.has(id):
+		var n := MeshInstance3D.new(); n.mesh = ArrayMesh.new(); n.material_override = trail_mat; n.layers = 4; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(-Vector3.ONE * 3e5, Vector3.ONE * 6e5); add_child(n)
+		var c := Color(.45, .75, 1.) if side == 1 else Color(1, .3, .14) if side == 2 else Color(1, .65, .35); n.set_instance_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+		trails[id] = {p = PackedVector3Array(), n = n, c = c, first = 0, v = PackedVector3Array(), d = PackedVector3Array(), u = PackedVector2Array(), mv = mv, torp = torp, t = 0., head = p, burn = false}
+	var t: Dictionary = trails[id]; t.seen = seen; t.head = p; t.burn = plume.length() > .5; t.t -= dt
+	if t.t <= 0: t.t = .06; _lay(t, p - t.n.position)
+
+func _lay(t: Dictionary, q: Vector3) -> void:
+	## one more point: a new piece of ribbon at the end, and the oldest one goes
+	var m: int = t.p.size()
+	if m: var a: Vector3 = t.p[m - 1]; var d := (q - a).normalized(); var k: float = t.first + m - 1; t.v.append_array(PackedVector3Array([a, a, q, q])); t.d.append_array(PackedVector3Array([d, d, d, d])); t.u.append_array(PackedVector2Array([Vector2(-1, k), Vector2(1, k), Vector2(1, k + 1), Vector2(-1, k + 1)]))
+	t.p.append(q); if m + 1 > 46: _drop(t, 1)
+	_ribbon(t)
+
+func _drop(t: Dictionary, n: int) -> void: t.p = t.p.slice(n); t.v = t.v.slice(n * 4); t.d = t.d.slice(n * 4); t.u = t.u.slice(n * 4); t.first += n
+func _ribbon(t: Dictionary) -> void:
+	var me: ArrayMesh = t.n.mesh; me.clear_surfaces(); if t.p.size() < 2: return
+	var A := []; A.resize(Mesh.ARRAY_MAX); A[Mesh.ARRAY_VERTEX] = t.v; A[Mesh.ARRAY_NORMAL] = t.d; A[Mesh.ARRAY_TEX_UV] = t.u; A[Mesh.ARRAY_INDEX] = trail_i.slice(0, (t.p.size() - 1) * 6); me.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, A)
+
+func clear_trails() -> void:
+	for id in trails: trails[id].n.queue_free()
+	trails.clear()
 
 func _draw_trails(dt: float, mv: Vector3, seen: float) -> void:
 	tm.clear_surfaces(); var n := 0; var any := false
 	for id in trails.keys():
-		var t: Dictionary = trails[id]
-		if t.seen != seen:
-			if t.p.size() > 2: t.p.remove_at(0); t.p.remove_at(0)
-			else: trails.erase(id); continue
-		var sh: Vector3 = (t.mv - mv) * dt; var c := Color(.45, .75, 1.) if t.side == 1 else Color(1, .3, .14) if t.side == 2 else Color(1, .65, .35); var fat := 2.6 if t.torp else 1.; var P: PackedVector3Array = t.p; var m := P.size()
-		for i in m: P[i] += sh
-		t.p = P
-		if m > 1:
+		var t: Dictionary = trails[id]; var live: bool = t.seen == seen
+		if not live:
+			if t.p.size() > 2: _drop(t, 2); _ribbon(t)
+			else: t.n.queue_free(); trails.erase(id); continue
+		t.n.position += (t.mv - mv) * dt; var c: Color = t.c; var fat := 2.6 if t.torp else 1.; var m: int = t.p.size(); var N := m + int(live)
+		t.n.set_instance_shader_parameter("span", Vector3(t.first, N, fat))
+		if not live: continue
+		if m:                                                                        # from the last point to the missile itself
 			if not any: any = true; tm.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-			var q := P.duplicate(); if t.seen == seen: q.append(t.head)
-			for i in q.size() - 1:
-				var a := q[i]; var b := q[i + 1]; var k0 := float(i) / q.size(); var k1 := float(i + 1) / q.size(); var s := (b - a).cross(a - cam_pos).normalized(); var w0 := maxf(1.2, a.distance_to(cam_pos) * .0009) * fat; var w1 := maxf(1.2, b.distance_to(cam_pos) * .0009) * fat
-				var c0 := c * (k0 * k0 * 1.6); var c1 := c * (k1 * k1 * 1.6); var A := a - s * w0; var B := a + s * w0; var C := b + s * w1; var E := b - s * w1
-				for v in [[A, c0], [B, c0], [C, c1], [A, c0], [C, c1], [E, c1]]: tm.surface_set_color(v[1]); tm.surface_add_vertex(v[0])
-		if t.seen == seen:
-			if n >= heads.size(): var g := glow(Color.WHITE); g.layers = 4; add_child(g); heads.append(g)
-			var g: MeshInstance3D = heads[n]; n += 1; g.visible = true; g.position = t.head; g.scale = Vector3.ONE * maxf(22, t.head.distance_to(cam_pos) * .013) * (1.9 if t.torp else 1.); g.set_instance_shader_parameter("tint", Color(c.r, c.g, c.b, 5. if t.burn else 1.2))
+			var a: Vector3 = t.p[m - 1] + t.n.position; var b: Vector3 = t.head; var k0 := float(m - 1) / N; var k1 := float(m) / N; var s := (b - a).cross(a - cam_pos).normalized(); var w0 := maxf(1.2, a.distance_to(cam_pos) * .0009) * fat; var w1 := maxf(1.2, b.distance_to(cam_pos) * .0009) * fat
+			var c0 := c * (k0 * k0 * 1.6); var c1 := c * (k1 * k1 * 1.6); var A := a - s * w0; var B := a + s * w0; var C := b + s * w1; var E := b - s * w1
+			for v in [[A, c0], [B, c0], [C, c1], [A, c0], [C, c1], [E, c1]]: tm.surface_set_color(v[1]); tm.surface_add_vertex(v[0])
+		if n >= heads.size(): var g := glow(Color.WHITE); g.layers = 4; add_child(g); heads.append(g)
+		var g: MeshInstance3D = heads[n]; n += 1; g.visible = true; g.position = t.head; g.scale = Vector3.ONE * maxf(22, t.head.distance_to(cam_pos) * .013) * (1.9 if t.torp else 1.); g.set_instance_shader_parameter("tint", Color(c.r, c.g, c.b, 5. if t.burn else 1.2))
 	if any: tm.surface_end()
 	for i in range(n, heads.size()): heads[i].visible = false
 
@@ -126,5 +144,5 @@ func tick(dt: float, mv: Vector3, seen: float) -> void:
 	_draw_trails(dt, mv, seen)
 	# passing motes: the only thing that shows speed in empty space
 	var sp := mv.length(); var dir := mv.normalized() if sp > 1 else Vector3.FORWARD; var st := along(Vector3.ZERO, dir, .09 * U, clampf(sp * .035, .1, 26) * U).basis; var f := mv.limit_length(700 * U) * dt / U
-	for i in dust_p.size():
-		var q := dust_p[i] - f; q = Vector3(fposmod(q.x, 900), fposmod(q.y, 900), fposmod(q.z, 900)); dust_p[i] = q; dust.set_instance_transform(i, Transform3D(st, (q - Vector3.ONE * 450) * U + cam_pos))
+	dust_o += f; dust_o = Vector3(fposmod(dust_o.x, 900), fposmod(dust_o.y, 900), fposmod(dust_o.z, 900))
+	dust_m.set_shader_parameter("off", dust_o); dust_m.set_shader_parameter("eye", cam_pos); dust_m.set_shader_parameter("unit", U); dust_m.set_shader_parameter("streak", st)

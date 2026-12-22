@@ -26,7 +26,6 @@ func view(yaw: float, pitch: float, d: float, at := Vector3.ZERO, fov := 50.) ->
 func pick(k: int) -> void: main.set_meta("c", k); main.show_title(k)
 func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true); main.set_process(false); main.hud.visible = false; main.zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED; seed(7)
-	for q in main.fx.dust_p.size(): main.fx.dust_p[q] = Vector3(randf(), randf(), randf()) * 900
 	for v in main.title: v.update(0., {thr = .8, heat = .55, spool = 0., inertia = 0, debt = 0., alpha = Vector3.ZERO})
 	await wait(5)
 	pick(0); view(.5, -.2, 520); await show_("cruiser")
@@ -39,7 +38,7 @@ func run() -> void:
 	for s in SHIPS: var v := ShipView.new(); main.add_child(v); v.setup(JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % ["design", "titan"][s[1]]))); v.position = s[0]; v.rotation = Vector3(.2, s[0].x * .01, .1); v.update(0., {thr = 1., heat = .5, spool = 0., alpha = Vector3.ZERO}); more.append(v)
 	for k in 60: main.fx.shoot(k, Vector3(300 + k * 70, sin(k * 3.) * 500, cos(k * 5.) * 900), Vector3.ZERO, Vector3(900, 0, 50. * sin(k)), k % 4 == 0, k % 2 == 0, 0.)
 	for k in 300: main.fx.debris(Vector3(500 + randf() * 3000, randf() * 1500 - 700, randf() * 3000 - 1500), Vector3.ZERO, 8.)
-	for k in 24: main.fx.missile(k, Vector3(2000 + k * 60, 400, -900 + k * 90), Vector3.RIGHT * 40, Vector3.ZERO, 1 + k % 2, 0., 0.); for j in 40: main.fx.trails[k].p.append(Vector3(2000 + k * 60 - (40 - j) * 45, 400 + sin(j * .3) * 40, -900 + k * 90))
+	for k in 24: main.fx.missile(k, Vector3(2000 + k * 60, 400, -900 + k * 90), Vector3.RIGHT * 40, Vector3.ZERO, 1 + k % 2, 0., 0.); for j in 40: main.fx._lay(main.fx.trails[k], Vector3(2000 + k * 60 - (40 - j) * 45, 400 + sin(j * .3) * 40, -900 + k * 90))
 	view(.35, -.12, 520 * 15 * 1.25); await show_("fleet")
 	var z: Vector3 = SHIPS[3][0]; main.zoom_cam.fov = 13; main.zoom_cam.look_at_from_position(z - z.normalized() * 1000, z); main.zoom.render_target_update_mode = SubViewport.UPDATE_ALWAYS; await show_("fleet_zoom")
 	main.zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED

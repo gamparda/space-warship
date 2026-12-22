@@ -209,10 +209,12 @@ func target() -> Dictionary:
 
 func _ship(id: int, p: Vector3, r: Quaternion, s: Dictionary, dt: float, live: Dictionary) -> void:
 	id = int(id); live[id] = true
-	if not ships.has(id): var t0 := Time.get_ticks_usec(); var n := ShipView.new(); add_child(n); n.setup(net.designs[net.cls[id]]); ships[id] = n; if OS.get_cmdline_user_args().size(): print("SPAWN class %d %.0f ms" % [net.cls[id], (Time.get_ticks_usec() - t0) * .001])
+	if not ships.has(id):
+		if spawned == frame_no and id != int(st.me.i): return                # one new ship a frame
+		spawned = frame_no; var t0 := Time.get_ticks_usec(); var n := ShipView.new(); add_child(n); n.setup(net.designs[net.cls[id]]); ships[id] = n; if OS.get_cmdline_user_args().size(): print("SPAWN class %d %.0f ms" % [net.cls[id], (Time.get_ticks_usec() - t0) * .001])
 	var v: ShipView = ships[id]; v.transform = Transform3D(Basis(r), p); v.set_meta("vel", s.vel)
 	if net.masks.has(id): _shatter(v, v.sync(net.masks[id]), s.vel)
-	v.update(dt, s)
+	v.update(dt, s, (p - cam.position).length() * cam.fov / 50. if id != int(st.me.i) and id != int(st.me.tgt) else 0.)
 
 func _shatter(v: ShipView, died: Array, vel: Vector3) -> void:
 	if died.is_empty(): return
@@ -257,7 +259,7 @@ func _event(e: Dictionary) -> void:
 			say("%s 선체가 찢어집니다" % who, c); if mine: sfx.play("groan", 2); shake = minf(1.2, shake + .6)
 		"warp":
 			if from_me:
-				fx.trails.clear(); white = .95; rush = 1.; shake = 1.5; sfx.play("warp", 3); say("워프 완료: 표적 곁에 도착, 속도를 맞췄습니다" if e.n else "워프 완료: %d km 이동" % (Net.g(e.a).distance_to(Net.g(e.b)) / 1000), good)
+				fx.clear_trails(); white = .95; rush = 1.; shake = 1.5; sfx.play("warp", 3); say("워프 완료: 표적 곁에 도착, 속도를 맞췄습니다" if e.n else "워프 완료: %d km 이동" % (Net.g(e.a).distance_to(Net.g(e.b)) / 1000), good)
 				for r in [[5200., .8, Color(.55, .6, 1, 3)], [2400., .5, Color(.9, .95, 1, 4)]]: fx.flash(Vector3.ZERO, st.me.vel, r[0], r[1], r[2])
 			else:
 				for q in [e.a, e.b]: fx.flash(Net.g([q[0] - st.o[0], q[1] - st.o[1], q[2] - st.o[2]]), st.me.vel, 9000, 1.2, Color(.55, .6, 1, 4))
@@ -385,7 +387,7 @@ func act(a: String) -> void:
 func _thr() -> void: thr_sent = want; net.send("thr %.3f" % want)
 
 const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_SPACE: "spinal", KEY_X: "full", KEY_Z: "cut", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo"}
-var esc_t := -9.
+var esc_t := -9.; var spawned := -1.
 func _unhandled_input(e: InputEvent) -> void:
 	if inside.input(e): get_viewport().set_input_as_handled(); return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and started: inside.toggle(); return

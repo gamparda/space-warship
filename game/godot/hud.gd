@@ -1,11 +1,10 @@
-class_name Hud extends Control
-const CY := Color(.56, .83, .91); const OR := Color(1, .6, .29); const RD := Color(1, .35, .28); const DIM := Color(.42, .55, .63); const TX := Color(.83, .89, .92); const BG := Color(.02, .032, .045, .78); const LN := Color(.18, .26, .31); const GR := Color(.5, 1, .6)
+class_name Hud extends HudBase
 const LVL := ["", "1 탐지", "2 추적", "3 사격 해법", "4 부위 락온"]
 const BTN := [["target", "표적 전환", "T"], ["threat", "위협 지정", "Q"], ["look", "표적 보기", "C"], ["radar", "레이더", "R"], ["free", "포탑 사격", "G"], ["gun", "기수 추적", "B"], ["spinal", "주포 발사", "Space"], ["aim", "함수를 시선으로", "F"], ["match", "상대속도 맞춤", "V"], ["full", "최대 추력", "X"], ["cut", "추력 끄기", "Z"], ["missile", "미사일", "M"], ["field", "왜곡장", "1"], ["inertia", "관성 저장", "2"], ["nano", "나노 재건", "3"], ["phantom", "허상 함대", "4"], ["oracle", "예측핵", "5"], ["warp", "워프", "6"], ["jam", "전파 방해", "7"], ["xo", "부함장", "P"], ["inside", "함선 안으로", "Tab"], ["torp", "어뢰 발사", "N"], ["eject", "원자로 떼어 내기", "E"]]
 const TOG := ["radar", "free", "gun", "match", "field", "inertia", "nano", "oracle", "jam", "xo"]
 var dock := RefitUI.new(); var fit := Label.new(); var fitb := Button.new()
 var big := false; var pcls := -1; var pick := [1, 0]
-var main: Node3D; var font := SystemFont.new(); var menu: Control; var bar := HFlowContainer.new(); var parts := HFlowContainer.new(); var tex := TextureRect.new(); var btn := {}; var pbtn := {}; var note := ""; var sig := ""; var fps := 60.
+var side := HudSide.new(); var side_at := -1.; var menu: Control; var bar := HFlowContainer.new(); var parts := HFlowContainer.new(); var tex := TextureRect.new(); var btn := {}; var pbtn := {}; var note := ""; var sig := ""; var fps := 60.
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "sans-serif"])
@@ -14,7 +13,7 @@ func _ready() -> void:
 		var b := StyleBoxFlat.new(); b.bg_color = s[1]; b.border_color = s[2]; b.set_border_width_all(1); b.content_margin_left = 11; b.content_margin_right = 11; b.content_margin_top = 6; b.content_margin_bottom = 6; th.set_stylebox(s[0], "Button", b)
 		if s[0] in ["normal", "focus"]: th.set_stylebox(s[0], "LineEdit", b)
 	th.set_color("font_color", "Button", TX); th.set_color("font_disabled_color", "Button", Color(.35, .4, .43)); theme = th
-	tex.texture = main.zoom.get_texture(); tex.mouse_filter = MOUSE_FILTER_IGNORE; tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tex.show_behind_parent = true; add_child(tex); add_child(bar); add_child(parts); bar.alignment = FlowContainer.ALIGNMENT_CENTER; bar.mouse_filter = MOUSE_FILTER_IGNORE; parts.mouse_filter = MOUSE_FILTER_IGNORE
+	tex.texture = main.zoom.get_texture(); tex.mouse_filter = MOUSE_FILTER_IGNORE; tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tex.show_behind_parent = true; side.main = main; side.font = font; side.hud = self; side.show_behind_parent = true; side.mouse_filter = MOUSE_FILTER_IGNORE; add_child(side); add_child(tex); add_child(bar); add_child(parts); bar.alignment = FlowContainer.ALIGNMENT_CENTER; bar.mouse_filter = MOUSE_FILTER_IGNORE; parts.mouse_filter = MOUSE_FILTER_IGNORE
 	for b in BTN: var k := Button.new(); k.text = "%s  %s" % [b[1], b[2]]; k.focus_mode = FOCUS_NONE; k.toggle_mode = b[0] in TOG; k.pressed.connect(main.act.bind(b[0])); bar.add_child(k); btn[b[0]] = k
 	_menu(); dock.main = main; add_child(dock); dock.back.connect(func(): dock.visible = false; menu.visible = true; note = ""; _fit()); dock.launch.connect(func(): dock.visible = false; _go.call()); _fit(); show_game(false)
 
@@ -66,7 +65,9 @@ func _ship_view() -> void:
 func _process(dt: float) -> void:
 	fps = lerpf(fps, 1. / maxf(dt, .0001), .05); queue_redraw(); var s := size; var w := minf(s.x * .32, 460)
 	tex.position = Vector2(s.x - w - 14, 44); tex.size = Vector2(w, w); bar.size = Vector2(s.x - 700, 0); bar.position = Vector2(350, s.y - bar.get_combined_minimum_size().y - 12); parts.position = Vector2(s.x - w - 14, w + 126); parts.size = Vector2(w, 0)
+	side.visible = main.st.size() > 0 and not ins; side.size = s
 	if main.st.is_empty(): return
+	if main.net.last().at != side_at or absf(main.want - side.want) > .001: side_at = main.net.last().at; side.want = main.want; side.queue_redraw()
 	var m: Dictionary = main.net.last().me; var t: Dictionary = main.target(); tex.visible = t.has("rot") and not ins; if int(w) != main.zoom.size.x and w > 64: main.zoom.size = Vector2i(int(w), int(w))
 	for k in TOG: btn[k].set_pressed_no_signal(bool(m.get(k, 0)))
 	btn.torp.modulate = OR if m.trl <= 0 and m.trn > 0 and t.get("l", 0) >= 2 else Color.WHITE
@@ -91,9 +92,6 @@ func _process(dt: float) -> void:
 				b.pressed.connect(func(): main.net.send("part %d" % (-1 if int(main.net.last().me.part) == i else i)))
 		for i in pbtn: pbtn[i].disabled = t.mods[i][0] <= 0; pbtn[i].set_pressed_no_signal(int(m.part) == i)
 
-func txt(p: Vector2, t: String, c := TX, sz := 14) -> void: draw_string_outline(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, .6)); draw_string(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
-func mid(p: Vector2, t: String, c := TX, sz := 14) -> void: txt(p - Vector2(font.get_string_size(t, 0, -1, sz).x / 2, 0), t, c, sz)
-func panel(r: Rect2) -> void: draw_rect(r, BG); draw_rect(r, LN, false, 1)
 static func km(d: float) -> String: return "%.1f km" % (d / 1000) if d >= 1e4 else "%d m" % d
 func at(d: Vector3) -> Array: var c: Camera3D = main.cam; var p := c.position + d; return [c.unproject_position(p), not c.is_position_behind(p)]
 func brackets(p: Vector2, r: float, c: Color) -> void:
@@ -158,7 +156,7 @@ func _draw() -> void:
 	if t.get("l", 0) >= 4 and int(main.net.design_of(int(t.i)).get("k", 2)) < 2: draw_rect(Rect2(zp + Vector2(0, w - 24), Vector2(w, 24)), Color(.01, .016, .022, .7)); txt(zp + Vector2(12, w - 7), RefitUI.title(main.net.design_of(int(t.i)).opt), CY, 13 if main.net.design_of(int(t.i)).opt.size() < 8 else 10)          # a component lock reads the refit
 	if t.has("pos"): txt(zp + Vector2(12, w + 20), "거리 %s   위치 오차 %d m%s" % [km(t.pos.length()), t.s, "   함포 사거리 밖" if t.pos.length() > main.net.design.get("reach", 1e9) else ""]); txt(zp + Vector2(12, w + 40), "사격 해법 %d%%   부위 락온 %d%%" % [t.sol * 100, t.pq * 100], DIM.lightened(.3))
 	else: txt(zp + Vector2(12, w + 20), "거리 미상" if t.size() else "표적 없음", DIM)
-	scope(st, m); status(m, t); dangers(st, m)
+	scope(st, m); dangers(st, m)
 	var y := 274.
 	for l in main.logs: var age: float = Net.now() - l[2]; if age < 9: txt(Vector2(18, y), l[0], Color(l[1], minf(1, 9 - age))); y += 20
 	var big := ""; var bc := RD
@@ -224,31 +222,3 @@ func scope(st: Dictionary, m: Dictionary) -> void:
 		var c := OR if t.i == m.tgt else CY
 		if not t.has("pos"): var q: Vector2 = to.call(t.dir).normalized(); draw_dashed_line(o + q * 24, o + q * R, c, 1.3, 5)
 		else: var l: float = t.pos.length(); var k: float = r.call(l) / l; var q: Vector2 = o + to.call(t.pos) * k; var h := Vector2(0, -t.pos.y * k); draw_line(q, q + h, Color(c, .6), 1); draw_rect(Rect2(q + h - Vector2(3, 3), Vector2(6, 6)), c)
-
-func status(m: Dictionary, t: Dictionary) -> void:
-	var D: Array = main.net.design.mods; var tech := big; var small: Array = (["field", "inertia", "nano", "phantom", "torp"] if tech else ["field", "phantom", "torp"]).filter(func(k): return main.net.has(k)); var h := (190. + 33. * ceili(m.tur.size() / 8.) if tech else 228.) + 22. * small.size(); var o := Vector2(14, size.y - h - 12); panel(Rect2(o, Vector2(318, h))); var tot := 0.; var sen := 0.; var sn := maxf(1, D.filter(func(x): return x.type == "sensor").size())
-	for i in D.size(): tot += m.mods[i][0]; if D[i].type == "sensor": sen += m.mods[i][0] * m.mods[i][1] / sn
-	tot /= D.size(); var y := 24.
-	var rows := []
-	if tech and "field" in small: rows.append(["왜곡장", m.load if m.col <= 0 else 1., "재가동 %d초" % ceili(m.col) if m.col > 0 else "부하 %d%%" % (m.load * 100) if m.fld > .05 else "꺼짐", RD if m.load > .7 or m.col > 0 else Color(.55, .5, 1)])
-	if "inertia" in small: rows.append(["관성 부채", m.debt, "%d%%" % (m.debt * 100), RD if m.debt > .7 else Color(.5, .75, 1)])
-	if "nano" in small: rows.append(["나노 재료", m.mat, "%d%%" % (m.mat * 100), Color(.3, .9, .7)])
-	if "field" in small and not tech: rows.append(["왜곡장", m.fld if m.col <= .2 else 1., "재가동 %d초" % ceili(m.col) if m.col > .2 else "켜짐" if m.fld > .05 else "자동 대기", RD if m.col > .2 else Color(.55, .5, 1)])
-	if "phantom" in small: rows.append(["허상", 1. - m.pcd / maxf(1, main.net.design.get("pcm", 180.)), "%d초" % m.pcd if m.pcd > 0 else "준비됨", Color(.4, .7, 1)])
-	if "torp" in small: rows.append(["어뢰", 1. - m.trl / maxf(1, main.net.design.get("trm", 35.)), "%d초" % ceili(m.trl) if m.trl > 0 else "%d발 준비" % m.trn, OR])
-	for r in [["열", m.heat, "%d%%" % (m.heat * 100), RD if m.heat > .8 else OR if m.heat > .5 else Color(.75, .6, .45)], ["축전기", m.e, "%d%%" % (m.e * 100), RD if m.dark > 0 else Color(.35, .65, 1)], ["추력", m.thr, "%.2f g" % m.g, TX], ["센서", sen, "%d%%" % (sen * 100), CY], ["함체", tot, "%d%%" % (tot * 100), RD if tot < .5 else GR.darkened(.15)]] + rows:
-		txt(o + Vector2(12, y), r[0], DIM.lightened(.25), 13); draw_rect(Rect2(o + Vector2(76, y - 9), Vector2(150, 7)), Color(.09, .13, .16)); draw_rect(Rect2(o + Vector2(76, y - 9), Vector2(150 * clampf(r[1], 0, 1), 7)), r[3]); txt(o + Vector2(236, y), r[2], TX, 13)
-		if r[0] == "추력" and not m.match: var tx: float = o.x + 76 + 150 * main.want; draw_colored_polygon(PackedVector2Array([Vector2(tx, o.y + y - 2), Vector2(tx - 5, o.y + y + 6), Vector2(tx + 5, o.y + y + 6)]), GR)
-		y += 22
-	txt(o + Vector2(12, y), "탄약 %d" % m.ammo, TX, 13); txt(o + Vector2(92, y), "미사일 %d" % m.mis, TX if m.mrl <= 0 else DIM, 13); txt(o + Vector2(176, y), "%d m/s" % m.vel.length(), TX, 13); txt(o + Vector2(256, y), "격침 %d" % m.kills, TX, 13); y += 14
-	for i in m.tur.size():
-		var u: Array = m.tur[i]; var x: Array = m.mods[u[0]]; var q := ["파괴", RD] if x[0] <= 0 else ["정전", RD] if not x[1] else ["과열", RD] if m.hot else ["차단", DIM] if m.dark > 0 or m.spool > 0 else ["%d%%" % (u[3] * 100), Color(.4, .68, 1)] if u[3] < 1 else ["멂", OR] if u[7] == m.tgt and t.has("pos") and t.pos.length() > main.net.design.get("reach", 1e9) else ["대기", DIM] if u[7] < 0 else ["사각", OR] if not u[4] else ["가림", OR] if u[6] else ["조준", GR] if u[5] else ["선회", TX]
-		if tech:
-			var p := o + Vector2(12 + (i % 8) * 37, y + (i / 8) * 33); draw_rect(Rect2(p, Vector2(34, 30)), Color(q[1], .5), false, 1); mid(p + Vector2(17, 12), str(i + 1), OR if u[7] >= 0 and u[7] == m.tgt else CY if u[7] >= 0 else DIM, 10); mid(p + Vector2(17, 26), q[0], q[1], 11)
-			continue
-		var tw := 49.5 if m.tur.size() <= 6 else 37.; var p := o + Vector2(12 + i * tw, y); draw_rect(Rect2(p, Vector2(tw - 4, 42)), LN, false, 1); mid(p + Vector2(tw / 2 - 2, 16), str(i + 1), DIM, 12); mid(p + Vector2(tw / 2 - 2, 34), q[0], q[1], 13 if tw > 40 else 11)
-	txt(o + Vector2(12, h - 8), "%d fps" % fps, Color(DIM, .7), 10)
-	if m.get("nc", 1) > 1:
-		var ready := 0; for k in main.st.trk: ready += int(k.get("lk", 0) and k.l >= 3 and k.get("alive", 1) != 0)
-		var on := {}; for u in m.tur: if u[5] and u[7] >= 0: on[int(u[7])] = 1
-		txt(o + Vector2(76, h - 8), "동시 락온 %d / %d척   포탑이 겨눈 적 %d척" % [ready, m.nc, on.size()], GR if ready > 1 else DIM.lightened(.2), 12)

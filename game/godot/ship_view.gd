@@ -7,7 +7,7 @@ var D: Dictionary; var N: Array; var C := 5.0; var S := 1.0; var big := false; v
 var nx := 1; var ny := 1; var nz := 1
 var tab: Dictionary; var alive := PackedByteArray(); var ver := -1
 var mat: ShaderMaterial; var vol := ImageTexture3D.new(); var img: Array[Image] = []; var bytes: Array[PackedByteArray] = []
-var hot := {}; var hot_t := 0.0         # texture cell -> heat (dead) or fresh growth (alive)
+var hot := {}; var hot_t := 0.0; var hot_k := []; var hot_n := 0; var hot_dt := 0.; var dirty := PackedByteArray()         # texture cell -> heat (dead) or fresh growth (alive)
 var turrets: Array = []; var plumes: Array = []; var puffs: Array = []; var pds := {}; var coils: Array = []
 var lamp: OmniLight3D; var hull: Node3D; var skins: Array = []; var shell: MeshInstance3D; var muzzle: MeshInstance3D; var muzzle_light: OmniLight3D
 var guts: Array[MultiMeshInstance3D] = []; var seen := {}; var blocks: Array[MultiMesh] = []; var mods: Array = []; var throttle := 0.0
@@ -53,7 +53,7 @@ func setup(design: Dictionary) -> void:
 		bytes.append(b); img.append(Image.create_from_data(nx, ny, false, Image.FORMAT_RG8, b))
 	for g in D.get("gone", []): for j in tab.near.get(int(g), []): bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2] = 0
 	if D.has("gone"): for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
-	vol.create(Image.FORMAT_RG8, nx, ny, nz, false, img)
+	dirty.resize(nz); vol.create(Image.FORMAT_RG8, nx, ny, nz, false, img)
 	mat = make_mat(230.0 if big else 26.0); mat.shader = load(HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
 	sound = mat.duplicate(); sound.shader = load(WHOLE); hull = Node3D.new(); add_child(hull)
 	var hn := "Titan_%d" if big else "Hull_%d"; var hk := 0
@@ -90,7 +90,7 @@ func setup(design: Dictionary) -> void:
 	elif D.has("opt") and cls == 0: _kit(D.opt)
 	if cls > 1: _look("livery", Vector3(.5, .012, .012) if cls == 2 else Vector3(.10, .05, .34))
 	for g in D.get("gone", []): _pierce(int(g))
-	var bow: float = D.get("bow", 160.) if not big else 3500.
+	_seen(); var bow: float = D.get("bow", 160.) if not big else 3500.
 	lamp = OmniLight3D.new(); lamp.position = Vector3(-4300 if big else -165, 0, 0); lamp.omni_range = 190 * S; lamp.light_color = Color(.5, .7, 1); lamp.light_energy = 0; add_child(lamp)
 	muzzle = FX.glow(Color(.5, .75, 1, 0)); muzzle.position = Vector3(bow - 10, 0, 0); muzzle.scale = Vector3.ONE * 40 * S; add_child(muzzle)
 	muzzle_light = OmniLight3D.new(); muzzle_light.position = Vector3(bow - 4, 0, 0); muzzle_light.omni_range = 160 * S; muzzle_light.light_color = Color(.6, .8, 1); muzzle_light.light_energy = 0; add_child(muzzle_light)
@@ -213,6 +213,7 @@ func _pd(i: int, d: Dictionary) -> void:
 func _pod(d: Dictionary, prof: Array) -> void:
 	## torpedo canister or capacitor drum: a turned body on two saddles, damaged cell by cell like the hull. prof: x, radius, paint from there on
 	if absf(d.c[1]) < 20: return
+	var key := "pod" + String(d.name); if tab.has(key): _fitting(tab[key]); return
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var c := Net.g(d.c); var rnd := fposmod(c.y * .013 + c.z * .029, 1.)
 	for i in prof.size() - 1:
 		var a: Array = prof[i]; var b: Array = prof[i + 1]; var t := Vector2(b[0] - a[0], b[1] - a[1]).normalized(); if t == Vector2.ZERO: continue
@@ -227,10 +228,12 @@ func _pod(d: Dictionary, prof: Array) -> void:
 			for sg in [-1., 1.]:
 				var n: Vector3 = B[f[0]] * sg; var p: Vector3 = B[f[1]] * sg; var r: Vector3 = B[f[2]]
 				for q in [[-1, -1], [1, 1], [1, -1], [-1, -1], [-1, 1], [1, 1]]: st.set_color(Color(.8, 0, rnd, 5.5 / 32.)); st.set_normal(n.normalized()); st.add_vertex(o + n + p * q[0] + r * q[1])
-	var m := MeshInstance3D.new(); m.mesh = st.commit(); add_child(m); pods.append(m); _skin(m)
+	tab[key] = st.commit(); _fitting(tab[key])
 
 # refit parts: drawn where their cells are, with the hull's own damage shader, so they break like the hull
 static func _p(x: float, y: float, z: float) -> Vector3: return Vector3(x + .5 - 30, z + .5 - 14.5, -(y + .5 - 14.5)) * 5.          # cell coordinates -> metres, Godot axes
+
+func _fitting(me: Mesh) -> void: var m := MeshInstance3D.new(); m.mesh = me; add_child(m); pods.append(m); _skin(m)
 
 func _face(st: SurfaceTool, V: Array, n: Vector3, id: int, wear: float, rnd: float) -> void:
 	st.set_color(Color(.85, wear, rnd, (id + .5) / 32.)); var flip: bool = (V[1] - V[0]).cross(V[2] - V[0]).dot(n) > 0
@@ -254,6 +257,7 @@ func _turn(st: SurfaceTool, at: Vector3, axis: Vector3, prof: Array, seg := 24) 
 			_face(st, V, n, a[2], .3 if absf(t.x) < .3 else .05, fposmod(rnd + i * .37, 1.))
 
 func _kit(o: Array) -> void:
+	if tab.has("kit"): _fitting(tab.kit); _kit_field(); return
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var X := Vector3.RIGHT
 	if int(o[0]) in [1, 2]: _turn(st, _p(56, 14, 14), X, [[-6, 11.5, 0], [8, 11.5, 2], [10, 10.6, 0], [17, 6., 1], [18.5, 0, 1]], 8)            # no gun: the bow is plated over
 	if int(o[0]) == 2:
@@ -290,12 +294,16 @@ func _kit(o: Array) -> void:
 			2: _turn(st, _p(33, 14, 14) + u * 20., u, [[-4, 3.6, 1], [.5, 3.6, 2], [1.5, 3.1, 12], [6., 2.2, 16], [6.6, 2.2, 1], [8.4, 0, 1]], 6)
 			3: if sg > 0: _turn(st, c, u, [[-4, 5.4, 1], [0, 5.4, 10], [.5, 5.4, 6], [1.2, 5., 12], [3.4, 4.2, 12], [5., 2.6, 12], [5.8, 0, 12]], 24)
 	st.index(); var me := st.commit()
-	if me and me.get_surface_count(): var m := MeshInstance3D.new(); m.mesh = me; add_child(m); pods.append(m); _skin(m)
+	if me and me.get_surface_count(): tab.kit = me; _fitting(me)
+	_kit_field()
+
+func _kit_field() -> void:
 	if D.has.field: shell = MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1; sp.height = 2; sp.radial_segments = 64; sp.rings = 32; shell.mesh = sp; shell.material_override = mats.warp; shell.scale = Vector3(230, 130, 130); shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; shell.visible = false; add_child(shell)
 
 static func _pb(x: float, y: float, z: float) -> Vector3: return Vector3(x + .5 - 51, z + .5 - 14.5, -(y + .5 - 14.5)) * 80.          # the same for the 8 km ship
 
 func _big_kit(o: Array) -> void:
+	if tab.has("kit"): _fitting(tab.kit); return
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var X := Vector3.RIGHT; var has := func(g: int, k: int) -> bool: return int(o[g * 2]) == k or int(o[g * 2 + 1]) == k
 	for b in D.get("bare", []):                                   # a turret ring with a blanking plate on it
 		var c := Net.g(b[0]); var u := Net.g(b[1]); var w := X.cross(u).normalized(); _turn(st, c, u, [[-30, 118, 19], [14, 118, 18], [22, 108, 2], [24, 96, 19], [30, 88, 18], [34, 0, 18]], 28)
@@ -327,13 +335,14 @@ func _big_kit(o: Array) -> void:
 			var u := Vector3(0, 0, s); var c := _pb(88.5, 14, 17) + u * 600.; _slab(st, c - u * 70, Basis(X * 150, u * 40, Vector3.UP * 100), 18, 10., 19); _turn(st, c - u * 40, u, [[0, 92, 19], [30, 92, 21], [40, 100, 2], [52, 100, 21], [60, 82, 4], [92, 66, 4], [116, 36, 4], [126, 0, 4]], 32)
 			for q in [[-120., 60.], [120., 60.], [-120., -60.], [120., -60.]]: _turn(st, c + X * q[0] + Vector3.UP * q[1] - u * 40, u, [[0, 16, 19], [30, 12, 21], [190, 5, 21], [230, 0, 11]], 10)
 	st.index(); var me := st.commit()
-	if me and me.get_surface_count(): var m := MeshInstance3D.new(); m.mesh = me; add_child(m); pods.append(m); _skin(m)
+	if me and me.get_surface_count(): tab.kit = me; _fitting(me)
 
 func _launcher(d: Dictionary) -> void:
-	var root := _root(d, 0. if big else C * .5 + .3); var w := 190. if big else 13.; var nn := 6 if big else 3; var st := SurfaceTool.new(); var a := BoxMesh.new(); var th := .5 if big else .11; a.size = Vector3(w, w * th, w * .7); st.append_from(a, 0, Transform3D(Basis(), Vector3(0, w * (.085 - th * .5), 0)))
+	var root := _root(d, 0. if big else C * .5 + .3); var lk := "launcher%d" % int(big); if mats.has(lk): var q := MeshInstance3D.new(); q.mesh = mats[lk]; q.set_surface_override_material(0, mats.steel); q.set_surface_override_material(1, mats.hatch); root.add_child(q); return
+	var w := 190. if big else 13.; var nn := 6 if big else 3; var st := SurfaceTool.new(); var a := BoxMesh.new(); var th := .5 if big else .11; a.size = Vector3(w, w * th, w * .7); st.append_from(a, 0, Transform3D(Basis(), Vector3(0, w * (.085 - th * .5), 0)))
 	var m := st.commit(); st = SurfaceTool.new(); var b := BoxMesh.new(); b.size = Vector3(w / nn * .78, w * .02, w * .7 / 4 * .78)
 	for i in nn: for j in 4: st.append_from(b, 0, Transform3D(Basis(), Vector3((i + .5) * w / nn - w * .5, w * .09, (j - 1.5) * w * .7 / 4)))
-	st.commit(m); var mi := MeshInstance3D.new(); mi.mesh = m; mi.set_surface_override_material(0, mats.steel); mi.set_surface_override_material(1, mats.hatch); root.add_child(mi)
+	st.commit(m); mats[lk] = m; var mi := MeshInstance3D.new(); mi.mesh = m; mi.set_surface_override_material(0, mats.steel); mi.set_surface_override_material(1, mats.hatch); root.add_child(mi)
 
 # ------------------------------------------------------------------ damage
 func sync(k: Dictionary) -> Array:
@@ -353,22 +362,21 @@ func sync(k: Dictionary) -> Array:
 		if a: healed += 1; heal.append(i); _pierce(i)
 		else: died.append(i); _pierce(i)
 		for j in tab.near.get(i, []):
-			var z: int = j % nz; var o: int = ((j / nz) % ny * nx + j / (nz * ny)) * 2; bytes[z][o] = 255 if a else 0
+			var z: int = j % nz; var o: int = ((j / nz) % ny * nx + j / (nz * ny)) * 2; bytes[z][o] = 255 if a else 0; dirty[z] = 1
 			if first: continue
-			hot[j] = 1.0
+			hot[j] = 1.0; bytes[z][o + 1] = 255
 		if big and tab.block_at.has(i): for b in tab.block_at[i]: _block(b, a == 1)
-	if healed > 1500 and died.is_empty(): hot.clear(); for b in bytes: for i in range(1, b.size(), 2): b[i] = 0          # respawned
+	if healed > 1500 and died.is_empty(): hot.clear(); hot_k = []; dirty.fill(1); for b in bytes: for i in range(1, b.size(), 2): b[i] = 0          # respawned
 	if healed > 1500 and died.is_empty() and not tab.base.is_empty() and alive == tab.base: _mended()
-	if died.size() or healed: hot_t = 0; _upload(); _guts(died + heal)
+	if died.size() or healed: _send(); _guts(died + heal); _seen()
 	return [] if first else died
 
 func _block(b: Array, up: bool) -> void:
 	var s: PackedFloat32Array = tab.blocks[b[0]]; var o: int = b[1] * 12
 	blocks[b[0]].set_instance_transform(b[1], Transform3D(Basis(Vector3(s[o], s[o + 4], s[o + 8]), Vector3(s[o + 1], s[o + 5], s[o + 9]), Vector3(s[o + 2], s[o + 6], s[o + 10])) if up else Basis.from_scale(Vector3.ONE * .001), Vector3(s[o + 3], s[o + 7], s[o + 11])))
 
-func _upload() -> void:
-	for j in hot: bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2 + 1] = int(hot[j] * 255)
-	for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
+func _send() -> void:
+	for z in nz: if dirty[z]: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z]); dirty[z] = 0
 	vol.update(img)
 
 func _guts(ch: Array) -> void:
@@ -393,7 +401,8 @@ func _guts(ch: Array) -> void:
 			var r := Vector2(p.y, p.z); r = r.limit_length(maxf(0, r.length() - 1.6)); mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, h % 4 * PI / 2).scaled(Vector3.ONE * .93), Vector3(p.x, r.x, r.y)))
 
 # ------------------------------------------------------------------ every frame
-func update(dt: float, st: Dictionary) -> void:
+func update(dt: float, st: Dictionary, away := 0.) -> void:
+	## away: distance to the camera, if known
 	throttle = st.get("thr", 0.0); var firing := st.get("spool", 0.0) as float; var full: float = D.get("spool", 3.0); var ch := 0. if firing <= 0 or not D.get("has", {}).get("spinal", 1) else clampf(1. - firing / full, 0, 1) + .1
 	if st.has("mods"): mods = st.mods
 	for x in [["drive", .012 + throttle], ["heat", st.get("heat", 0.0)], ["charge", ch]]:
@@ -418,7 +427,7 @@ func update(dt: float, st: Dictionary) -> void:
 			var c: Vector3 = p.get_meta("at"); var F := al.cross(c); F.x = 0; var s := clampf(al.length() / (.0002 if big else .0035), 0, 1)
 			p.visible = s > .06 and F.length() > 1e-6 and mods[p.get_meta("m")][0] > 0
 			if p.visible: F = F.normalized(); var L := 26. * S * s * randf_range(.8, 1.1); p.transform = Transform3D(Basis(F.cross(Vector3.RIGHT), F, Vector3.RIGHT) * Basis.from_scale(Vector3(1, L, 1)), c - F * (L * .5 + 3 * S)); p.set_instance_shader_parameter("power", s * .8)
-	if st.has("tur"):
+	if st.has("tur") and away < 28000. * S:
 		for i in turrets.size():
 			var t: Dictionary = turrets[i]; var u: Array = st.tur[i]; var o := 1 if st.has("ammo") else 0; var az: float = u[o]; var el: float = u[o + 1]
 			if st.has("tur0") and st.tur0.size() == st.tur.size(): az = lerp_angle(st.tur0[i][o], az, st.get("k", 1.0)); el = lerpf(st.tur0[i][o + 1], el, st.get("k", 1.0))
@@ -435,19 +444,27 @@ func update(dt: float, st: Dictionary) -> void:
 		for m in coils: m.visible = coil > .02; m.set_instance_shader_parameter("power", coil); m.set_instance_shader_parameter("debt", debt)
 	elif shell:
 		fld = lerpf(fld, st.get("fld", 0.0), 1 - exp(-dt * 6)); kick = maxf(0, kick - dt * 1.4); shell.visible = fld > .01; shell.set_instance_shader_parameter("power", fld); shell.set_instance_shader_parameter("load", clampf(maxf(st.get("load", 0.0) * .8, kick), 0, 1))
-	if hot.size():
-		hot_t += dt
-		if hot_t > (.2 if big else .12):
-			for j in hot.keys():
-				hot[j] *= exp(-hot_t / (3. if alive[tab.own[j]] else 9.))
-				if hot[j] < .03: bytes[int(j) % nz][((int(j) / nz) % ny * nx + int(j) / (nz * ny)) * 2 + 1] = 0; hot.erase(j)
-			hot_t = 0; _upload()
+	if hot.size():                                             # wounds cool down: every point gets its turn a few times a second, spread over the frames
+		hot_t += dt; var T := .2 if big else .12
+		if hot_k.is_empty() and hot_t > T: hot_dt = hot_t; hot_t = 0; hot_k = hot.keys(); hot_n = 0
+		if hot_k.size():
+			var end := mini(hot_k.size(), hot_n + maxi(60, int(hot_k.size() * dt / T * 1.3))); var da := exp(-hot_dt / 3.); var dd := exp(-hot_dt / 9.); var YZ := nz * ny
+			while hot_n < end:
+				var j: int = hot_k[hot_n]; hot_n += 1; if not hot.has(j): continue
+				var h: float = hot[j] * (da if alive[tab.own[j]] else dd); var z := j % nz; bytes[z][((j / nz) % ny * nx + j / YZ) * 2 + 1] = int(h * 255) if h >= .03 else 0; dirty[z] = 1
+				if h < .03: hot.erase(j)
+				else: hot[j] = h
+			if hot_n >= hot_k.size(): hot_k = []; _send()
 
 func _state(t: Dictionary) -> void:
-	t.root.visible = _any(t.m); var dead: bool = mods[t.m][0] <= 0
+	var dead: bool = mods[t.m][0] <= 0
 	if dead == t.dead: return
 	t.dead = dead
 	for m in t.meshes: m.set_instance_shader_parameter("wreck", 1.0 if dead else 0.0)
+
+func _seen() -> void:
+	for t in turrets: t.root.visible = _any(t.m)
+	for i in pds: pds[i].root.visible = _any(i)
 
 func _any(m: int) -> bool:
 	for i in tab.mods.get(m, []): if alive[i]: return true
