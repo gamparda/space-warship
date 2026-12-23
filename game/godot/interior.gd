@@ -60,7 +60,8 @@ func _build() -> void:
 	env.ssao_enabled = not Gfx.touch; env.ssao_radius = .6; env.ssao_intensity = 1.6; env.ssr_enabled = not Gfx.touch; env.ssr_max_steps = 48; env.ssr_fade_in = .1; env.ssr_fade_out = 2.
 	cam.environment = env; cam.near = .06; cam.far = 90.; cam.fov = FOV; vp.add_child(cam); cam.current = true
 	sun.light_energy = 2.6; sun.light_color = Color(1, .95, .87); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 45; sun.shadow_bias = .04; sun.shadow_normal_bias = 2.2; sun.shadow_blur = 1.6; sun.light_angular_distance = .4; vp.add_child(sun)
-	flash.position = Vector3(23, 2.5, 0); flash.omni_range = 34; flash.omni_attenuation = .7; flash.shadow_enabled = true; vp.add_child(flash)
+	if Gfx.touch: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 30; sun.light_energy = 1.5; sun.light_specular = .35          # thin bars in full sun break up into dots otherwise
+	flash.position = Vector3(23, 2.5, 0); flash.omni_range = 34; flash.omni_attenuation = .7; flash.shadow_enabled = not Gfx.touch; vp.add_child(flash)
 	core_l.position = v3(A.reactor.core); core_l.omni_range = 17; core_l.omni_attenuation = .8; core_l.light_specular = 1.4; vp.add_child(core_l)
 	for r in ROOMS:
 		for b in A[r].beacons: var s := SpotLight3D.new(); s.position = v3(b) - Vector3(0, .1, 0); s.spot_range = 13 if r != "corridor" else 7; s.spot_angle = 34; s.light_color = Color(1, .09, .04); s.light_energy = 0; s.shadow_enabled = false; s.set_meta("p", b[0] * .7 + b[2]); vp.add_child(s); strobes.append(s)
@@ -175,7 +176,7 @@ func walk(dt: float, w: Vector2, run: bool) -> void:
 var force := {}                                                       # tests put the ship in a state it would take minutes to reach
 func update(dt: float, m: Dictionary) -> void:
 	if force.size(): m = m.merged(force, true)
-	t += dt; var s := Vector2i(main.get_window().size); if vp.size != s: vp.size = s
+	t += dt; var s := Gfx.room(Vector2i(main.get_window().size)); if vp.size != s: vp.size = s
 	if not m.alive and seated == false: seated = true; pos = chair
 	if seated: seat_k = minf(1, seat_k + dt * 3); pos = pos.lerp(chair, 1 - exp(-dt * 7)); bob = 0
 	else: seat_k = maxf(0, seat_k - dt * 3); walk(dt, Vector2(float(main.key(KEY_D)) - float(main.key(KEY_A)), float(main.key(KEY_W)) - float(main.key(KEY_S))) + main.pad, main.key(KEY_SHIFT) or main.pad.length() > .95)

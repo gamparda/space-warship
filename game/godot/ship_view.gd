@@ -35,7 +35,7 @@ static func make_mat(tile: float) -> ShaderMaterial:
 	return m
 
 static func holo(c: int, tint: Color) -> MeshInstance3D:      ## translucent hull: own phantoms, predicted positions
-	var m := MeshInstance3D.new(); m.mesh = parts["Titan" if c == 1 else "Hull"]; m.material_override = mats.holo if c == 1 else mats.holo_small
+	var m := MeshInstance3D.new(); m.mesh = parts[("Titan" if c == 1 else "Hull") + ("_far" if Gfx.touch else "")]; m.material_override = mats.holo if c == 1 else mats.holo_small
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.set_instance_shader_parameter("tint", tint); return m
 
 static func v3(a) -> Vector3: return Vector3(a[0], a[1], a[2])

@@ -60,6 +60,9 @@ void fragment() {
 		float an = atan(lp.z, lp.x + 54.0) / TAU; float t = TIME * (.25 + in_core.a * .3); float q = noise(vec2(an * 2.0 + t * .06, lp.y * .06 - t * .5)) * .6 + noise(vec2(an * 3.0 - t * .11, lp.y * .17 - t * .9)) * .4;
 		float rim = pow(clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), .8); em = (in_core.rgb * smoothstep(.3, .75, q) * 5.0 + vec3(1.0) * smoothstep(.56, .8, q) * 7.0 + in_core.rgb * .9) * (.25 + rim) * in_core.a;
 	}
+#ifdef LITE
+	if (id == 10 || id == 11) em *= min(1.0, 1.5 / max(max(em.r, em.g), max(em.b, 1e-3)));           // far brighter than white, a half covered point is still white and every edge is a saw
+#endif
 	if (id >= 10 && id <= 13) { col = vec3(0.0); metal = 0.0; rough = .6; }
 	if (!FRONT_FACING) n = -n;
 	ALBEDO = col; METALLIC = metal; ROUGHNESS = clamp(rough, .05, 1.0); EMISSION = em; AO = mix(.35, 1.0, ao); AO_LIGHT_AFFECT = .2; SPECULAR = .5;

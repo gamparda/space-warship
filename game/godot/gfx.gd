@@ -7,7 +7,7 @@ const LEVEL := {
 	fast = [[Viewport.MSAA_DISABLED, Viewport.SCREEN_SPACE_AA_DISABLED, Viewport.SCALING_3D_MODE_FSR2, .67], [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .75]],          # FSR2 loses the glass (transparency) of the rooms
 	fine = [[Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .85], [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .75]],
 	mobile = [[Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .7], [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .6]],
-	light = [[Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .6], [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .5]],
+	light = [[Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .6], [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .6]],
 	saver = [[Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .55], [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .5]]}
 const PC := [["high", "높음"], ["normal", "보통"], ["fast", "성능"]]
 const HAND := [["fine", "선명하게"], ["mobile", "보통"], ["light", "가볍게"], ["saver", "절전"]]          # light: made for a Galaxy Tab S9 FE
@@ -16,7 +16,7 @@ static var level := ""; static var touch := false; static var ease := 1.; static
 
 static func choices() -> Array: return HAND if touch else PC
 static func start() -> void:                         ## on a phone or tablet, or with --touch to try that screen on a computer
-	touch = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch"); level = ""; ease = 1.; trim = 0
+	touch = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch"); level = ""; ease = 1.; trim = 0; stuck = 0.; tried = 0.
 	var c := ConfigFile.new()
 	if OS.get_cmdline_user_args().is_empty() and c.load(FILE) == OK: level = str(c.get_value("picture", "touch" if touch else "pc", "")); show_speed = c.get_value("picture", "speed", false)
 	if OS.get_environment("SHIP_GFX"): level = OS.get_environment("SHIP_GFX")
@@ -39,7 +39,7 @@ static func speedo(on: bool) -> void:                 ## the numbers at the top 
 	show_speed = on; speed = ""; if OS.get_cmdline_user_args().size(): return
 	var c := ConfigFile.new(); c.load(FILE); c.set_value("picture", "speed", on); c.save(FILE)
 static func keep(l: String) -> void:
-	level = l; ease = 1.; trim = 0; if not OS.get_cmdline_user_args().is_empty(): return          # tests leave the player's choice alone
+	level = l; ease = 1.; trim = 0; stuck = 0.; tried = 0.; if not OS.get_cmdline_user_args().is_empty(): return          # tests leave the player's choice alone
 	var c := ConfigFile.new(); c.load(FILE); c.set_value("picture", "touch" if touch else "pc", l); c.save(FILE)
 
 ## A handheld draws as many points as it can keep up with, however many its screen has: PIXELS to begin with, then less or more (ease).
@@ -49,17 +49,25 @@ static func size_k(v: Viewport, k: float) -> float:
 	var s := Vector2(v.size) if not v is Window else Vector2((v as Window).size); return minf(k, sqrt(PIXELS.get(level, 1e9) / maxf(1., s.x * s.y))) if touch else k
 static func rate() -> int:                            ## a whole part of what the screen shows in a second, so that every picture stays up equally long
 	if not touch: return 0
-	var hz := DisplayServer.screen_get_refresh_rate(); hz = 60. if hz < 30. else hz; var want: float = {saver = 30., light = 45.}.get(level, 60.); var d := maxi(1, roundi(hz / want)) + (1 if trim > 2 and hz / want > .7 else 0)
+	var hz := DisplayServer.screen_get_refresh_rate(); hz = 60. if hz < 30. else hz; var want: float = {saver = 30., light = 45.}.get(level, 60.); var d := maxi(1, roundi(hz / want)) + (1 if trim > 1 and hz / want > .7 else 0)
 	return maxi(24, roundi(hz / d))
 static func _put(v: Viewport, q: Array, k := 1.) -> void:
-	v.msaa_3d = (q[0] if trim < 1 else Viewport.MSAA_DISABLED) as Viewport.MSAA; v.screen_space_aa = q[1]; v.scaling_3d_mode = q[2]; v.scaling_3d_scale = clampf(size_k(v, q[3]) * k, .3, 1.) if touch else q[3]
+	v.msaa_3d = q[0]; v.screen_space_aa = q[1]; v.scaling_3d_mode = q[2]; v.scaling_3d_scale = clampf(size_k(v, q[3]) * k, .3, 1.) if touch else q[3]
+	if touch: v.anisotropic_filtering_level = Viewport.ANISOTROPY_2X if light() else Viewport.ANISOTROPY_4X
+static func room(s: Vector2i) -> Vector2i:            ## the rooms are drawn at their own size and stretched once, not blown up to the whole screen first
+	if not touch: return s
+	var q: Array = LEVEL[level][1]; var k := clampf(minf(q[3], sqrt(PIXELS.get(level, 1e9) * 1.25 / maxf(1., float(s.x) * s.y))) * maxf(ease, .75), .3, 1.); return Vector2i(maxi(16, int(s.x * k)), maxi(16, int(s.y * k)))
 static func reach() -> float: return .5 if light() else 1.          ## how far shadows are drawn
 static func apply(main: Node3D) -> void:
 	var q: Array = LEVEL[level]; var root: Viewport = main.get_viewport(); var in_: bool = main.inside.on
-	_put(root, q[1] if in_ else q[0], ease); _put(main.inside.vp, q[1], ease); main.zoom.msaa_3d = Viewport.MSAA_2X if touch else Viewport.MSAA_4X; _lite(light() or level == "mobile")
+	_put(root, q[1] if in_ else q[0], ease * (.75 if in_ else 1.)); _put(main.inside.vp, q[1], ease)          # inside, the ship outside is only seen through the windows
+	if touch: main.inside.vp.scaling_3d_scale = 1.; main.inside.vp.mesh_lod_threshold = 3. if light() else 1.5
+	if touch: var sq := RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if light() else RenderingServer.SHADOW_QUALITY_SOFT_LOW; RenderingServer.directional_soft_shadow_filter_set_quality(sq); RenderingServer.positional_soft_shadow_filter_set_quality(sq)
+	main.zoom.msaa_3d = Viewport.MSAA_2X if touch else Viewport.MSAA_4X; _lite(light() or level == "mobile")
 	main.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if light() else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; main.sun.directional_shadow_split_1 = .22 if light() else .08; main.sun.directional_shadow_max_distance = 2600 * main.U * reach()
+	if light() and in_: main.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; main.sun.directional_shadow_max_distance = 2600 * main.U * reach() * .22          # through the windows: the deck close by
 	var e: Environment = main.env; if not touch: e.ssao_enabled = level != "fast"
-	e.glow_enabled = trim < 2; RenderingServer.directional_shadow_atlas_set_size(2048 if touch else 4096, true); root.mesh_lod_threshold = 4. if light() else 2. if touch else 1.
+	e.glow_enabled = trim < 1; main.inside.env.glow_enabled = trim < 1; RenderingServer.directional_shadow_atlas_set_size(2048 if touch else 4096, true); root.mesh_lod_threshold = 4. if light() else 2. if touch else 1.
 	Engine.max_fps = rate()
 	if touch: for v in [root, main.inside.vp, main.zoom]: RenderingServer.viewport_set_measure_render_time(v.get_viewport_rid(), true)
 static func watch(main: Node3D, dt: float) -> void:  ## twice a second: are the pictures late, and is it the drawing that is late?
@@ -70,9 +78,17 @@ static func watch(main: Node3D, dt: float) -> void:  ## twice a second: are the 
 	var ms := sum_ / n_ * 1000.; var g := gpu_ / n_; var goal := 1000. / maxf(1., Engine.max_fps); t_ = 0; n_ = 0; sum_ = 0; gpu_ = 0
 	if show_speed:
 		var r := main.inside.vp if main.inside.on else main.get_viewport() as Viewport; var s := Vector2((r as Window).size if r is Window else r.size) * r.scaling_3d_scale
+		if main.inside.on: s = Vector2(main.inside.vp.size)
 		speed = "%d fps (목표 %d)   그림 %.1f ms   계산 %.1f ms   %d×%d   %s%s   %s" % [roundi(1000. / ms), Engine.max_fps, g, Performance.get_monitor(Performance.TIME_PROCESS) * 1000., s.x, s.y, HAND.filter(func(x): return x[0] == level)[0][1] if HAND.any(func(x): return x[0] == level) else level, "" if trim == 0 else " -%d" % trim, RenderingServer.get_video_adapter_name()]
 	if OS.get_cmdline_user_args().has("--fixed") or level == "fine": return
-	var d := step(ms, g, goal); if d != 0: _change(main, d)
+	if futile(ms): apply(main)
+	last_ms = ms; var d := step(ms, g, goal); if d != 0: _change(main, d)
+static var last_ms := 0.; static var tried := 0.; static var stuck := 0.          # how slow it was before the picture was made smaller; for how long that is known not to help
+static func futile(ms: float) -> bool:                ## fewer points and still as slow: something else holds it up, so give the points back
+	stuck = maxf(0., stuck - .5)
+	if tried <= 0. or hold_ > 0.: return false
+	var was := tried; tried = 0.; if ms < was * .94: return false
+	ease = minf(1.3, ease / .86); stuck = 40.; return true
 static func step(ms: float, g: float, goal: float) -> int:          ## -1: fewer points, 1: more, 0: as it is
 	if ms > goal * 1.12 and (g <= 0. or g > ms * .55): slow_t += .5; good_t = 0.          # a slow processor is not helped by fewer points
 	elif ms < goal * 1.05: slow_t = 0.; good_t = good_t + .5 if g < goal * .55 else 0.
@@ -82,8 +98,9 @@ static func step(ms: float, g: float, goal: float) -> int:          ## -1: fewer
 static func _change(main: Node3D, d: int) -> void:
 	slow_t = 0.; good_t = 0.; hold_ = 1.5 if d < 0 else 6.
 	if d < 0:
-		if ease > .62: ease *= .86
-		elif trim < 3: trim += 1
+		if ease > .76 and stuck <= 0.: ease *= .86; tried = maxf(.1, last_ms)
+		elif trim < 2: trim += 1
+		elif ease > .66 and stuck <= 0.: ease *= .86; tried = maxf(.1, last_ms)
 		else: return
 	elif trim > 0: trim -= 1
 	else: ease = minf(1.3, ease * 1.08)
