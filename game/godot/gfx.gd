@@ -16,18 +16,18 @@ static var level := ""; static var touch := false; static var ease := 1.; static
 
 static func choices() -> Array: return HAND if touch else PC
 static func start() -> void:                         ## on a phone or tablet, or with --touch to try that screen on a computer
-	touch = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch"); level = ""; ease = 1.
+	touch = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch"); level = ""; ease = 1.; trim = 0
 	var c := ConfigFile.new()
-	if OS.get_cmdline_user_args().is_empty() and c.load(FILE) == OK: level = str(c.get_value("picture", "touch" if touch else "pc", ""))
+	if OS.get_cmdline_user_args().is_empty() and c.load(FILE) == OK: level = str(c.get_value("picture", "touch" if touch else "pc", "")); show_speed = c.get_value("picture", "speed", false)
 	if OS.get_environment("SHIP_GFX"): level = OS.get_environment("SHIP_GFX")
 	if not choices().any(func(x): return x[0] == level): level = ("light" if modest() else "mobile") if touch else "high"
-static func modest() -> bool:                         ## graphics chips of the middle class and below (Tab S9 FE: Mali-G68)
-	var r := RegEx.create_from_string("Mali-(G[1-6]\\d|T)|Adreno.*\\b[1-6]\\d\\d\\b|PowerVR|Xclipse 5[0-3]"); return r.search(RenderingServer.get_video_adapter_name()) != null
+static func modest() -> bool:                         ## everything that is not known to be a strong graphics chip (Tab S9 FE: Mali-G68, Tab S10 FE: Xclipse 540)
+	var r := RegEx.create_from_string("Immortalis|Mali-G(71[05]|72|[89]\\d)|Adreno.*\\b(7[3-9]\\d|8\\d\\d)\\b|Xclipse 9|Apple|NVIDIA|Radeon|GeForce"); return r.search(RenderingServer.get_video_adapter_name()) == null
 const LITE := ["ship", "ship_hurt", "ship_whole", "interior", "planet", "planet_made"]
 static var shaders := {}; static var lite := false
 static func _lite(on: bool) -> void:                 ## the same surfaces with fewer pictures read for each point; every material follows by itself
 	if on == lite and shaders.size(): return
-	lite = on
+	lite = on; if (load("res://shaders/ship.gdshader") as Shader).code.begins_with("#define LITE"): return          # the Android package holds only these, compiled beforehand
 	for n in LITE:
 		var s: Shader = load("res://shaders/%s.gdshader" % n)
 		if not shaders.has(n): shaders[n] = [s, s.code]
@@ -35,21 +35,56 @@ static func _lite(on: bool) -> void:                 ## the same surfaces with f
 static func light() -> bool: return level in ["light", "saver"]
 static func zoom_mode(n: int) -> int:                ## the target picture: every second frame is enough on a tablet
 	return SubViewport.UPDATE_ALWAYS if not light() else SubViewport.UPDATE_ONCE if n % 2 == 0 else SubViewport.UPDATE_DISABLED
+static func speedo(on: bool) -> void:                 ## the numbers at the top of the screen
+	show_speed = on; speed = ""; if OS.get_cmdline_user_args().size(): return
+	var c := ConfigFile.new(); c.load(FILE); c.set_value("picture", "speed", on); c.save(FILE)
 static func keep(l: String) -> void:
-	level = l; ease = 1.; if not OS.get_cmdline_user_args().is_empty(): return          # tests leave the player's choice alone
+	level = l; ease = 1.; trim = 0; if not OS.get_cmdline_user_args().is_empty(): return          # tests leave the player's choice alone
 	var c := ConfigFile.new(); c.load(FILE); c.set_value("picture", "touch" if touch else "pc", l); c.save(FILE)
 
+## A handheld draws as many points as it can keep up with, however many its screen has: PIXELS to begin with, then less or more (ease).
+const PIXELS := {fine = 3.2e6, mobile = 1.7e6, light = 1.05e6, saver = .7e6}
+static var trim := 0; static var t_ := 0.; static var n_ := 0; static var sum_ := 0.; static var gpu_ := 0.; static var hold_ := 0.; static var show_speed := false; static var speed := ""
+static func size_k(v: Viewport, k: float) -> float:
+	var s := Vector2(v.size) if not v is Window else Vector2((v as Window).size); return minf(k, sqrt(PIXELS.get(level, 1e9) / maxf(1., s.x * s.y))) if touch else k
+static func rate() -> int:                            ## a whole part of what the screen shows in a second, so that every picture stays up equally long
+	if not touch: return 0
+	var hz := DisplayServer.screen_get_refresh_rate(); hz = 60. if hz < 30. else hz; var want: float = {saver = 30., light = 45.}.get(level, 60.); var d := maxi(1, roundi(hz / want)) + (1 if trim > 2 and hz / want > .7 else 0)
+	return maxi(24, roundi(hz / d))
 static func _put(v: Viewport, q: Array, k := 1.) -> void:
-	v.msaa_3d = q[0]; v.screen_space_aa = q[1]; v.scaling_3d_mode = q[2]; v.scaling_3d_scale = maxf(.4, q[3] * k)
+	v.msaa_3d = (q[0] if trim < 1 else Viewport.MSAA_DISABLED) as Viewport.MSAA; v.screen_space_aa = q[1]; v.scaling_3d_mode = q[2]; v.scaling_3d_scale = clampf(size_k(v, q[3]) * k, .3, 1.) if touch else q[3]
+static func reach() -> float: return .5 if light() else 1.          ## how far shadows are drawn
 static func apply(main: Node3D) -> void:
 	var q: Array = LEVEL[level]; var root: Viewport = main.get_viewport(); var in_: bool = main.inside.on
 	_put(root, q[1] if in_ else q[0], ease); _put(main.inside.vp, q[1], ease); main.zoom.msaa_3d = Viewport.MSAA_2X if touch else Viewport.MSAA_4X; _lite(light() or level == "mobile")
-	main.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if light() else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; main.sun.directional_shadow_split_1 = .22 if light() else .08
+	main.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if light() else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; main.sun.directional_shadow_split_1 = .22 if light() else .08; main.sun.directional_shadow_max_distance = 2600 * main.U * reach()
 	var e: Environment = main.env; if not touch: e.ssao_enabled = level != "fast"
-	RenderingServer.directional_shadow_atlas_set_size(2048 if touch else 4096, true); root.mesh_lod_threshold = 4. if light() else 2. if touch else 1.
-	Engine.max_fps = {saver = 30, light = 45}.get(level, 60) if touch else 0
-static func watch(main: Node3D, dt: float) -> void:  ## a handheld gets warm and slows down: draw fewer pixels before the picture stutters
-	if not touch or OS.get_cmdline_user_args().has("--fixed"): return
-	var goal := 1. / (32. if light() else 50.) / 1.25; slow_t = slow_t + dt if dt > goal * 1.25 else maxf(0, slow_t - dt); good_t = good_t + dt if dt < goal * .92 or dt < 1.06 / Engine.max_fps else maxf(0, good_t - dt * 4)
-	if slow_t > 2. and ease > .65: ease -= .1; slow_t = 0; good_t = 0; apply(main)
-	elif good_t > 25. and ease < 1.: ease = minf(1, ease + .05); good_t = 0; apply(main)
+	e.glow_enabled = trim < 2; RenderingServer.directional_shadow_atlas_set_size(2048 if touch else 4096, true); root.mesh_lod_threshold = 4. if light() else 2. if touch else 1.
+	Engine.max_fps = rate()
+	if touch: for v in [root, main.inside.vp, main.zoom]: RenderingServer.viewport_set_measure_render_time(v.get_viewport_rid(), true)
+static func watch(main: Node3D, dt: float) -> void:  ## twice a second: are the pictures late, and is it the drawing that is late?
+	if not touch: return
+	t_ += dt; n_ += 1; sum_ += dt; hold_ = maxf(0, hold_ - dt)
+	for v in [main.get_viewport(), main.inside.vp, main.zoom]: if v is Window or v.render_target_update_mode != SubViewport.UPDATE_DISABLED: gpu_ += RenderingServer.viewport_get_measured_render_time_gpu(v.get_viewport_rid())
+	if t_ < .5: return
+	var ms := sum_ / n_ * 1000.; var g := gpu_ / n_; var goal := 1000. / maxf(1., Engine.max_fps); t_ = 0; n_ = 0; sum_ = 0; gpu_ = 0
+	if show_speed:
+		var r := main.inside.vp if main.inside.on else main.get_viewport() as Viewport; var s := Vector2((r as Window).size if r is Window else r.size) * r.scaling_3d_scale
+		speed = "%d fps (목표 %d)   그림 %.1f ms   계산 %.1f ms   %d×%d   %s%s   %s" % [roundi(1000. / ms), Engine.max_fps, g, Performance.get_monitor(Performance.TIME_PROCESS) * 1000., s.x, s.y, HAND.filter(func(x): return x[0] == level)[0][1] if HAND.any(func(x): return x[0] == level) else level, "" if trim == 0 else " -%d" % trim, RenderingServer.get_video_adapter_name()]
+	if OS.get_cmdline_user_args().has("--fixed") or level == "fine": return
+	var d := step(ms, g, goal); if d != 0: _change(main, d)
+static func step(ms: float, g: float, goal: float) -> int:          ## -1: fewer points, 1: more, 0: as it is
+	if ms > goal * 1.12 and (g <= 0. or g > ms * .55): slow_t += .5; good_t = 0.          # a slow processor is not helped by fewer points
+	elif ms < goal * 1.05: slow_t = 0.; good_t = good_t + .5 if g < goal * .55 else 0.
+	else: slow_t = 0.
+	if slow_t >= 1. and hold_ <= 0.: return -1
+	return 1 if good_t >= 12. and hold_ <= 0. and (trim > 0 or ease < 1.3) else 0
+static func _change(main: Node3D, d: int) -> void:
+	slow_t = 0.; good_t = 0.; hold_ = 1.5 if d < 0 else 6.
+	if d < 0:
+		if ease > .62: ease *= .86
+		elif trim < 3: trim += 1
+		else: return
+	elif trim > 0: trim -= 1
+	else: ease = minf(1.3, ease * 1.08)
+	apply(main)

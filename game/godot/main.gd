@@ -10,7 +10,7 @@ var env: Environment; var sun := DirectionalLight3D.new(); var U := 1.; var my_i
 
 func _ready() -> void:
 	Gfx.start(); Interior.globals(); ShipView.load_parts(); add_child(net); add_child(sfx); fx = FX.new(); add_child(fx)
-	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680); get_window().content_scale_factor = TouchUI.scale_for(get_window()) if Gfx.touch else 1.; if Gfx.touch: get_window().size_changed.connect(func(): get_window().content_scale_factor = TouchUI.scale_for(get_window())); Input.emulate_touch_from_mouse = not OS.has_feature("mobile")
+	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680); get_window().content_scale_factor = TouchUI.scale_for(get_window()) if Gfx.touch else 1.; if Gfx.touch: get_window().size_changed.connect(func(): Gfx.apply.call_deferred(self); get_window().content_scale_factor = TouchUI.scale_for(get_window())); Input.emulate_touch_from_mouse = not OS.has_feature("mobile")
 	sun.look_at_from_position(SUN * 10, Vector3.ZERO); sun.light_energy = 3.4; sun.light_color = Color(1, .95, .87); sun.light_angular_distance = .3; sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = .08; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .45; add_child(sun)
 	add_child(space); space.main = self; fill.look_at_from_position(Vector3(.62, -.52, -.59) * 10, Vector3.ZERO); fill.light_energy = .26; fill.light_color = Color(.52, .69, 1); fill.light_specular = .3; add_child(fill)
@@ -31,6 +31,7 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args()
 	if a.has("--bench"): var d9: Node = load("res://tests/bench.gd").new(); d9.main = self; add_child(d9)
 	if a.has("--trip"): var dT: Node = load("res://tests/trip.gd").new(); dT.main = self; add_child(dT)
+	if a.has("--load"): var dL: Node = load("res://tests/load.gd").new(); dL.main = self; add_child(dL)
 	if a.has("--sky"): var dS: Node = load("res://tests/sky.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())
 	if a.has("--demo"): var d: Node = load("res://tests/demo.gd").new(); d.main = self; add_child(d)
@@ -63,7 +64,7 @@ func _around(dt: float) -> void:            ## where in the universe we are, and
 const TUNNEL := 22.
 
 func set_size(c: int) -> void:              ## everything that depends on how big our ship is
-	U = [1., 15.][c]; fx.U = U; dist = 520. * U * (1.25 if c else 1.); sun.directional_shadow_max_distance = 2600 * U; sun.shadow_bias = .05 if c == 0 else .12; sun.shadow_normal_bias = 1.5 if c == 0 else 2.5
+	U = [1., 15.][c]; fx.U = U; dist = 520. * U * (1.25 if c else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c == 0 else .12; sun.shadow_normal_bias = 1.5 if c == 0 else 2.5
 	env.ssao_radius = 5. if c == 0 else 60.; cam.near = 2. if c == 0 else 12.
 
 func play(host: String, who: String, spawn: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0], trip := "") -> void: net.start(host, who, spawn, bots, port, c, foe, opt if opt.size() == (8 if c == 1 else 4) else [], trip)
@@ -233,7 +234,7 @@ func target() -> Dictionary:
 func _ship(id: int, p: Vector3, r: Quaternion, s: Dictionary, dt: float, live: Dictionary) -> void:
 	id = int(id); live[id] = true
 	if not ships.has(id):
-		if spawned == frame_no and id != int(st.me.i): return                # one new ship a frame
+		if id != int(st.me.i) and (spawned == frame_no or not ShipView.prepared(net.designs[net.cls[id]])): return                # one new ship a frame, and only when its tables are there
 		spawned = frame_no; var t0 := Time.get_ticks_usec(); var n := ShipView.new(); add_child(n); n.setup(net.designs[net.cls[id]]); ships[id] = n; if OS.get_cmdline_user_args().size(): print("SPAWN class %d %.0f ms" % [net.cls[id], (Time.get_ticks_usec() - t0) * .001])
 	var v: ShipView = ships[id]; v.transform = Transform3D(Basis(r), p); v.set_meta("vel", s.vel)
 	if net.masks.has(id): _shatter(v, v.sync(net.masks[id]), s.vel)

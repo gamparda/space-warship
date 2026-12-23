@@ -128,11 +128,12 @@ func _press(id: String) -> void:
 # ------------------------------------------------------------------ drawing
 func _process(_dt: float) -> void:
 	visible = active() and main.net.last().size() > 0
-	if visible: queue_redraw()
+	if visible: if f.size() or Engine.get_process_frames() % 3 == 0: queue_redraw()          # nothing here follows a moving thing; under a finger it answers at once
 	elif main.pad != Vector2.ZERO: release()
 func _draw() -> void:
 	if main.st.is_empty(): return
 	var m: Dictionary = main.st.me; if not m.alive: return
+	if Gfx.show_speed and Gfx.speed: mid(Vector2(size.x / 2, size.y - 5), Gfx.speed, GR, 12)
 	for b in B: _button(b)
 	draw_circle(stick, sR, Color(BG, .5), true, -1, true); draw_arc(stick, sR, 0, TAU, 64, Color(LN.lightened(.15), .9), 1.5, true); for a in 4: var d := Vector2.from_angle(a * PI / 2); draw_line(stick + d * (sR - 11), stick + d * (sR - 5), DIM, 2, true)
 	var kp := stick + knob * sR * .72; draw_circle(kp, sR * .36, Color(CY, .30 if knob == Vector2.ZERO else .55), true, -1, true); draw_arc(kp, sR * .36, 0, TAU, 40, Color(CY, .8), 1.5, true)

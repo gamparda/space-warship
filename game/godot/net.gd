@@ -150,7 +150,7 @@ func _take(m) -> void:
 			k.ver = int(m.ver); k.flips.append([k.ver, f])
 			if k.flips.size() > 200: k.flips.pop_front(); k.full = k.flips[0][0] - 1
 		"design":
-			designs[int(m.c)] = m
+			designs[int(m.c)] = m; ShipView.prepare(m)
 			if design.is_empty(): design = m                    # the first one is always our own
 		"hello": me = int(m.i)
 		"n": note.emit(m.k, int(m.v))

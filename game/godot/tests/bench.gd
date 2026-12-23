@@ -15,6 +15,12 @@ func show_(n: String) -> void:
 	var r := await gauge(); print("BENCH %-12s gpu %6.2f ms  cpu %5.2f  frame %6.2f  draws %5d  objs %5d  tris %8d  vram %d" % [n, r.gpu, r.cpu, r.ms, r.draws, r.objs, r.tris, r.vram])
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(out + "/" + n + ".png")
 	if main.zoom.render_target_update_mode == SubViewport.UPDATE_ALWAYS: main.zoom.get_texture().get_image().save_png(out + "/" + n + "_zoom.png")
+	if OS.get_cmdline_user_args().has("sizes"):          # is it the number of points or the shapes?
+		var keep := get_viewport().scaling_3d_scale
+		for sh in [true, false]:
+			main.sun.shadow_enabled = sh
+			for k in [.3, .45, .6, .8, 1.]: get_viewport().scaling_3d_scale = k; var q := await gauge(60); print("   size %.2f  shadow %d  gpu %6.2f" % [k, int(sh), q.gpu])
+		get_viewport().scaling_3d_scale = keep; main.sun.shadow_enabled = true
 	if not probe: return
 	var base: float = r.gpu; var env: Environment = main.env; var vp := get_viewport()
 	for k in [["sky", func(on): env.background_mode = Environment.BG_SKY if on else Environment.BG_COLOR], ["sunshadow", func(on): main.sun.shadow_enabled = on], ["ssao", func(on): env.ssao_enabled = on], ["glow", func(on): env.glow_enabled = on], ["msaa", func(on): vp.msaa_3d = Viewport.MSAA_2X if on else Viewport.MSAA_DISABLED], ["fxaa", func(on): vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if on else Viewport.SCREEN_SPACE_AA_DISABLED],

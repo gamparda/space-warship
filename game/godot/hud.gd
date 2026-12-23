@@ -88,6 +88,7 @@ func _quality(v: Control) -> void:                   ## the same three choices o
 func _sheet() -> void:                               ## the menu while the game goes on
 	sheet.add_theme_stylebox_override("panel", _plate()); sheet.visible = false; add_child(sheet); var v := VBoxContainer.new(); v.custom_minimum_size.x = 300; v.add_theme_constant_override("separation", 8); sheet.add_child(v)
 	var a := _big(Button.new(), "계속하기"); v.add_child(a); a.pressed.connect(func(): pause(false)); _quality(v)
+	if Gfx.touch: var sp := CheckButton.new(); sp.text = "속도 표시"; sp.button_pressed = Gfx.show_speed; v.add_child(sp); sp.toggled.connect(Gfx.speedo)
 	for x in [["조작법", func(): pause(false); help(true)], ["출격 준비 화면으로" if Gfx.touch else "출격 준비 화면으로   Esc", func(): main.quit_battle()]]: var b := Button.new(); b.text = x[0]; v.add_child(b); b.pressed.connect(x[1])
 func pause(v: bool) -> void:
 	sheet.visible = v; helpp.visible = false; if main.inside.on: main.grab(not v)
@@ -128,7 +129,7 @@ func _process(dt: float) -> void:
 	side.visible = main.st.size() > 0 and not ins and not dock.visible and nav.mode == "" and not Gfx.touch; bar.visible = side.visible; side.size = s
 	if main.st.is_empty(): return
 	if main.net.last().at != side_at or absf(main.want - side.want) > .001: side_at = main.net.last().at; side.want = main.want; side.queue_redraw()
-	var m: Dictionary = main.net.last().me; var t: Dictionary = main.target(); tex.visible = t.has("rot") and not ins; var zw := int(w * minf(2, get_window().content_scale_factor)); if zw != main.zoom.size.x and w > 64: main.zoom.size = Vector2i(zw, zw)
+	var m: Dictionary = main.net.last().me; var t: Dictionary = main.target(); tex.visible = t.has("rot") and not ins; var zw := int(w * minf(1.3 if Gfx.light() else 2., get_window().content_scale_factor)); if zw != main.zoom.size.x and w > 64: main.zoom.size = Vector2i(zw, zw)
 	for k in TOG: btn[k].set_pressed_no_signal(bool(m.get(k, 0)))
 	var none := Color(0, 0, 0, 0); var ready := Color(OR, .95); var pulse := Color(RD, .45 + .55 * absf(sin(Net.now() * 4.5))); var gun_ := false; var torp_ := false
 	for d in m.get("dgr", []): gun_ = gun_ or d.k < 2; torp_ = torp_ or d.k == 2

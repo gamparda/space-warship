@@ -45,7 +45,7 @@ func cell_pos(i: int) -> Vector3:          # local, Godot axes
 
 func setup(design: Dictionary) -> void:
 	load_parts(); D = design; N = D.n; nx = int(N[0]); ny = int(N[1]); nz = int(N[2]); C = D.get("cell", 5.0); S = C / 5.0; big = C > 40.; cls = 1 if big else int(D.get("k", D.get("c", 0)))
-	if not tables.has(D.name): tables[D.name] = _tables(D)
+	prepare(D); prepared(D, true)
 	tab = tables[D.name]; alive = tab.base.duplicate()
 	for z in nz:
 		var b := PackedByteArray(); b.resize(nx * ny * 2)
@@ -133,6 +133,14 @@ func _v4(a: Array) -> Vector4:
 	for i in mini(4, a.size()): v[i] = a[i]
 	return v
 
+static var jobs := {}
+static func prepare(d: Dictionary) -> void:       ## the look-ups of a class take a while: made on another thread as soon as the class is known
+	if tables.has(d.name) or jobs.has(d.name): return
+	var out := []; jobs[d.name] = [WorkerThreadPool.add_task(func(): out.append(_tables(d))), out]
+static func prepared(d: Dictionary, now := false) -> bool:
+	if not jobs.has(d.name): return tables.has(d.name)
+	var j: Array = jobs[d.name]; if not now and not WorkerThreadPool.is_task_completed(j[0]): return false
+	WorkerThreadPool.wait_for_task_completion(j[0]); tables[d.name] = j[1][0]; jobs.erase(d.name); return true
 static func _tables(d: Dictionary) -> Dictionary:
 	## the hull skin overhangs the cells a little: every empty cell follows its closest solid one
 	var X := int(d.n[0]); var Y := int(d.n[1]); var Z := int(d.n[2]); var n := X * Y * Z; var cells: PackedByteArray = d.cells.to_ascii_buffer()
