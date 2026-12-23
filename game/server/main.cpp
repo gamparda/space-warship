@@ -118,7 +118,7 @@ struct Server {
             else if (k == "been") { for (int x; is >> x;) if (x >= 0 && x < S) q.been.insert(x); } else if (k == "done") { for (int x; is >> x;) q.done.insert(x); } else if (k == "hull") is >> hull; else if (k == "missiles") is >> n[3]; else if (k == "end") end = true;
             if (is.bad()) return false;
         }
-        if (!end || sys < 0 || sys >= S || q.home < 0 || q.home >= S || !finite(o) || len(o) > 2 * Voyage::EDGE || q.homeSite < 0 || q.homeSite >= std::max<int>(1, int(galaxy->sys[q.home].sites.size()))) return false;
+        if (!end || sys < 0 || sys >= S || q.home < 0 || q.home >= S || !finite(o) || len(o) > 2 * galaxy->sys[sys].edge || q.homeSite < 0 || q.homeSite >= std::max<int>(1, int(galaxy->sys[q.home].sites.size()))) return false;
         if (kind == 1 ? code < -1 || code >= BigRefit::COUNT : code < 0 || code >= Refit::COUNT) return false;
         for (int& x : n) x = std::clamp(x, -1, 100000);
         p.cls = kind == 1 ? bigClass(code) : refitClass(code); p.home = q.home; p.homeSite = q.homeSite; p.been = q.been; p.done = q.done; return true;
@@ -156,7 +156,8 @@ struct Server {
         bool busy = v.mode != Voyage::Free && v.lead != p.ship;
         if (op == "dest") { char k = 0; if (!(in >> k)) return true; bool lead = v.mode == Voyage::Cruise && v.lead == p.ship; Dest was = v.dest; if (k != '-' && !(in >> i)) return true; v.head(k == '-' ? Dest{} : Dest{k, i}); p.dest = v.dest; if (!lead) v.dest = was; return true; }
         if (op == "cruise") { if (busy || !(in >> i)) return true; bool was = v.mode == Voyage::Free; if (was && i) v.head(p.dest); std::string e = v.cruise(p.ship, i != 0); if (e.empty() && i && was) ask(-1); return no(e); }
-        if (op == "jump") { if (busy || !(in >> i)) return true; std::string e = v.jump(p.ship, i); if (e.empty()) ask(i); return no(e); }
+        if (op == "jump") { if (busy || !(in >> i)) return true; int n = 2; in >> n; std::string e = v.jump(p.ship, i, n < 1 || n > 5 ? 2 : n); if (e.empty()) ask(i); return no(e); }
+        if (op == "fold") { if (in >> i) v.fold(p.ship, i); return true; }
         if (op == "go") { if ((v.mode == Voyage::Charge || v.mode == Voyage::JumpCharge) && s.alive && std::find(v.party.begin(), v.party.end(), p.ship) == v.party.end()) v.party.push_back(p.ship); return true; }
         if (op == "work") return no(v.work(p.ship));
         if (op == "save") { keep(p); return true; }                            // the window is about to close
@@ -178,7 +179,7 @@ struct Server {
     }
     std::string nav(const Player& p, const Voyage& v, const Ship& s) const {
         int b; Dest d = v.mode == Voyage::Free || std::find(v.party.begin(), v.party.end(), s.id) == v.party.end() ? p.dest : v.dest; double alt = v.altitude(v.origin + s.pos, b); std::string j = fmt(",\"nav\":{\"z\":%llu,\"sy\":%d,\"o\":[%.2f,%.2f,%.2f],\"dv\":[%.1f,%.1f,%.1f],\"md\":%d,\"mt\":%.2f,\"mf\":%.2f,\"sp\":%.0f,\"d\":\"%c\",\"di\":%d,\"gl\":%d", (unsigned long long)(reinterpret_cast<uintptr_t>(&v) >> 4 & 0xffffffff), v.sys, v.origin.x, v.origin.y, v.origin.z, v.drift.x, v.drift.y, v.drift.z, int(v.mode), v.t, v.full, v.speed, d.kind ? d.kind : '-', d.i, v.goal);
-        return j + fmt(",\"ld\":%d,\"alt\":%.0f,\"b\":%d,\"pin\":%d,\"hb\":%d,\"foe\":%d,\"pa\":%d,\"job\":%d,\"jt\":%.1f,\"cr\":%d}", int(v.lead == s.id), alt, b, int((v.mode == Voyage::Charge || v.mode == Voyage::JumpCharge) && v.pinned()), v.harbour(), v.foes(), s.parts, v.job, v.jobT, int(v.crew.size()));
+        return j + fmt(",\"ld\":%d,\"alt\":%.0f,\"b\":%d,\"pin\":%d,\"hb\":%d,\"foe\":%d,\"pa\":%d,\"job\":%d,\"jt\":%.1f,\"cr\":%d,\"fo\":%d}", int(v.lead == s.id), alt, b, int((v.mode == Voyage::Charge || v.mode == Voyage::JumpCharge) && v.pinned()), v.harbour(), v.foes(), s.parts, v.job, v.jobT, int(v.crew.size()), v.level);
     }
     void sail(int n) {                                                           // one step of every place somebody is in
         for (size_t k = 0; k < voyages.size(); k++) {

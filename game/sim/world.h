@@ -128,7 +128,7 @@ public:
     std::unique_ptr<Ship> release(int id);                             // a ship leaves for another place ...
     Ship* adopt(std::unique_ptr<Ship> s);                              // ... and arrives there, knowing nobody
     bool mend(Ship&, int cells, double heal);                          // damage control: false when there is nothing left to do
-    void rip(Ship&, double dmg);                                       // the hull itself gives way somewhere
+    void shear(Ship&, double share); void rip(Ship&, double dmg);                                       // the hull itself gives way somewhere
     void crash(Ship&);
     void kill(Ship& s, int from);                                      // checks whether the command deck is gone
     int* ids = &nextId;                                                // several places share one count, so that a number always means the same ship

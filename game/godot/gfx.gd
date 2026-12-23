@@ -23,7 +23,7 @@ static func start() -> void:                         ## on a phone or tablet, or
 	if not choices().any(func(x): return x[0] == level): level = ("light" if modest() else "mobile") if touch else "high"
 static func modest() -> bool:                         ## everything that is not known to be a strong graphics chip (Tab S9 FE: Mali-G68, Tab S10 FE: Xclipse 540)
 	var r := RegEx.create_from_string("Immortalis|Mali-G(71[05]|72|[89]\\d)|Adreno.*\\b(7[3-9]\\d|8\\d\\d)\\b|Xclipse 9|Apple|NVIDIA|Radeon|GeForce"); return r.search(RenderingServer.get_video_adapter_name()) == null
-const LITE := ["ship", "ship_hurt", "ship_whole", "interior", "planet", "planet_made"]
+const LITE := ["ship", "ship_hurt", "ship_whole", "interior", "planet", "planet_made", "hole"]
 static var shaders := {}; static var lite := false
 static func _lite(on: bool) -> void:                 ## the same surfaces with fewer pictures read for each point; every material follows by itself
 	if on == lite and shaders.size(): return

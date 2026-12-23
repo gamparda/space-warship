@@ -57,11 +57,10 @@ func show_refit(d: Dictionary) -> void:     ## the title ship, rebuilt with the 
 	var i := 1 if int(d.k) == 1 else 0; title[i].queue_free(); var v := ShipView.new(); add_child(v); v.setup(d); title[i] = v; show_title(i)
 
 func _around(dt: float) -> void:            ## where in the universe we are, and what light falls on us there
-	if st.has("nav"): var v: Dictionary = st.nav; space.ahead = int(v.di) if v.d == "p" else -1; space.update(dt, int(v.sy), v.at, v.mt / TUNNEL if v.md == 4 else 0., int(v.gl) if v.md == 4 else -1)
+	if st.has("nav"): var v: Dictionary = st.nav; space.ahead = int(v.di) if v.d == "p" else -1; space.update(dt, int(v.sy), v.at, v.mt / maxf(1, v.mf) if v.md == 4 else 0., int(v.gl) if v.md == 4 else -1, v.mt / maxf(1, v.mf) if v.md == 3 else 0., int(v.get("fo", 2)), int(v.gl) if v.md == 3 else -1)
 	else: space.update(dt, 0, Space.arena())
 	SUN = space.sun_dir; sun.look_at_from_position(SUN * 10, Vector3.ZERO, Vector3.UP if absf(SUN.y) < .95 else Vector3.RIGHT); sun_e = lerpf(sun_e, space.sun_k, 1 - exp(-dt * 3)); sun.light_energy = 3.4 * sun_e; sun.light_color = space.sun_col * Color(1, .97, .92)
 	var d: Vector3 = space.shine_dir; fill.look_at_from_position(d * 10, Vector3.ZERO, Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT); var c: Color = space.shine; var e := maxf(c.r, maxf(c.g, c.b)); fill.light_energy = .17 + e; fill.light_color = Color(.52, .69, 1).lerp(c / maxf(e, 1e-3), clampf(e * 6, 0, 1))
-const TUNNEL := 22.
 
 func set_size(c: int) -> void:              ## everything that depends on how big our ship is
 	U = [1., 15.][c]; fx.U = U; dist = 520. * U * (1.25 if c else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c == 0 else .12; sun.shadow_normal_bias = 1.5 if c == 0 else 2.5
@@ -109,7 +108,7 @@ func _process(dt: float) -> void:
 	# camera
 	var f := fwd(); var up := (Vector3.UP - f * f.y).normalized(); var j := Vector3(randf() - .5, randf() - .5, randf() - .5) * shake * 9 * U
 	var p := -f * dist_now + up * dist_now * .17; cam.look_at_from_position(p + j, p + j + f, up); fx.cam_pos = cam.position
-	rush = maxf(0, rush - dt * 1.1); var wc: float = 1. - m.wt / maxf(.1, m.wf) if m.get("wt", 0) > 0 else 0.; cam.fov = 50. - 9. * wc * wc + 75. * rush * rush
+	rush = maxf(0, rush - dt * 1.1); var wc: float = 1. - m.wt / maxf(.1, m.wf) if m.get("wt", 0) > 0 else 0.; cam.fov = 50. - 9. * wc * wc + 75. * rush * rush - 9. * space.fold * space.fold * (1. - space.travel) + 14. * space.travel
 	if m.get("wt", 0) > 0 and was_warp <= 0: sfx.play("warpup", 0, 4. / maxf(1, m.wf))
 	if m.get("wt", 0) > 0: shake = maxf(shake, .22 * wc)
 	was_warp = m.get("wt", 0)

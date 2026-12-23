@@ -23,7 +23,7 @@ float fbm(vec3 p, int n) {
 #endif
 	float s = 0., a = .5; for (int i = 0; i < n; i++) { s += a * vn(p); p = TURN * p * 2.03 + 1.7; a *= .5; } return s; }
 void vertex() {
-	mid = at - CAMERA_POSITION_WORLD * inv_r; float d = length(mid), px = 2. / (PROJECTION_MATRIX[1][1] * VIEWPORT_SIZE.y); grow = max(1., d * px * 1.4);      // never smaller than a pixel or two
+	mid = at - CAMERA_POSITION_WORLD * inv_r; float d = length(mid), px = 2. / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y); grow = max(1., d * px * 1.4);      // never smaller than a pixel or two
 	float k = max(max(1.012 + thick * 1.6, ring.y * 1.01), 1.02) * grow;
 	ray = mid + VERTEX * 2.04 * k; vec4 p = PROJECTION_MATRIX * vec4(mat3(VIEW_MATRIX) * ray, 1.); p.z = p.w * 1e-9; POSITION = p;
 }

@@ -18,11 +18,30 @@ func shoot(n: String, s: int, at: Array, dir: Vector3, fov := 50., ship := false
 	main.cam.fov = fov; dir = dir.normalized(); var up := Vector3.UP if absf(dir.y) < .97 else Vector3.RIGHT; var e := -dir * 700. + up * 160. if ship else Vector3.ZERO; main.cam.look_at_from_position(e, e + dir, up); main.title[0].visible = ship
 	for i in still: sp.update(.1, s, at); main.SUN = sp.sun_dir; main.sun.look_at_from_position(sp.sun_dir * 10, Vector3.ZERO, Vector3.UP if absf(sp.sun_dir.y) < .95 else Vector3.RIGHT); main.sun.light_energy = 3.4 * sp.sun_k; await get_tree().process_frame
 	var v := get_viewport().get_viewport_rid(); var g := []; for i in 20: await get_tree().process_frame; g.append(RenderingServer.viewport_get_measured_render_time_gpu(v))
-	g.sort(); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(out + "/" + n + ".png"); print("SKY %-12s gpu %.2f ms  vram %d MB  textures %d  buffers %d" % [n, g[10], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) >> 20, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) >> 20, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) >> 20])
+	g.sort(); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png(out + "/" + n.replace("*", "") + ".png"); print("SKY %-12s gpu %.2f ms  vram %d MB  textures %d  buffers %d" % [n, g[10], RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) >> 20, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) >> 20, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_BUFFER_MEM_USED) >> 20])
 static func radec(ra: float, de: float) -> Vector3: var r := deg_to_rad(ra); var d := deg_to_rad(de); var ob := deg_to_rad(23.439291111); var x := cos(d) * cos(r); var y := cos(d) * sin(r); var z := sin(d); return Net.g([x, y * cos(ob) + z * sin(ob), -y * sin(ob) + z * cos(ob)])
 func toward(at: Array, b: Dictionary) -> Vector3: return Space.off(b.p, at).normalized()
+func deep(L: Array) -> void:                        ## the far places as one sees them on arrival, and the fold on the way
+	only = []; var sp: Space = main.space; if OS.has_environment("NOGLOW"): for e in main.find_children("*", "WorldEnvironment", true, false): e.environment.glow_enabled = false
+	for n in L:
+		if String(n).begins_with("fold"):
+			var g := 0; for s in Space.systems: if s.name == "오리온 대성운": g = s.id
+			var at: Array = [Space.systems[0].sites[0].p[0] + 2e4, Space.systems[0].sites[0].p[1], Space.systems[0].sites[0].p[2]]; var dir: Vector3 = Space.systems[g].at.normalized(); main.title[0].visible = true; main.title[0].rotation = Vector3.ZERO; main.cam.fov = 50.; main.cam.look_at_from_position(-dir * 900. + Vector3.UP * 200., dir * 300., Vector3.UP); sp.set_system(0)
+			for q in [[.4, 0.], [1., 0.], [1., .12], [1., .5], [1., .97]]:
+				for i in 50: sp.update(.05, 0, at, q[1], g if q[1] > 0 else -1, q[0], int(String(n).substr(4)), g); await get_tree().process_frame
+				await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s_%d_%d.png" % [out, n, q[0] * 100, q[1] * 100])
+			sp.fold = 0.; sp.travel = 0.; continue
+		var hit := false
+		for s in Space.systems:
+			if s.name != n: continue
+			hit = true; var t: Dictionary = s.stars[0]; var ax: Array = [sin(s.seed) * .6, cos(s.seed * 1.7) * .6, 1.]; var l := sqrt(ax[0] ** 2 + ax[1] ** 2 + 1.); var b := Vector3(-s.ly[0], -s.ly[1], -s.ly[2]).normalized(); var a := Vector3(ax[0], ax[1], ax[2]) / l; var f := (b - a * b.dot(a)).normalized(); var d: float = t.r * 34. if t.cls == "BH" else t.r * 45. if t.cls == "PSR" else maxf(t.r * 40., 1.496e11 * sqrt(t.lum) * 1.6); var v := (f + a * .24).normalized() if t.stop > 10. else b
+			for i in 120: sp.update(.05, s.id, [v.x * d, v.y * d, v.z * d]); await get_tree().process_frame
+			check(sp.strip < 0 and (s.sky == 0 or sp.shown == s.id), "%s painted" % n); var dir: Vector3 = Space.off(t.p, [v.x * d, v.y * d, v.z * d]) if t.stop > 10. else s.at.normalized().rotated(Vector3.UP, .12); await shoot(n, s.id, [v.x * d, v.y * d, v.z * d], dir, 50., false, 4)
+			if t.stop > 10.: d = t.r * t.stop; await shoot(n + "_near", s.id, [v.x * d, v.y * d, v.z * d], dir, 60., false, 4)
+		check(hit, "%s is in the catalogue" % n)
 func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true); main.set_process(false); main.hud.visible = false; main.fx.visible = false; main.title[1].visible = false; main.title[0].visible = false; await wait(3)
+	if only.size() and only[0] == "deep": await deep(only.slice(1)); print("SKY DONE"); get_tree().quit(bad); return
 	print("SKY start textures ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED) >> 20, "  window ", get_viewport().size); var sol: Array = Space.systems[0].bodies; var E: Dictionary = sol[body(0, "지구")]; var here: Array = E.p
 	# directions: catalogue against published places in the sky
 	for q in [["시리우스", 101.287, -16.716, -1.44], ["베텔게우스", 88.793, 7.407, .45], ["리겔", 78.634, -8.202, .18], ["두베", 165.932, 61.751, 1.81], ["알카이드", 206.885, 49.313, 1.85], ["북극성", 37.955, 89.264, 1.97], ["베가", 279.235, 38.784, .03], ["카노푸스", 95.988, -52.696, -.62]]:

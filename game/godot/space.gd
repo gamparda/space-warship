@@ -14,19 +14,35 @@ static func load_all() -> void:
 	if systems.size(): return
 	for l in FileAccess.get_file_as_string("res://data/galaxy.txt").split("\n", false):
 		var f := l.split("|")
-		if f[0] == "S": systems.append({id = int(f[1]), name = f[2], ly = [float(f[3]), float(f[4]), float(f[5])], at = Net.g([float(f[3]), float(f[4]), float(f[5])]), danger = int(f[6]), cls = f[7], stars = [], bodies = [], sites = []}); continue
+		if f[0] == "S": systems.append({id = int(f[1]), name = f[2], ly = [float(f[3]), float(f[4]), float(f[5])], at = Net.g([float(f[3]), float(f[4]), float(f[5])]), danger = int(f[6]), cls = f[7], stars = [], bodies = [], sites = [], cat = 0, sky = 0, seed = 0, note = "", spin = 0., mag = 0, z = 0., jet = 0}); continue
 		var s: Dictionary = systems[-1]
 		match f[0]:
-			"T": s.stars.append({cls = f[1], mass = float(f[2]), r = float(f[3]), temp = float(f[4]), lum = float(f[5]), p = [float(f[6]), float(f[7]), float(f[8])], col = Color(float(f[9]), float(f[10]), float(f[11]))})
+			"D":
+				s.cat = int(f[1]); s.sky = int(f[2]); s.seed = int(f[3]); s.tint = Color(float(f[4]), float(f[5]), float(f[6])); s.size = float(f[7]); s.err = int(f[8]); s.src = int(f[9]); s.note = f[11]; s.axis = Net.g([sin(s.seed) * .6, cos(s.seed * 1.7) * .6, 1.]).normalized()
+				if s.cat == 2: var q := s.note.split("/", true, 2) as PackedStringArray; s.spin = float(q[0]); s.mag = int(q[1]); s.note = q[2]
+				if s.cat == 6: var q := s.note.split("/", true, 2) as PackedStringArray; s.z = float(q[0]); s.jet = int(q[1]); s.note = q[2]
+			"T": s.stars.append({stop = 14. if f[1] == "BH" else 25. if f[1] in ["PSR", "NS"] else 6., cls = f[1], mass = float(f[2]), r = float(f[3]), temp = float(f[4]), lum = float(f[5]), p = [float(f[6]), float(f[7]), float(f[8])], col = Color(float(f[9]), float(f[10]), float(f[11]))})
 			"P": s.bodies.append({name = f[1], kind = int(f[2]), parent = int(f[3]), p = [float(f[4]), float(f[5]), float(f[6])], r = float(f[7]), mu = float(f[8]), temp = int(f[9]), src = int(f[10]), flag = int(f[11]), pole = Net.g([float(f[12]), float(f[13]), float(f[14])]).normalized(), rot = float(f[15]), tex = int(f[16]), ring = Vector2(float(f[17]), float(f[18])), seed = int(f[19]), stop = float(f[20]), atm = float(f[21]), a = float(f[22]), per = float(f[23]), note = f[24]})
 			"N": s.sites.append({kind = int(f[1]), name = f[2], p = [float(f[3]), float(f[4]), float(f[5])], body = int(f[6])})
+
+	for s in systems: if s.cat: for t in s.stars: for q in s.stars: if q != t and not t.cls in ["BH", "PSR", "NS"]: t.stop = minf(t.stop, maxf(1.3, .45 * gap(q.p, t.p) / t.r))      # the same rule as on the server
+
+static func _points(v: PackedVector3Array, c: PackedColorArray, m: PackedFloat32Array) -> ArrayMesh:
+	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_COLOR] = c; a[Mesh.ARRAY_CUSTOM0] = m
+	var q := ArrayMesh.new(); q.add_surface_from_arrays(Mesh.PRIMITIVE_POINTS, a, [], {}, Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); q.custom_aabb = AABB(-Vector3.ONE * 1e5, Vector3.ONE * 2e5); return q
+static func crowd(s: Dictionary) -> ArrayMesh:        ## the stars round a far place, which no catalogue knows: made up, but always the same ones. A cluster gets its own
+	var R := RandomNumberGenerator.new(); R.seed = s.seed + 99; var v := PackedVector3Array(); var c := PackedColorArray(); var m := PackedFloat32Array(); var put := func(p: Vector3, mag: float, warm: float): v.append(p); m.append(mag); c.append(Color(1., .62, .36).lerp(Color(.95, .93, .9), clampf(warm * 2., 0, 1)).lerp(Color(.55, .70, 1.), clampf(warm * 2. - 1., 0, 1)))
+	for i in (400 if s.cat == 5 else 3200): put.call(Vector3(R.randfn(), R.randfn(), R.randfn()) * 260., 6.5 - 8.5 * pow(R.randf(), 2.2), R.randf())
+	if s.cat == 4:
+		var dense: bool = s.sky == 9; var n := 14000 if dense else 420; var off_: Vector3 = Vector3(R.randfn(), R.randfn(), R.randfn()).normalized() * s.size * .35
+		for i in n: var r: float = s.size * (.16 / sqrt(maxf(1e-3, pow(R.randf(), -.66) - .999)) if dense else absf(R.randfn()) * .42); var w := R.randf(); put.call(Vector3(R.randfn(), R.randfn(), R.randfn()).normalized() * minf(r, s.size * 2.5) + off_, (4.2 - 7. * pow(R.randf(), 1.9)) if dense else 5. - 7.5 * pow(R.randf(), 1.6), w * .45 if dense else (w * .5 + .5 if s.tint.b > .85 else w))
+	return _points(v, c, m)
 
 static func field() -> ArrayMesh:          ## 28,900 points; their brightness from here is worked out on the graphics card
 	if star_mesh: return star_mesh
 	var raw := FileAccess.get_file_as_bytes("res://data/stars.bin").to_float32_array(); var n := raw.size() / 7; var v := PackedVector3Array(); var c := PackedColorArray(); var m := PackedFloat32Array(); v.resize(n); c.resize(n); m.resize(n)
 	for i in n: var k := i * 7; v[i] = Vector3(raw[k], raw[k + 2], -raw[k + 1]); m[i] = raw[k + 3]; c[i] = Color(raw[k + 4], raw[k + 5], raw[k + 6])
-	var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_COLOR] = c; a[Mesh.ARRAY_CUSTOM0] = m
-	star_mesh = ArrayMesh.new(); star_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_POINTS, a, [], {}, Mesh.ARRAY_CUSTOM_R_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT); star_mesh.custom_aabb = AABB(-Vector3.ONE * 1e5, Vector3.ONE * 2e5); return star_mesh
+	star_mesh = _points(v, c, m); return star_mesh
 
 static func off(p: Array, q: Array) -> Vector3: return Vector3(p[0] - q[0], p[2] - q[2], -(p[1] - q[1]))      # p - q, 64-bit, in the axes of the game
 static func gap(p: Array, q: Array) -> float: return sqrt((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2)
@@ -42,7 +58,9 @@ func _ready() -> void:
 	sky = ShaderMaterial.new(); sky.shader = load("res://shaders/sky.gdshader"); sky.set_shader_parameter("milky", load("res://textures/planets/milky_way.png"))
 	var ob := deg_to_rad(23.439291111); var ecl := Basis(Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(0, -1, 0))        # game -> ecliptic: x, -z, y
 	var equ := Basis(Vector3(1, 0, 0), Vector3(0, cos(ob), sin(ob)), Vector3(0, -sin(ob), cos(ob))); var gal := Basis(Vector3(-.0548755604, .4941094279, -.8676661490), Vector3(-.8734370902, -.4448296300, -.1980763734), Vector3(-.4838350155, .7469822445, .4559837762))
-	sky.set_shader_parameter("gal", gal * equ * ecl); sm.shader = load("res://shaders/stars.gdshader"); sm.render_priority = -128
+	galaxy = gal * equ * ecl; sky.set_shader_parameter("gal", galaxy)
+	for q in [sm, cm]: q.shader = load("res://shaders/stars.gdshader"); q.render_priority = -128
+	crowd_ = MeshInstance3D.new(); crowd_.material_override = cm; crowd_.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; crowd_.extra_cull_margin = 16384; crowd_.visible = false; add_child(crowd_)
 	var m := MeshInstance3D.new(); m.mesh = field(); m.material_override = sm; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.extra_cull_margin = 16384; add_child(m)
 	tm.shader = load("res://shaders/tunnel.gdshader"); tm.render_priority = -1; tun = _node(tm); tun.visible = false
 
@@ -51,7 +69,14 @@ func set_system(i: int) -> void:
 	if i == sys: return
 	sys = i; for b in balls + suns: b.node.queue_free()
 	balls.clear(); suns.clear(); sharp.clear(); loads.clear(); var s: Dictionary = systems[i]
-	for t in s.stars: var m := ShaderMaterial.new(); m.shader = load("res://shaders/star_ball.gdshader"); m.set_shader_parameter("inv_r", 1. / t.r); m.set_shader_parameter("tint", t.col); suns.append({d = t, mat = m, node = _node(m)})
+	for t in s.stars:
+		var m := ShaderMaterial.new(); var hole: bool = t.cls == "BH"; var ns: bool = t.cls in ["PSR", "NS"]; m.shader = load("res://shaders/%s.gdshader" % ("hole" if hole else "pulsar" if ns else "star_ball")); m.set_shader_parameter("inv_r", 1. / t.r); m.set_shader_parameter("tint", t.col)
+		if hole or ns: m.set_shader_parameter("axis", s.axis)
+		if hole: m.set_shader_parameter("milky", sky.get_shader_parameter("milky")); m.set_shader_parameter("jet", 1.6 if s.jet else 0.); m.set_shader_parameter("heat", 1. if s.cat == 6 else .3)
+		if ns: m.set_shader_parameter("beams", 1. if t.cls == "PSR" else 0.); m.set_shader_parameter("wind", 1. if s.sky == 3 else 0.); if s.mag: m.set_shader_parameter("tint", Color(.95, .62, 1.))
+		suns.append({d = t, mat = m, node = _node(m)})
+	var far: float = smoothstep(60., 900., s.at.length()); near_k = 1. - far; crowd_.visible = far > 0.; crowd_.mesh = crowd(s) if far > 0. else null; cm.set_shader_parameter("gain", far)
+	place_(i)
 	for b in s.bodies:
 		var m := ShaderMaterial.new(); var n: String = TEX[b.tex] if b.tex >= 0 else ""; m.shader = load("res://shaders/planet.gdshader" if n else "res://shaders/planet_made.gdshader"); m.set_shader_parameter("inv_r", 1. / b.r); var air: Color = AIR[b.kind]; var th: float = b.atm
 		if n:
@@ -84,15 +109,46 @@ static func days() -> float: var t := Time.get_unix_time_from_system(); return 9
 func turn(k: Dictionary) -> Basis:         ## columns: prime meridian, north, and the third axis
 	var w := deg_to_rad(fposmod(k.prime[1] + k.prime[2] * days(), 360.)); var x: Vector3 = k.prime[0].rotated(k.d.pole, w); return Basis(x, k.d.pole, x.cross(k.d.pole))
 
-func update(dt: float, system: int, at: Array, jump := 0., goal := -1) -> void:
-	## `at`: our ship, metres from the main star; jump 0..1: on the way to `goal`
+# ---- the sky of a far place: painted in strips while we are on the way, a little each frame
+var cm := ShaderMaterial.new(); var crowd_: MeshInstance3D; var galaxy: Basis; var near_k := 1.; var fold := 0.; var pv: SubViewport; var pr: ColorRect; var pm := ShaderMaterial.new(); var painted := -1; var shown := -1; var strip := -1; var hold: ImageTexture
+const STRIPS := 48
+func paint(i: int) -> void:
+	if painted == i or systems[i].sky == 0: return
+	if not pv:
+		pv = SubViewport.new(); pv.size = Vector2i(2048, 1024) if Gfx.light() else Vector2i(4096, 2048); pv.disable_3d = true; pv.render_target_clear_mode = SubViewport.CLEAR_MODE_NEVER; pv.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(pv)
+		var clip := Control.new(); clip.clip_contents = true; pv.add_child(clip); pr = ColorRect.new(); pr.size = pv.size; pr.material = pm; clip.add_child(pr); pm.shader = load("res://shaders/place_sky.gdshader")
+	painted = i; shown = -1; strip = 0; var s: Dictionary = systems[i]; pm.set_shader_parameter("kind", s.sky); pm.set_shader_parameter("seed", float(s.seed)); pm.set_shader_parameter("tint", s.tint); pm.set_shader_parameter("expo", {1: .75, 2: .34, 3: .36, 4: 1.1, 7: 1.1}.get(s.sky, 1.4)); pm.set_shader_parameter("ahead", s.at.normalized()); pm.set_shader_parameter("steps", 34 if Gfx.light() else 60); pm.set_shader_parameter("octaves", 4 if Gfx.light() else 6)
+func _paint() -> void:
+	if strip < 0: return
+	if strip >= STRIPS + 2: strip = -1; pv.render_target_update_mode = SubViewport.UPDATE_DISABLED; if painted == sys: place_(sys)
+	if strip < 0: return
+	var w := float(pv.size.x) / STRIPS; var clip: Control = pr.get_parent(); clip.position = Vector2(floorf(strip % STRIPS * w), 0); clip.size = Vector2(ceilf(w) + 1, pv.size.y); pr.position = -clip.position; pv.render_target_update_mode = SubViewport.UPDATE_ONCE; strip += 1
+func place_(i: int) -> void:                  ## hang the painted sky up, if it is dry
+	var s: Dictionary = systems[i]; var on: bool = s.sky > 0 and painted == i and strip < 0; if s.sky > 0 and painted != i: paint(i)
+	var turned: Basis = galaxy if s.cat < 5 else galaxy * Basis(Vector3(1, .3, .2).normalized(), s.seed * .1); var milk: float = 1. if s.cat < 5 else 0. if s.cat == 5 else .8; var pk: float = (.85 if s.sky in [1, 4] else 1.) if on else 0.
+	var L := [sky]; for t in suns: if t.d.cls == "BH": L.append(t.mat)
+	for m in L: m.set_shader_parameter("gal", turned); m.set_shader_parameter("milk", milk); m.set_shader_parameter("place_k", pk); m.set_shader_parameter("place", pv.get_texture() if on else null)
+	if on: shown = i
+static func along(p: float, d: float) -> float:       ## how much of the way lies behind us: slow among the near stars, faster and faster, and slow again at the end
+	var k := clampf(log(1. + d) / log(10.), .5, 9.); p = clampf(p, 0, 1)
+	return _rise(p, k) if p < .5 else 1. - _rise(1. - p, k)
+static func _rise(x: float, k: float) -> float: return .5 * (pow(10., 2. * x * k) - 1.) / (pow(10., k) - 1.)
+
+func update(dt: float, system: int, at: Array, jump := 0., goal := -1, gather := 0., level := 2, bound := -1) -> void:
+	## `at`: our ship, metres from the main star; jump 0..1: on the way to `goal`; gather 0..1: the fold towards `bound` is being made
 	set_system(system); o = at; clock += dt; var s: Dictionary = systems[system]; var here_: Vector3 = s.at
-	if goal >= 0: here_ = here_.lerp(systems[goal].at, jump)
-	travel = lerpf(travel, 1. if goal >= 0 else 0., 1 - exp(-dt * 2.5)); sm.set_shader_parameter("at_ly", here_); sm.set_shader_parameter("gain", 1. + .6 * travel)
-	tun.visible = travel > .01; if tun.visible: tm.set_shader_parameter("k", travel * (1. - smoothstep(.93, 1., jump) if goal >= 0 else 1.)); tm.set_shader_parameter("clock", clock)
-	if goal >= 0: tm.set_shader_parameter("axis", (systems[goal].at - s.at).normalized())
-	var gone := goal >= 0 and jump > .02; var best := 1e30; near = -1; var L := []
-	for t in suns: t.dir = off(t.d.p, o); t.dist = gap(t.d.p, o); t.node.visible = not gone; t.mat.set_shader_parameter("at", t.dir / t.d.r); t.flux = t.d.lum / (t.dist / 1.496e11) ** 2; t.mat.set_shader_parameter("power", clampf(pow(t.flux, .22), .12, 3.)); t.mat.set_shader_parameter("clock", clock * .02); L.append([t.dist, t.mat])
+	if goal >= 0: here_ = here_.lerp(systems[goal].at, along(jump, here_.distance_to(systems[goal].at)))
+	_paint(); if goal >= 0 and jump > .03: paint(goal)
+	travel = lerpf(travel, 1. if goal >= 0 else 0., 1 - exp(-dt * 2.5)); sm.set_shader_parameter("at_ly", here_); sm.set_shader_parameter("gain", (1. + .6 * travel) * near_k); cm.set_shader_parameter("at_ly", here_ - s.at)
+	var want := 1. if goal >= 0 else pow(clampf(gather, 0., 1.), .6) * .9; fold = lerpf(fold, want, 1 - exp(-dt * (4. if want > fold else 1.9))); if fold < .002: fold = 0.
+	tun.visible = fold > .004; if goal >= 0: bound = goal
+	if bound >= 0: course = (systems[bound].at - s.at).normalized(); hard = level
+	if tun.visible: rings += dt * (.25 * fold + travel * (2.2 + 1.2 * hard)); tm.set_shader_parameter("k", travel); tm.set_shader_parameter("fold", fold); tm.set_shader_parameter("flow", rings); tm.set_shader_parameter("level", lerpf(float(tm.get_shader_parameter("level")) if tm.get_shader_parameter("level") else float(hard), float(hard), 1 - exp(-dt * 3))); tm.set_shader_parameter("clock", clock); tm.set_shader_parameter("axis", course)
+	for m in [sm, cm]: m.set_shader_parameter("axis", course); m.set_shader_parameter("pull", fold * (.72 + .045 * hard))
+	var gone := goal >= 0; var best := 1e30; near = -1; var L := []
+	for t in suns:
+		t.dir = off(t.d.p, o); t.dist = gap(t.d.p, o); t.node.visible = not gone; t.mat.set_shader_parameter("at", t.dir / t.d.r); t.flux = t.d.lum / (t.dist / 1.496e11) ** 2; t.mat.set_shader_parameter("power", clampf(pow(t.flux, .22), .12, 3.)); t.mat.set_shader_parameter("clock", clock * (.02 if t.d.stop < 10. else 1.)); if t.d.cls == "PSR": t.mat.set_shader_parameter("turn", fposmod(clock / maxf(s.spin, .5), 1.) * TAU)
+		L.append([t.dist, t.mat])
 	suns.sort_custom(func(a, b): return a.flux > b.flux); var m0: Dictionary = suns[0]; sun_dir = m0.dir.normalized(); sun_col = Color.WHITE.lerp(m0.d.col, .55); var lm := clampf(pow(m0.flux, .16), .42, 1.7); sun_k = lm; if gone: sun_k = .12
 	for i in balls.size():
 		var k: Dictionary = balls[i]; var b: Dictionary = k.d; var c := off(b.p, o); var d := c.length(); k.dist = d; k.dir = c; var seen: bool = not gone and (b.parent < 0 or d < b.a * 400. or b.r / d > 2e-4); k.node.visible = seen
@@ -129,18 +185,22 @@ func _light(k: Dictionary, s: Dictionary) -> void:
 
 func _dark() -> void:                      ## in the shadow of a planet, and the light it throws back
 	shine = Color.BLACK; shine_dir = Vector3.DOWN
+	var s: Dictionary = systems[sys]; if s.cat in [3, 4] and shown == sys: shine = s.tint * .16; shine_dir = s.at.normalized()
 	if near < 0: return
-	var k: Dictionary = balls[near]; var b: Dictionary = k.d; var c: Vector3 = k.dir; var d: float = k.dist; var along := c.dot(sun_dir)
+	var k: Dictionary = balls[near]; var b: Dictionary = k.d; if s.cat in [3, 4] and b.r / k.dist < .2: return
+	var c: Vector3 = k.dir; var d: float = k.dist; var along := c.dot(sun_dir)
 	if along > 0: var miss: float = (c - sun_dir * along).length() / b.r; sun_k *= lerpf(.10, 1., smoothstep(.985, 1.02, miss))
 	var size := clampf(b.r / d, 0, 1); shine_dir = c / d; var phase := .5 - .5 * (c / d).dot(sun_dir) if false else .5 + .5 * (-(c / d)).dot(sun_dir); var col: Color = k.air if b.atm > .5 or k.n in ["jupiter", "saturn"] else Color(.6, .55, .5); shine = Color(col.r, col.g, col.b) * (size * size * phase * phase * 2.2)
 
 func _reflect(dt: float) -> void:          ## what mirrors on our hull; only redrawn when it has changed enough to be seen
-	if near < 0: return
+	if near < 0:
+		if ref_size != 0. or sun_dir.angle_to(ref_sun) > .06: ref_size = 0.; ref_sun = sun_dir; sky.set_shader_parameter("size", 0.); sky.set_shader_parameter("sun", sun_dir); sky.set_shader_parameter("sun_tint", Vector3(sun_col.r, sun_col.g, sun_col.b))
+		return
 	var k: Dictionary = balls[near]; var size: float = asin(clampf(k.d.r / k.dist, 0, 1)); if size < .02: size = 0.
 	var dir: Vector3 = k.dir.normalized(); if absf(size - ref_size) < .05 and (size <= 0. or dir.angle_to(ref_dir) < .05) and sun_dir.angle_to(ref_sun) < .03: return
 	ref_t -= dt; if ref_t > 0 and ref_size >= 0: return
 	ref_t = .25; ref_size = size; ref_dir = dir; ref_sun = sun_dir; var a: Color = k.air; sky.set_shader_parameter("planet", dir); sky.set_shader_parameter("size", size); sky.set_shader_parameter("sun", sun_dir); sky.set_shader_parameter("tint", Vector3(.10, .10, .10) + Vector3(a.r, a.g, a.b) * .35); sky.set_shader_parameter("sun_tint", Vector3(sun_col.r, sun_col.g, sun_col.b))
-var ref_t := 0.; var tun: MeshInstance3D; var tm := ShaderMaterial.new()
+var course := Vector3.RIGHT; var hard := 2; var rings := 0.; var ref_t := 0.; var tun: MeshInstance3D; var tm := ShaderMaterial.new()
 
 var ahead := -1                            # where we are bound: its maps are fetched on the way
 func _maps() -> void:                      ## sharp maps only for the world next to us or the one we are flying to, read on another thread

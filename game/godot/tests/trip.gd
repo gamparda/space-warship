@@ -56,9 +56,18 @@ func run() -> void:
 		"moon": await trip("달", 80.); await press(KEY_TAB); await wait(2.); await snap("inside"); await press(KEY_TAB)
 		"mars": await trip("화성", 130.)
 		"jump":
-			await press(KEY_K); check(main.hud.nav.mode == "star", "K opens the stars"); main.hud.nav._pick(2); await wait(.4); await snap("stars"); main.hud.nav._pick(200); await wait(.4); await snap("route"); main.hud.nav._pick(2); main.hud.nav._go(true)
+			await press(KEY_K); check(main.hud.nav.mode == "star", "K opens the stars"); main.hud.nav._pick(2); await wait(.4); await snap("stars"); main.hud.nav._pick(200); await wait(.4); await snap("route"); check(not main.hud.nav.go.disabled, "any star can be reached in one fold"); main.hud.nav._pick(2); main.hud.nav._go(true)
 			check(await until(func(): return md() == 3, 2.), "charging for the jump"); check(await until(func(): return md() == 4, 30.), "in the tunnel"); await wait(2.); fr.clear(); await wait(6.); await snap("tunnel"); fps("tunnel")
 			check(await until(func(): return md() == 0 and int(nav().sy) == 2, 25.), "at Alpha Centauri"); await wait(2.); await snap("arrive"); fps("arrive"); main.look(-Space.systems[2].at); await wait(1.); await snap("home_star"); await press(KEY_L); await wait(.3); await snap("map"); await press(KEY_L); check(main.hud.nav.been.has(2), "noted in the log")
+		"far":                       # FAR=name:strength,… : from one far place to the next
+			var U: NavUI = main.hud.nav
+			for w in OS.get_environment("FAR").split(","):
+				var n: String = w.get_slice(":", 0); var h := int(w.get_slice(":", 1)); var id := -1; for s in Space.systems: if s.name == n: id = s.id
+				check(id >= 0, "%s is on the map" % n); var d: float = U.sys().at.distance_to(Space.systems[id].at); await press(KEY_K); U.kind(Space.systems[id].cat); U._pick(id); U.hard = h; U._side(); await wait(.4); await snap("map_%d" % id); var q := NavUI.toll(d, h); check(U.list.item_count > 3, "%d places listed" % U.list.item_count); U._go(true)
+				check(await until(func(): return md() == 3, 3.), "gathering space for %s" % n); await wait(5.5); await snap("gather_%d" % id); check(await until(func(): return md() == 4, 30.), "folded"); var t0 := total; check(absf(float(nav().mf) - q.time) < .5, "takes %.1f s, as the map said: %.1f" % [nav().mf, q.time]); await wait(3.); await snap("fold_%d" % id); fr.clear()
+				if h < 5 and OS.get_environment("HARDER"): await press(KEY_J); await wait(.6); check(int(nav().fo) == h + 1, "folded harder: %d" % int(nav().fo)); h += 1; q = NavUI.toll(d, h)
+				await until(func(): return md() == 0, q.time + 10.); fps("fold"); check(md() == 0 and int(nav().sy) == id, "at %s after %.0f s" % [n, total - t0]); await wait(.7); check(absf(float(main.st.me.dark) - (q.dark - .7)) < 3., "dark for %.0f s, foretold %.0f" % [main.st.me.dark, q.dark]); await wait(2.); await snap("at_%d" % id); fps("there"); check(Space.systems[id].sky == 0 or main.space.shown == id, "its sky is up"); await press(KEY_L); await wait(.3); await snap("sys_%d" % id); await press(KEY_L); main.dist = 900. * main.U; await wait(.6); await snap("wide_%d" % id)
+				check(await until(func(): return main.st.me.dark <= 0 and main.st.me.heat < .5, 90.), "ready again"); check(main.st.me.alive, "still alive")
 		"wreck":
 			await trip("버려진 순양함", 150.); await press(KEY_R); await wait(6.); main.act("target"); await snap("wreck"); var pa: float = nav().pa; await press(KEY_H); check(await until(func(): return seen.has("work"), 3.), "the boats are out"); await wait(4.); await snap("working"); check(await until(func(): return seen.has("found"), 20.), "found parts"); await wait(.5); check(nav().pa > pa, "%d spare parts" % nav().pa)
 		"den":

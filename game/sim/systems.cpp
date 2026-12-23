@@ -10,6 +10,21 @@ void World::rip(Ship& s, double dmg) {                                          
     events.push_back({Event::Tear, tick, s.id, s.id, -1, int(r.killed.size() + r.severed.size()), {}, {}, 0});
     broken(s, r.disabled, s.id);
 }
+void World::shear(Ship& s, double share) {                                      // space let go unevenly: cells are torn out all over, but the core stays and nothing falls off with them
+    DamageResult r; const Hull& h = s.hull; const Design& D = *h.d; int n = D.count(), all = 0; for (int i = 0; i < n; i++) all += D.type[i] != Mod::Empty;
+    auto loose = [&](int i) {                                                    // would its neighbours still hold together without it, looking one cell around?
+        int c[3] = {i / (D.n[1] * D.n[2]), i / D.n[2] % D.n[1], i % D.n[2]}, first = -1, faces = 0, met = 0; bool on[27] = {}, seen[27] = {};
+        for (int q = 0; q < 27; q++) { int e[3] = {c[0] + q / 9 - 1, c[1] + q / 3 % 3 - 1, c[2] + q % 3 - 1}; on[q] = q != 13 && D.inside(e) && h.alive(D.idx(e[0], e[1], e[2])); }
+        static const int F[6] = {4, 10, 12, 14, 16, 22}; for (int f : F) if (on[f]) faces++, first = f;
+        if (faces < 2) return true;
+        int st[27], k = 0; st[k++] = first; seen[first] = true;
+        while (k) { int q = st[--k]; for (int f : F) met += q == f; int x = q / 9, y = q / 3 % 3, z = q % 3; auto go = [&](bool ok, int to) { if (ok && on[to] && !seen[to]) seen[to] = true, st[k++] = to; }; go(x > 0, q - 9); go(x < 2, q + 9); go(y > 0, q - 3); go(y < 2, q + 3); go(z > 0, q - 1); go(z < 2, q + 1); }
+        return met == faces;
+    };
+    int want = int(all * share); for (int k = 0; k < n * 6 && int(r.killed.size()) < want; k++) { int i = int(rng.uni() * n) % n; if (h.alive(i) && D.type[i] != Mod::Core && D.type[i] != Mod::Reactor && D.type[i] != Mod::Magazine && D.type[i] != Mod::Capacitor && loose(i)) s.hull.damageCell(i, 1e9, r); }
+    if (r.killed.empty()) return;
+    s.hull.refresh(r); events.push_back({Event::Tear, tick, s.id, s.id, -1, int(r.killed.size() + r.severed.size()), {}, {}, 0}); broken(s, r.disabled, s.id);
+}
 void World::crash(Ship& s) {
     DamageResult r; const Design& D = *s.hull.d;
     for (int i = 0; i < D.count(); i++) if (D.type[i] == Mod::Core && s.hull.alive(i)) s.hull.damageCell(i, 1e9, r);
@@ -354,7 +369,7 @@ void World::spawnPhantoms() {
         s.phantomReq = false; s.phantomCd = S.phantom_cd; s.energy -= .3 * S.cap_j; s.heat += .1 * S.heat_j;
         std::vector<int> al{s.alias};
         for (int k = 0; k < N; k++) {
-            auto p = std::make_unique<Ship>(nextId++, s.name, s.hull.d);
+            auto p = std::make_unique<Ship>((*ids)++, s.name, s.hull.d);
             p->hull = s.hull; p->pos = s.pos; p->vel = s.vel; p->q = s.q; p->phantomOf = s.id; p->ttl = p->ttl0 = life; p->cls = s.cls; p->team = s.team; p->in.radar = true; p->alias = p->id; p->bot = false;
             double a = 2 * M_PI / N * k + rng.uni(); p->drift = rot(s.q, V3{(rng.uni() - .5) * 700, std::cos(a) * 1400, std::sin(a) * 1400});
             al.push_back(p->alias); ships.push_back(std::move(p));

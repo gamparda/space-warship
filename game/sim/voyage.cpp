@@ -25,7 +25,7 @@ V3 Voyage::place(Dest d) const {
 double Voyage::radius(Dest d) const {
     const StarSystem& s = here();
     if (d.kind == 'p' && d.i >= 0 && d.i < int(s.bodies.size())) return s.bodies[d.i].r + s.bodies[d.i].stop;
-    if (d.kind == 't' && d.i >= 0 && d.i < int(s.stars.size())) return s.stars[d.i].r * 6;
+    if (d.kind == 't' && d.i >= 0 && d.i < int(s.stars.size())) return s.stars[d.i].r * s.stars[d.i].stop;
     return d.kind == 'n' ? 1.5e4 : 0;
 }
 void Voyage::head(Dest d) {
@@ -62,6 +62,14 @@ void Voyage::settle() {                                                         
     V3 n = norm(r); axis = B.pole - n * dot(B.pole, n); axis = len(axis) > .05 ? norm(axis) : anyPerp(n); drift = cross(axis, n) * std::sqrt(B.mu / d);
 }
 void Voyage::hazards() {
+    if (mode == Free) for (auto& t : here().stars) if (t.dense() && len(t.pos - origin) < t.r * 60 + 1e6) for (auto& up : w.ships) {      // near a hole or a neutron star one end of the ship is pulled harder than the other
+        Ship& s = *up; if (!s.real() || !s.alive) continue;
+        double q = len(origin + s.pos - t.pos) / t.r; if (q > (t.cls == "BH" ? 5 : 12)) continue;
+        if (!s.bot && tideT <= 0) { notes.push_back({"tide", 0, s.id}); tideT = 6; }
+        if (int(w.tick) % 24 == 0) w.rip(s, 300);
+        if (q < 1.05) { w.crash(s); notes.push_back({"crash", -1, s.id}); }
+    }
+    tideT -= DT;
     int b; altitude(b); if (b < 0) return;
     const Body& B = here().bodies[b]; V3 r = origin - B.pos; double d = len(r); bool near = d < B.r * FAR;
     auto pull = [&](V3 at) { V3 q = at - B.pos; double l = std::max(len(q), B.r * .5); return q * (-B.mu / (l * l * l)); };
@@ -85,6 +93,9 @@ void Voyage::hazards() {
 }
 
 // ------------------------------------------------------------------ cruise
+double Voyage::clear(const Body& b) const {                                      // the height we keep; less when the place we are going to lies lower than that
+    double S = b.r + b.stop; if (dest.kind == 'n' && !hand) { double d = len(place(dest) - b.pos); if (d < S * 1.25) S = std::max(b.r + std::min(b.stop, b.air + 5e4), d * .75); } return S;
+}
 V3 Voyage::heading(V3 p) const {                                                 // towards the destination, round whatever is in the way
     V3 to = place(dest) - p; double D = len(to); V3 dir = norm(to); const auto& B = here().bodies; double first = 1e30; V3 out = dir;
     auto round = [&](V3 at, double S, bool own) {
@@ -94,22 +105,22 @@ V3 Voyage::heading(V3 p) const {                                                
         if (d > S * 1.2) out = norm(at + n * (S * 1.18) - p);
         else { V3 u = norm(-rel), tan = dir - u * dot(dir, u); tan = len(tan) > 1e-3 ? norm(tan) : anyPerp(u); out = norm(tan + u * std::clamp((S * 1.18 - d) / S * 4, -.2, 1.)); }
     };
-    for (size_t i = 0; i < B.size(); i++) round(B[i].pos, B[i].r + B[i].stop, dest.kind == 'p' && dest.i == int(i));
-    const auto& T = here().stars; for (size_t i = 0; i < T.size(); i++) round(T[i].pos, T[i].r * 6, dest.kind == 't' && dest.i == int(i));
+    for (size_t i = 0; i < B.size(); i++) round(B[i].pos, clear(B[i]), dest.kind == 'p' && dest.i == int(i));
+    const auto& T = here().stars; for (size_t i = 0; i < T.size(); i++) round(T[i].pos, T[i].r * T[i].stop, dest.kind == 't' && dest.i == int(i));
     return out;
 }
 double Voyage::left(V3 p) const {                                                // straight on until the place where the drive lets go
     return dest.kind ? std::max(0., len(place(dest) - p) - radius(dest)) : 1e30;
 }
 double Voyage::limit(V3 p, V3 dir) const {                                       // the emptier space is, the faster: distance to the nearest thing, over a few seconds
-    double v = std::max(0., EDGE - len(p)) / TAU_IN; if (dot(p, dir) < 0) v = EDGE / TAU_OUT;
+    double v = std::max(0., here().edge - len(p)) / TAU_IN; if (dot(p, dir) < 0) v = here().edge / TAU_OUT;
     auto by = [&](V3 at, double r, double S) {
         V3 rel = at - p; double along = dot(rel, dir), d = len(rel), alt = std::max(d - r, (S - r) * .3), miss2 = d * d - along * along;
         if (along > 0 && miss2 < S * S) v = std::min(v, d <= S ? 0 : (along - std::sqrt(S * S - miss2)) / TAU_IN);
         else v = std::min(v, alt / TAU_OUT);
     };
-    for (auto& b : here().bodies) by(b.pos, b.r, b.r + b.stop);
-    for (auto& s : here().stars) by(s.pos, s.r, s.r * 6);
+    for (auto& b : here().bodies) by(b.pos, b.r, clear(b));
+    for (auto& s : here().stars) by(s.pos, s.r, s.r * s.stop);
     if (dest.kind == 'n' && !hand) v = std::min(v, left(p) / TAU_IN);
     return v;
 }
@@ -125,12 +136,19 @@ std::string Voyage::cruise(int ship, bool on) {
     if (dest.kind && distance() < std::max(3e4, .05 * (radius(dest)))) return "there";
     lead = ship; party = {ship}; mode = Charge; t = 0; full = CHARGE; trip = distance(); job = -1; notes.push_back({"charge", 0, -1}); return "";
 }
-std::string Voyage::jump(int ship, int system) {
+Voyage::Toll Voyage::toll(double ly, int level) {
+    static const double T[5] = {6, 3, 1.6, .9, .5}, D[5] = {4, 10, 17, 26, 36}, H[5] = {.2, .42, .6, .8, 1}, R[5] = {0, 0, .008, .03, .07}, M[5] = {0, .3, 1.5, 6, 20}, W[5] = {0, 0, .15, .4, .75};
+    int i = std::clamp(level, 1, 5) - 1; double k = std::log10(1 + ly), m = .7 + .13 * k; return {12 + T[i] * k * k, std::min(60., D[i] * m), std::min(1.3, H[i] * m), R[i] * m, M[i], W[i]};
+}
+std::string Voyage::fold(int ship, int n) {
+    if (mode != Jump || lead != ship || n <= level) return "";
+    level = std::min(n, 5); double f = toll(G.ly(sys, goal), level).time; t *= f / full; full = f; notes.push_back({"fold", level, -1}); return "";
+}
+std::string Voyage::jump(int ship, int system, int n) {
     Ship* s = w.find(ship); if (!s) return ""; if (system < 0 || system >= int(G.sys.size()) || system == sys) return "nowhere";
-    if (G.ly(sys, system) > JUMP_LY) return "far";
     if (auto e = fit(*s, Mod::Reactor); e.size() || (mode != Free && mode != Cruise)) return mode != Free && mode != Cruise ? "busy" : e;
     if (mode == Cruise) { speed = 0; settle(); }
-    lead = ship; party = {ship}; goal = system; mode = JumpCharge; t = 0; full = JUMP_CHARGE; job = -1; notes.push_back({"jcharge", system, -1}); return "";
+    lead = ship; party = {ship}; goal = system; level = std::clamp(n, 1, 5); mode = JumpCharge; t = 0; full = JUMP_CHARGE; job = -1; notes.push_back({"jcharge", system, -1}); return "";
 }
 void Voyage::leaveCharge(const char* why) { mode = Free; for (auto& s : w.ships) s->busy = false; notes.push_back({"abort", why[0] == 'o' ? 0 : why[0] == 'd' ? 1 : 2}); }
 
@@ -154,7 +172,7 @@ void Voyage::fly(double dt) {
         if (t >= full && dot(s->bow(), want) < .995) t = full;                     // not before the bow is round
         else if (t >= full) {
             chase = 0; for (auto& q : w.ships) if (q->bot && q->team == 1 && q->alive && q->real() && q->thrustMax() > .6 * q->spec().engine_n && len(q->pos - s->pos) < 4e5) chase += w.rng.uni() < .5;
-            chaseT = 10 + w.rng.uni() * 12; bool j = mode == JumpCharge; mode = j ? Jump : Cruise; t = 0; full = j ? TUNNEL : 1; s->heat += (j ? .35 : .06) * s->spec().heat_j; if (j) chase = 0;
+            chaseT = 10 + w.rng.uni() * 12; bool j = mode == JumpCharge; mode = j ? Jump : Cruise; t = 0; full = j ? toll(G.ly(sys, goal), level).time : 1; if (j) chase = 0; else s->heat += .06 * s->spec().heat_j; ripple = false;
             trip = distance(); ambushAt = !quiet && !chase && !j && trip > 3e9 && w.rng.uni() < fate * (.2 + .04 * here().danger) ? .25 + .5 * w.rng.uni() : -1; notes.push_back({j ? "jump" : "cruise", chase, lead});
         }
         return;
@@ -162,10 +180,18 @@ void Voyage::fly(double dt) {
     for (int c : party) if (Ship* m = w.find(c)) m->vel = s ? s->vel : V3{};
     if (mode == Jump) {
         t += dt; if (t < full) return;
-        V3 back = norm(G.sys[sys].at - G.sys[goal].at); sys = goal; goal = -1; done.assign(here().sites.size(), 0); wrecks.clear(); friendId = fight = -1; dest = {};
-        const Star& S = here().stars[0]; double d = std::max(S.r * 40, 1.496e11 * std::sqrt(S.lum) * 1.6); origin = back * d;
+        Toll cost = toll(G.ly(sys, goal), level); V3 back = norm(G.sys[sys].at - G.sys[goal].at); sys = goal; goal = -1; done.assign(here().sites.size(), 0); wrecks.clear(); friendId = fight = -1; dest = {};
+        const Star& S = here().stars[0]; double d = std::max(S.r * 40, 1.496e11 * std::sqrt(S.lum) * 1.6);
+        if (here().arrive > 0) d = here().arrive;
+        if (S.dense()) { V3 a = here().axis, f = back - a * dot(back, a); back = norm((len(f) > .05 ? norm(f) : anyPerp(a)) + a * .24); }      // a little above the disc, where it is best seen
+        if (!quiet) { d *= 1 + cost.miss * (.4 + .6 * w.rng.uni()); if (level > 2) back = norm(back + w.rng.gauss3() * (.05 * level)); }
+        origin = back * std::min(d, here().edge * .5);
         for (auto& b : here().bodies) if (len(b.pos - origin) < b.r * 80) origin = origin + norm(origin - b.pos) * (b.r * 80);
-        mode = Free; speed = 0; settle(); for (int c : party) if (Ship* m = w.find(c)) { m->busy = false; m->blackout = 8; } notes.push_back({"arrive", sys}); return;      // blind for a moment
+        mode = Free; speed = 0; settle(); for (int c : party) if (Ship* m = w.find(c)) {
+            m->busy = false; m->blackout = cost.dark; m->heat += cost.heat * m->spec().heat_j; if (cost.tear > 0) w.shear(*m, cost.tear);
+        }
+        if (!quiet && w.rng.uni() < fate * cost.wake) { chase = here().danger > 3 ? 3 : 2; ripple = true; chaseT = cost.dark + 6 + 8 * w.rng.uni(); }
+        notes.push_back({"arrive", sys}); return;
     }
     V3 dir = s->bow(); double v = limit(origin, dir), most = left(origin); speed += (v - speed) * std::min(1., dt * (v < speed ? 60 : 2));
     if (!hand && dest.kind && dot(dir, norm(place(dest) - origin)) > .9999 && dest.kind != 'n') speed = std::min(speed, most / TAU_IN);
@@ -226,7 +252,7 @@ void Voyage::bots() {                                                           
         Ship* s = w.find(f.first); if (!s || !s->alive) return true; if (f.second < CHARGE) return false;
         notes.push_back({"fled", s->id}); w.remove(f.first); return true;
     });
-    if (chase > 0 && mode == Free && (chaseT -= DT) <= 0) { int n = chase; chase = 0; notes.push_back({"chase", n}); Ship* m = leader(); raiders(n, 6e4, m ? -m->bow() : V3{1, 0, 0}); }
+    if (chase > 0 && mode == Free && (chaseT -= DT) <= 0) { int n = chase; chase = 0; notes.push_back({ripple ? "ripple" : "chase", n}); ripple = false; Ship* m = leader(); raiders(n, 6e4, m ? -m->bow() : V3{1, 0, 0}); }
     if (chase > 0 && mode == Cruise && t++ > 70 * 60) chase = 0;                     // outran them
     bool now = foes(1e6) > 0; if (now) calm = 0; else calm += DT;
     if (wasFoes && !now && calm > 1.5) {
@@ -249,7 +275,7 @@ void Voyage::share(int n) { for (int c : crew) if (Ship* s = w.find(c)) s->parts
 std::unique_ptr<Voyage> Voyage::split() {
     auto n = std::make_unique<Voyage>(G, sys, origin, w.rng.next()); Voyage& v = *n; v.w.ids = w.ids; v.w.tick = w.tick; v.spawn = nullptr;
     for (int c : party) if (auto s = w.release(c)) { v.w.adopt(std::move(s)); v.crew.push_back(c); std::erase(crew, c); }
-    v.party = v.crew; v.mode = mode; v.t = t; v.full = full; v.speed = speed; v.trip = trip; v.lead = lead; v.goal = goal; v.dest = dest; v.hand = hand; v.done = done; v.chase = chase; v.chaseT = chaseT; v.ambushAt = ambushAt; v.quiet = quiet; v.fate = fate; v.drift = drift; v.calm = calm; v.age = age;
+    v.party = v.crew; v.mode = mode; v.t = t; v.full = full; v.speed = speed; v.trip = trip; v.lead = lead; v.goal = goal; v.dest = dest; v.hand = hand; v.done = done; v.chase = chase; v.level = level; v.ripple = ripple; v.chaseT = chaseT; v.ambushAt = ambushAt; v.quiet = quiet; v.fate = fate; v.drift = drift; v.calm = calm; v.age = age;
     mode = Free; party.clear(); lead = goal = -1; speed = 0; chase = 0; settle(); return n;
 }
 void Voyage::join(Voyage& o) {

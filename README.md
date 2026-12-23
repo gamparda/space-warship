@@ -36,6 +36,7 @@ PC와 태블릿·휴대폰은 화면이 따로다. PC는 키와 버튼 줄(`hud.
 ## 자료 출처
 
 - 별: HYG v4.4, David Nash (astronexus), CC BY-SA 4.0. 고쳐 만든 `game/godot/data/galaxy.txt`, `stars.bin`도 같은 조건으로 쓴다.
+- 먼 천체: OpenNGC(Mattia Verga, CC BY-SA 4.0), BlackCAT(Corral-Santana 외 2016), ATNF Pulsar Catalogue v2.9.0(CSIRO, Manchester 외 2005), Milliquas v8(Flesch 2023). BlackCAT과 ATNF 자료는 개인·연구용으로만 썼다. 게임을 팔거나 널리 배포하려면 먼저 허락을 받아야 한다.
 - 외계 행성: NASA Exoplanet Archive, Planetary Systems Composite Parameters, 2026-12-23.
 - 행성과 은하수 그림: Solar System Scope, CC BY 4.0. 크기와 밝기를 고쳤다.
 - 태양계 위치 NASA/JPL, 지구 NASA Blue Marble, 달 높이 NASA SVS CGI Moon Kit.
