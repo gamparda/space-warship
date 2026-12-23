@@ -4,6 +4,7 @@
 
 - 실행: 서버를 빌드한 뒤 `SpaceWarship_DEBUG.exe` (Godot이 PATH에 있어야 한다)
 - 빌드: `cmake -S game -B game/dbg -G Ninja && cmake --build game/dbg`
+- Windows 배포판: `python -I game/tools/windows/build.py` → `SpaceWarship_Windows.zip` (게임과 서버가 함께 들어 있어 Godot 없이 실행된다)
 - 문서: [여행 구현](docs/항성계_여행_구현.md), [여행 계획](docs/항성계_여행_계획.md), [개조 기획](docs/개조_기획.md)
 
 ## 밖에서 접속하는 서버

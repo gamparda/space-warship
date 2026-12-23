@@ -42,8 +42,8 @@ func start(host: String, captain: String, spawn_server: bool, bots := 1, port :=
 		if FileAccess.file_exists(exe): server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"] + (["--saves", OS.get_environment("SHIP_SAVES")] if OS.get_environment("SHIP_SAVES") else []) + (["--fate", OS.get_environment("SHIP_FATE")] if OS.get_environment("SHIP_FATE") else []))
 	_dial()
 
-static func root_dir() -> String: return ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
-static func server_exe() -> String: return OS.get_environment("SHIP_SERVER") if OS.get_environment("SHIP_SERVER") else root_dir().path_join("build/server.exe")          # the DEBUG launcher picks its own build
+static func root_dir() -> String: return OS.get_executable_path().get_base_dir().path_join("server") if OS.has_feature("template") else ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+static func server_exe() -> String: return OS.get_environment("SHIP_SERVER") if OS.get_environment("SHIP_SERVER") else root_dir().path_join("server.exe" if OS.has_feature("template") else "build/server.exe")          # the DEBUG launcher picks its own build
 static var _refits := {}
 static func refit_design(opt: Array) -> Dictionary:      ## a refitted cruiser with its numbers, worked out by the combat server itself
 	var code := "".join(opt.map(func(x): return str(int(x))))

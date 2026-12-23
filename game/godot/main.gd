@@ -32,6 +32,7 @@ func _ready() -> void:
 	if a.has("--bench"): var d9: Node = load("res://tests/bench.gd").new(); d9.main = self; add_child(d9)
 	if a.has("--trip"): var dT: Node = load("res://tests/trip.gd").new(); dT.main = self; add_child(dT)
 	if a.has("--load"): var dL: Node = load("res://tests/load.gd").new(); dL.main = self; add_child(dL)
+	if a.has("--quit"): var dQ: Node = load("res://tests/quit.gd").new(); dQ.main = self; add_child(dQ)
 	if a.has("--sky"): var dS: Node = load("res://tests/sky.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())
 	if a.has("--demo"): var d: Node = load("res://tests/demo.gd").new(); d.main = self; add_child(d)
@@ -440,6 +441,8 @@ func back() -> void:                                 ## the back gesture of a ph
 	elif inside.on: inside.leave()
 	elif started: hud.pause(not hud.sheet.visible)
 	else: get_tree().quit()
+func _exit_tree() -> void:                           ## the packaged Windows engine crashes while tidying up after itself; everything is saved by now, so just stop
+	if OS.has_feature("template") and OS.has_feature("windows"): net.quit_server(); OS.kill(OS.get_process_id())
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_WM_GO_BACK_REQUEST: back()
 	elif w == NOTIFICATION_WM_CLOSE_REQUEST or w == NOTIFICATION_PREDELETE: if is_instance_valid(net): net.quit_server()
