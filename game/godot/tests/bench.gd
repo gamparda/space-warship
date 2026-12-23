@@ -3,7 +3,7 @@ extends Node
 var main: Node; var out := ""; var probe := false; var only := ""; var more: Array = []; var c := []; var t := []
 const SHIPS := [[Vector3(5200, 900, -2600), 1], [Vector3(1500, 300, -1900), 0], [Vector3(3900, -500, 2500), 0], [Vector3(16000, 2000, -9000), 0], [Vector3(24000, 900, 5000), 0], [Vector3(60000, 4000, 20000), 1], [Vector3(-20000, 3000, 30000), 0]]
 func _ready() -> void:
-	var a := OS.get_cmdline_user_args(); out = a[a.find("--bench") + 1]; probe = a.has("probe"); Engine.time_scale = 0; seed(7); DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); if a.has("only"): only = a[a.find("only") + 1]
+	var a := OS.get_cmdline_user_args(); out = a[a.find("--bench") + 1]; probe = a.has("probe"); Engine.time_scale = 0; (func(): Engine.max_fps = 0).call_deferred(); seed(7); DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED); if a.has("only"): only = a[a.find("only") + 1]
 	run.call_deferred()
 func wait(n: int) -> void: for i in n: await get_tree().process_frame
 func gauge(n := 90) -> Dictionary:
@@ -46,5 +46,6 @@ func run() -> void:
 	var b := Time.get_ticks_usec(); for i in 200: for v in more: v.update(.01, {thr = 1., heat = .5, spool = 0., alpha = Vector3(.001, 0, 0)})
 	var d := Time.get_ticks_usec(); print("SCRIPT fx.tick %.3f ms   8 ships update %.3f ms" % [(b - a) * .001 / 200, (d - b) * .001 / 200])
 	for s in more: s.queue_free()
-	more.clear(); main.fx.visible = false; view(.6, .3, 100, Vector3(0, 90000, 0)); await show_("sky_only")
+	more.clear(); pick(1); var wd: Vector3 = main.space.shine_dir; view(atan2(-wd.z, wd.x), asin(wd.y), 9000); await show_("world")          # the planet fills the picture behind the ship
+	main.fx.visible = false; view(.6, .3, 100, Vector3(0, 90000, 0)); await show_("sky_only")
 	print("BENCH DONE"); get_tree().quit()

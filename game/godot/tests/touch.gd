@@ -47,7 +47,7 @@ func _ready() -> void:
 	await tap(at); await wait(.5); check(k >= 0 and main.st.trk.any(func(t): return t.i == main.net.last().me.tgt), "tap picks a target: wanted %d, got %d" % [k, main.net.last().me.tgt]); 
 	for w in 34: if not T.B.any(func(b): return b.id == "parts"): await wait(1.)
 	laid(); await snap("t4_target"); check(T.B.any(func(b): return b.id == "parts"), "parts offered at a full lock")
-	for b in T.B: if b.id == "parts": await tap(b.p); await wait(.3); await snap("t5_parts"); check(H.parts.visible, "parts of the target"); await tap(H.parts.get_child(0).get_global_rect().get_center()); await wait(.4); check(int(main.net.last().me.part) >= 0, "a part is picked"); T.parts_on = false; break
+	for b in T.B: if b.id == "parts": await tap(b.p); await wait(.3); await snap("t5_parts"); check(H.parts.visible, "parts of the target"); var whole: Array = H.parts.get_children().filter(func(c): return c.visible and not c.disabled); await tap(whole[0].get_global_rect().get_center()); await wait(.4); check(int(main.net.last().me.part) >= 0, "a part is picked"); T.parts_on = false; break
 	await tap(btn("phantom")); await wait(.4)
 	# menu
 	await tap(btn("menu")); await wait(.2); check(H.sheet.visible, "menu opens"); await snap("t6_menu"); await press(H.sheet, Gfx.choices()[2][1]); check(Gfx.level == Gfx.choices()[2][0], "quality changes"); await press(H.sheet, Gfx.choices()[1][1]); await press(H.sheet, "계속하기"); check(not H.sheet.visible, "and closes")

@@ -6,7 +6,7 @@ const HAND := [["E로 떼어 내세요", "원자로 분리를 누르세요"], ["
 static func tt(s: String) -> String:
 	if Gfx.touch: for h in HAND: if h[0] in s: s = s.replace(h[0], h[1])
 	return s
-var main: Node3D; var font := SystemFont.new()
+var main: Node3D; var font: Font
 func txt(p: Vector2, t: String, c := TX, sz := 14) -> void: t = tt(t); draw_string_outline(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, .6)); draw_string(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
 func mid(p: Vector2, t: String, c := TX, sz := 14) -> void: t = tt(t); txt(p - Vector2(font.get_string_size(t, 0, -1, sz).x / 2, 0), t, c, sz)
 func fit_txt(p: Vector2, t: String, w: float, c := TX, sz := 14) -> void:          ## smaller, down to 10, rather than over the edge

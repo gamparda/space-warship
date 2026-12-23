@@ -8,3 +8,4 @@ __pycache__/
 debug.log
 /SpaceWarship_DEBUG.exe
 game/save/
+*.apk

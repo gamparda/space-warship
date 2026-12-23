@@ -129,7 +129,7 @@ func _process(dt: float) -> void:
 	_phantoms(dt); _dangers(dt, m)
 	fx.tick(dt, m.vel, frame_no)
 	# target view
-	var tg := target(); var see: bool = tg.has("rot"); zoom.render_target_update_mode = SubViewport.UPDATE_ALWAYS if see else SubViewport.UPDATE_DISABLED
+	var tg := target(); var see: bool = tg.has("rot"); zoom.render_target_update_mode = (Gfx.zoom_mode(Engine.get_process_frames()) if see else SubViewport.UPDATE_DISABLED) as SubViewport.UpdateMode
 	if see:
 		var d: Vector3 = tg.pos; var R: float = net.designs[int(tg.c)].radius; var off := minf(R * 5.77, d.length() * .9); zoom_cam.fov = rad_to_deg(2 * atan(R * .66 / off)); zoom_cam.near = off * .03; zoom_cam.far = 3e5; var e: Vector3 = d - d.normalized() * off; zoom_cam.look_at_from_position(e, d, Vector3.UP if absf(d.normalized().y) < .95 else Vector3.RIGHT)
 	_ghosts(m, tg, see)

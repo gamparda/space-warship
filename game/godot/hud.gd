@@ -12,7 +12,7 @@ var nav := NavUI.new(); var trip := Button.new(); var tripn := Button.new(); var
 var side := HudSide.new(); var side_at := -1.; var menu: Control; var bar := HFlowContainer.new(); var parts := HFlowContainer.new(); var tex := TextureRect.new(); var btn := {}; var pbtn := {}; var tui: TouchUI; var sheet := PanelContainer.new(); var helpp := PanelContainer.new(); var cx := 0.; var cw := 520.; var sco := Vector2(130, 128); var sR := 108.; var note := ""; var sig := ""; var fps := 60.
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "sans-serif"])
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = face()
 	var th := Theme.new(); th.default_font = font; th.default_font_size = 14
 	for s in [["normal", Color(.05, .085, .11, .88), LN], ["hover", Color(.08, .14, .18, .95), CY], ["pressed", Color(.09, .24, .31, .95), CY], ["hover_pressed", Color(.11, .28, .36, .95), CY], ["disabled", Color(.04, .05, .06, .7), Color(.12, .15, .17)], ["focus", Color(0, 0, 0, 0), Color(0, 0, 0, 0)]]:
 		var b := StyleBoxFlat.new(); b.bg_color = s[1]; b.border_color = s[2]; b.set_border_width_all(1); b.content_margin_left = 11; b.content_margin_right = 11; b.content_margin_top = 6; b.content_margin_bottom = 6; th.set_stylebox(s[0], "Button", b)
@@ -31,7 +31,7 @@ func _ready() -> void:
 const SERVER := "gampa.xyz/warship"
 var berthb := Button.new(); var credit := Label.new()
 func _plate() -> StyleBoxFlat: var b := StyleBoxFlat.new(); b.bg_color = Color(.02, .032, .045, .94); b.border_color = LN; b.set_border_width_all(1); b.set_content_margin_all(16); return b
-const CREDITS := "별 28,901개와 항성계 876개의 위치, 밝기, 색\nHYG v4.4, David Nash (astronexus)   CC BY-SA 4.0\n거리와 이름을 정리하고 한글 이름을 붙여 고쳤습니다. 이 게임의 별 자료도 같은 조건으로 씁니다\n\n실제로 발견된 외계 행성 226개\nNASA Exoplanet Archive, Planetary Systems Composite Parameters, 2026-12-23\n측정되지 않은 값은 추정했고, 가상의 행성은 별 지도에 따로 표시했습니다\n\n태양계 천체의 2026년 12월 23일 위치\nNASA/JPL 자료\n\n행성과 은하수 그림\nSolar System Scope   CC BY 4.0   크기와 밝기를 고쳤습니다\n지구 땅과 바다: NASA Blue Marble Next Generation\n지구의 밤: NASA Black Marble 자료를 쓴 Solar System Scope 그림\n달의 높낮이: NASA SVS CGI Moon Kit (LOLA)"
+const CREDITS := "별 28,901개와 항성계 876개의 위치, 밝기, 색\nHYG v4.4, David Nash (astronexus)   CC BY-SA 4.0\n거리와 이름을 정리하고 한글 이름을 붙여 고쳤습니다. 이 게임의 별 자료도 같은 조건으로 씁니다\n\n실제로 발견된 외계 행성 226개\nNASA Exoplanet Archive, Planetary Systems Composite Parameters, 2026-12-23\n측정되지 않은 값은 추정했고, 가상의 행성은 별 지도에 따로 표시했습니다\n\n태양계 천체의 2026년 12월 23일 위치\nNASA/JPL 자료\n\n행성과 은하수 그림\nSolar System Scope   CC BY 4.0   크기와 밝기를 고쳤습니다\n지구 땅과 바다: NASA Blue Marble Next Generation\n지구의 밤: NASA Black Marble 자료를 쓴 Solar System Scope 그림\n달의 높낮이: NASA SVS CGI Moon Kit (LOLA)\n\n태블릿 화면의 글꼴\nNoto Sans KR, Google   SIL OFL 1.1"
 func berth(v: bool) -> void: berthb.visible = v         ## made fast at a harbour: the yard is open
 
 func show_game(v: bool) -> void: tex.visible = false; bar.visible = v and not Gfx.touch; parts.visible = v and not Gfx.touch
@@ -79,6 +79,9 @@ var col: VBoxContainer; var col2: VBoxContainer; var qg: Array = []
 const HELP := [["끌기, 휠", "둘러보기, 거리 바꾸기"], ["휠클릭, T", "보는 쪽의 적을 표적으로, 다음 표적"], ["R → T → G", "레이더, 표적, 포탑 사격"], ["Q", "우리를 노리는 적을 바로 표적으로"], ["Space", "주포. 뱃머리가 표적에 맞으면 쏘세요"], ["M, N", "미사일, 어뢰"], ["W A S D", "직접 조타. B를 누르면 다시 표적을 따라갑니다"], ["F, V", "보는 방향으로 회전, 표적과 속도 맞춤"], ["Shift, Ctrl", "추력 올리기, 내리기. X 최대, Z 끄기"], ["1 ~ 7", "특수 장비. 6 워프는 보는 방향이나 표적 곁으로"], ["P, Tab", "부함장에게 맡기기, 함선 안으로"], ["E", "폭주한 보조 원자로 떼어 내기"], ["L, K", "항성계 지도, 별 지도"], ["J, H", "출발하고 멈추기, 정박과 작업정"], ["F11, Esc", "전체 화면, 메뉴"]]
 const HELP_T := [["빈 곳 끌기", "둘러보기"], ["두 손가락 벌리기", "거리 바꾸기"], ["적을 누르기", "표적으로 지정"], ["왼쪽 조종간", "배 돌리기, 함선 안에서는 걷기"], ["조종간 옆 막대", "추력"], ["기수 추적", "뱃머리가 다시 표적을 따라갑니다"], ["주포", "정렬되면 밝아집니다. 그때 누르세요"], ["표적 화면", "누르면 표적 쪽을 봅니다"], ["아래 가운데", "특수 장비"], ["지도", "갈 곳 고르기"]]
 func help(v: bool) -> void: helpp.visible = v; credit.visible = false; helpp.move_to_front(); helpp.reset_size(); helpp.position = ((size - helpp.size) / 2 if Gfx.touch or main.started else size - helpp.size - Vector2(24, 24)).max(Vector2.ZERO); if Gfx.touch and col: col.modulate.a = .12 if v else 1.; col2.modulate.a = col.modulate.a
+static func face() -> Font:                          ## a tablet may lack our letters, so it brings its own
+	if Gfx.touch and ResourceLoader.exists("res://fonts/NotoSansKR.ttf"): var v := FontVariation.new(); v.base_font = load("res://fonts/NotoSansKR.ttf"); v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 400}; v.spacing_top = -1; v.spacing_bottom = -1; return v
+	var f := SystemFont.new(); f.font_names = PackedStringArray(["Malgun Gothic", "Noto Sans CJK KR", "sans-serif"]); return f
 func _quality(v: Control) -> void:                   ## the same three choices on the start screen and in the menu of the game
 	_cap(v, "화질"); var h := HBoxContainer.new(); v.add_child(h); var g := ButtonGroup.new()
 	for c in Gfx.choices(): var b := Button.new(); b.text = c[1]; b.toggle_mode = true; b.button_group = g; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.set_meta("q", c[0]); b.button_pressed = c[0] == Gfx.level; h.add_child(b); qg.append(b); b.pressed.connect(func(): Gfx.keep(c[0]); Gfx.apply(main); for x in qg: x.set_pressed_no_signal(x.get_meta("q") == c[0]))

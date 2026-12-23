@@ -19,6 +19,9 @@ uniform float ringx = 1e9;
 varying vec3 lp;
 varying vec3 ln;
 varying flat float mid;
+#ifdef LITE
+varying flat vec4 vc; varying flat vec4 vq;
+#endif
 
 // colour, roughness | metal, wear, emission, tint variation
 const vec4 C[28] = {vec4(.200,.222,.230,.52), vec4(.085,.097,.105,.55), vec4(.56,.125,.026,.50), vec4(.034,.037,.041,.62), vec4(.62,.61,.57,.5),
@@ -32,21 +35,37 @@ const vec4 P[28] = {vec4(0.,1.,0.,.30), vec4(0.,1.,0.,.25), vec4(0.,1.,0.,.12), 
 
 void vertex() {
 	lp = VERTEX; ln = NORMAL; mid = floor(COLOR.a * 32.0);
+#ifdef LITE
+	vc = C[clamp(int(mid + .1), 0, 27)]; vq = P[clamp(int(mid + .1), 0, 27)];
+#endif
 }
+#ifdef LITE                                                // tablets: the side that faces most, one picture instead of three blended
+vec4 tri(sampler2D t, vec3 p, vec3 w) { vec3 x = dFdx(p), y = dFdy(p); return w.x > w.y && w.x > w.z ? textureGrad(t, p.zy, x.zy, y.zy) : w.y > w.z ? textureGrad(t, p.xz, x.xz, y.xz) : textureGrad(t, p.xy, x.xy, y.xy); }
+#else
 vec4 tri(sampler2D t, vec3 p, vec3 w) { return texture(t, p.zy) * w.x + texture(t, p.xz) * w.y + texture(t, p.xy) * w.z; }
+#endif
 
 float hh(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float band(vec4 c, float x) { vec4 d = smoothstep(vec4(95.0), vec4(55.0), abs(c - x)); return max(max(d.x, d.y), max(d.z, d.w)); }
 
 void fragment() {
 	int id = clamp(int(mid + .1), 0, 27);
+#ifdef LITE
+	vec4 c = vc, q = vq;
+#else
 	vec4 c = C[id], q = P[id];
+#endif
 	vec3 n = normalize(ln), w = pow(abs(n), vec3(6.0)); w /= w.x + w.y + w.z;
+	vec3 tp = lp / tile + COLOR.b * .37; vec4 a = tri(tex_a, tp, w); float px0 = length(fwidth(lp));
 	float hot = 0.0, scorch = 0.0, grow = 0.0; float cs = cell / 5.0;
 #ifdef DAMAGE
 	{
 		vec3 g = vec3(lp.x, -lp.z, lp.y);                     // back to simulation axes
+#ifdef LITE
+		vec3 k = vec3(a.g, a.a, a.r) - .5;
+#else
 		vec3 k = vec3(texture(tex_a, lp.yz / 3.1 / cs).g, texture(tex_a, lp.zx / 3.1 / cs).g, texture(tex_a, lp.xy / 3.1 / cs).g) - .5;
+#endif
 		vec2 d = vec2(1.0, 0.0);                              // nothing broken near here: the same look without cutting holes
 #ifndef WHOLE
 		vec3 j = vec3(texture(tex_a, lp.yz / 13.0 / cs).r, texture(tex_a, lp.zx / 13.0 / cs).r, texture(tex_a, lp.xy / 13.0 / cs).r) - .5;
@@ -58,13 +77,16 @@ void fragment() {
 		grow = d.g * smoothstep(.72, .97, d.r);                   // alive and still warm: freshly rebuilt
 	}
 #endif
-	vec3 tp = lp / tile + COLOR.b * .37;
-	vec4 a = tri(tex_a, tp, w), f = tri(tex_a, tp * 5.3, w);
+#ifdef LITE
+	vec4 f = vec4(.5); if (px0 * 5.3 < tile * .02) f = tri(tex_a, tp * 5.3, w);                        // finer than a pixel from afar
+#else
+	vec4 f = tri(tex_a, tp * 5.3, w);
+#endif
 	if (id == 2) c.rgb = livery;
 	bool painted = q.x < .5 && q.z < .01 && id != 8;
 	vec3 col = c.rgb * (1.0 + (COLOR.b - .5) * 2.0 * q.w);
 	float rough = c.a + (a.w - .5) * .28;
-	bool big = id >= 18; float px0 = length(fwidth(lp));
+	bool big = id >= 18;
 	if (big && id < 21) {                                      // block panelling at three scales sells the size
 		float b = hh(floor(lp / vec3(234., 130., 130.) + .37)) * .45 + hh(floor(lp / vec3(68., 38., 38.) + .23)) * .35 + mix(.5, hh(floor(lp / vec3(32., 13., 13.) + .31)), smoothstep(14., 5., px0)) * .2;
 		col *= 1.0 + (b - .5) * 1.5; rough += (b - .5) * .3;
@@ -77,7 +99,7 @@ void fragment() {
 	if (painted) {
 		float streak = smoothstep(.55, .8, texture(tex_a, vec2(lp.x / (tile * 3.0), (lp.y + lp.z) / (tile * .55))).b);
 		col = mix(col, vec3(.40, .39, .37), streak * (big ? .04 : .16));
-		float px = length(fwidth(lp)), near = 1.0 - smoothstep(.12, .7, px);
+		float px = px0, near = 1.0 - smoothstep(.12, .7, px);
 		float e = mix(.25, 1.0, near) * clamp(COLOR.g * smoothstep(.40, .55, f.g) + smoothstep(.70, .76, f.g * .6 + a.g * .4), 0.0, 1.0) * q.y * (big ? .3 : 1.0);
 		col = mix(col, vec3(.36, .35, .34), e * .8); metal = mix(metal, .9, e); rough -= e * .16;
 	} else if (q.x > .5) col = mix(col, vec3(.55), COLOR.g * .4);
@@ -101,7 +123,7 @@ void fragment() {
 		em += vec3(1., .66, .36) * on * smoothstep(r, r * .4, length(fr)) * 5.0 * (1.1 / r) * (1.0 - wreck);
 	}
 #ifdef DAMAGE
-	if (cell > 40.0) {
+	if (cell > 40.0 && length(lp.yz) > 420.0) {
 		float rr = length(lp.yz), flick = .75 + .25 * sin(TIME * 9.0 + lp.x * .05 + atan(lp.y, lp.z) * 12.0);
 		float rib = .35 + .65 * step(.35, fract(atan(lp.y, lp.z) * 18.0));
 		em += mix(vec3(.5, .03, .004), vec3(2.4, .7, .14), smoothstep(.4, 1.1, heat)) * smoothstep(.12, 1.0, heat) * band(radx, lp.x) * smoothstep(420., 520., rr) * smoothstep(835., 795., rr) * rib * 1.5;

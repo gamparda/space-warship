@@ -18,13 +18,20 @@ PC와 태블릿·휴대폰은 화면이 따로다. PC는 키와 버튼 줄(`hud.
 | | 단계 |
 |---|---|
 | PC | 높음(1.5배로 그려 줄임, MSAA 4x, SMAA), 보통(MSAA 2x, FXAA), 성능(밖은 FSR2, 안은 75%) |
-| 터치 | 선명하게, 보통, 절전 30fps. 기기가 느려지면 해상도를 조금씩 낮춘다 |
+| 터치 | 선명하게, 보통, 가볍게(갤탭 S9 FE급), 절전(30fps). 기기가 느려지면 해상도를 조금씩 낮춘다 |
+
+보통 이하에서는 셰이더 앞에 `LITE`를 붙여 다시 만든다. 표면을 세 방향이 아니라 한 방향 그림으로 그려 무게가 크게 준다. 중급 이하 GPU(Mali-G68 등)는 처음부터 "가볍게"로 켜진다.
 
 실내에서는 FSR2를 쓰지 않는다. 창밖이 검게 나온다.
 
 태블릿에는 서버 프로그램이 없어서 개조한 배의 성능은 접속할 서버에 `show 조합번호`로 물어본다.
 
 시험: `tests/touch.gd`(`--hands`), `tests/screens.gd`(`--screens`), `game/tests/test_show.mjs`.
+
+## 안드로이드 앱
+`python -I game/tools/android/build.py SpaceWarship_Android.apk`
+
+복사본(`~/godot-android/stage`)에서 행성 그림을 4096으로 줄이고 APK를 만든다. Godot 내보내기 틀, build-tools 35.0.1, platform-tools, 서명 키(`test.keystore`)도 `~/godot-android`에 있다. 이 키가 바뀌면 앱을 지우고 다시 설치해야 한다. 앱은 멀티플레이 서버로만 접속한다.
 
 ## 자료 출처
 

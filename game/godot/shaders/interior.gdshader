@@ -17,7 +17,11 @@ const vec4 C[18] = {vec4(.40,.40,.38,.46), vec4(.125,.137,.147,.5), vec4(.05,.05
 const float M[18] = {0.,0.,0.,.25, 1.,1.,1.,0., 0.,0.,0.,0., 0.,0.,.6,0., 0.,.3};
 
 void vertex() { lp = VERTEX; ln = NORMAL; mid = floor(COLOR.a * 32.0); }
+#ifdef LITE                                                // tablets: the side that faces most, one picture instead of three blended
+vec4 tri(sampler2D t, vec3 p, vec3 w) { vec3 x = dFdx(p), y = dFdy(p); return w.x > w.y && w.x > w.z ? textureGrad(t, p.zy, x.zy, y.zy) : w.y > w.z ? textureGrad(t, p.xz, x.xz, y.xz) : textureGrad(t, p.xy, x.xy, y.xy); }
+#else
 vec4 tri(sampler2D t, vec3 p, vec3 w) { return texture(t, p.zy) * w.x + texture(t, p.xz) * w.y + texture(t, p.xy) * w.z; }
+#endif
 float noise(vec2 p) { return texture(tex_a, p).r; }
 
 void fragment() {
