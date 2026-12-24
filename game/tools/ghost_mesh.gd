@@ -2,7 +2,8 @@ extends SceneTree
 ## Simple shapes of the two big hulls for see-through pictures of them (phantoms, the hologram on the bridge).
 ## godot --headless --path game/godot -s ../tools/ghost_mesh.gd
 func _init() -> void:
-	for q in [["titan", "Titan", 16000], ["spine", "Hull", 8000]]:
+	for q in [["titan", "Titan", 16000], ["spine", "Hull", 8000], ["dagger", "Dagger", 8000], ["longbow", "Longbow", 12600]]:
+		if not ResourceLoader.exists("res://models/%s.glb" % q[0]): continue          # the two escorts: put their glb there for the moment
 		var s: Node = load("res://models/%s.glb" % q[0]).instantiate(); var src: Mesh
 		for m in s.find_children("*", "MeshInstance3D", true, false): if String(m.name).trim_suffix("_001").trim_suffix(".001") == q[1]: src = m.mesh
 		var st := SurfaceTool.new(); var all := 0; st.begin(Mesh.PRIMITIVE_TRIANGLES)

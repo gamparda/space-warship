@@ -230,20 +230,24 @@ def corridor():
         wall([(a, -.7, 0), (b, -.7, 0), (b, .7, 0), (a, .7, 0)], (a, 0, -3), 'grille', (1.4, 1.5), None, False, .03)
         wall([(a, -w + .45, h), (b, -w + .45, h), (b, w - .45, h), (a, w - .45, h)], (a, 0, 6), 'armor2', (1., 1.6), ('grille', .4))
         for s in (-1, 1):
+            side = i == 2 and s < 0; m = (a + b) / 2; J = [(a, m + .92), (m - .92, b)] if side else [(a, b)]           # the way to the wash room leaves the wall open
             o = (a, s * 6, 1.5); wall([(a, s * .74, 0), (b, s * .74, 0), (b, s * w, 0), (a, s * w, 0)], (a, 0, -3), 'deck', (1., 1.6), None, False, .035)
-            wall([(a, s * pr[0][0], 0), (b, s * pr[0][0], 0), (b, s * pr[1][0], 1.0), (a, s * pr[1][0], 1.0)], (a, s * 6, -1), 'armor2', (.6, 1.6), ('armor', .25))
+            for a_, b_ in J: wall([(a_, s * pr[0][0], 0), (b_, s * pr[0][0], 0), (b_, s * pr[1][0], 1.0), (a_, s * pr[1][0], 1.0)], (a, s * 6, -1), 'armor2', (.6, 1.6), ('armor', .25))
             wall([(a, s * pr[2][0], 2.15), (b, s * pr[2][0], 2.15), (b, s * pr[3][0], h), (a, s * pr[3][0], h)], (a, s * 6, 6), 'armor2', (.6, 1.6), ('grille', .3))
             if win:                                    # gallery: the outside goes by
                 y = s * (w + .35); K.loft(S, 'hull', [[(q, y, 1.0), (q, y + s * .3, .9), (q, y + s * .3, 1.02), (q, y, 1.12)] for q in (a, b)]); K.loft(S, 'hull', [[(q, y, 2.15), (q, y + s * .3, 2.25), (q, y + s * .3, 2.12), (q, y, 2.04)] for q in (a, b)]); K.cyl(S, 'dark', ((a + b) / 2, y + s * .2, 1.0), ((a + b) / 2, y + s * .2, 2.2), .03, None, 12)
             else:
-                wall([(a, s * pr[1][0], 1.0), (b, s * pr[1][0], 1.0), (b, s * pr[2][0], 2.15), (a, s * pr[2][0], 2.15)], o, 'armor', (.55, 1.5), ('armor2', .25))
-                m = (a + b) / 2
-                if (i + (s > 0)) % 3 == 0: screen((m, s * (w + .28), 1.62), (0, -s, 0), (0, 0, 1), 1.3, .74, ('sys', 'pwr', 'log', 'tac')[i % 4], .06)
+                for a_, b_ in J: wall([(a_, s * pr[1][0], 1.0), (b_, s * pr[1][0], 1.0), (b_, s * pr[2][0], 2.15), (a_, s * pr[2][0], 2.15)], o, 'armor', (.55, 1.5), ('armor2', .25))
+                if side:
+                    for q in (-1, 1): K.box(S, 'armor2', (m + q * .80, s * 2.02, 1.13), (.26, .92, 2.26)); K.box(S, 'hazard', (m + q * .80, s * 1.555, 1.15), (.12, .012, 1.9)); strip((m + q * .665, s * 1.75, .3), (m + q * .665, s * 1.75, 1.95), (-q, 0, 0), .04)
+                    K.box(S, 'armor2', (m, s * 2.02, 2.24), (1.86, .92, .24)); K.box(S, 'red', (m, s * 1.55, 2.24), (.4, .04, .06), fine=True); K.box(S, 'deck', (m, s * 2.05, -.05), (1.4, 1.1, .102))
+                elif (i + (s > 0)) % 3 == 0: screen((m, s * (w + .28), 1.62), (0, -s, 0), (0, 0, 1), 1.3, .74, ('sys', 'pwr', 'log', 'tac')[i % 4], .06)
                 elif (i + (s > 0)) % 3 == 1:            # service panel
                     K.box(S, 'dark', (m, s * (w + .27), 1.55), (1.2, .1, .8)); keys(V((m - .3, s * (w + .21), 1.6)), V((-s, 0, 0)), V((0, 0, 1)), V((0, -s, 0)), .5, .5, 6, 6)
                     for k in range(4): K.pipe(S, ('copper', 'rubber', 'accent', 'rubber')[k], [(m + .1 + k * .1, s * (w + .2), 1.9), (m + .1 + k * .1, s * (w + .17), 1.7), (m + .16 + k * .09, s * (w + .17), 1.4), (m + .1 + k * .1, s * (w + .2), 1.2)], .018)
                 else: K.cyl(S, 'accent', (m, s * (w + .15), 1.2), (m, s * (w + .15), 1.85), .09, None, 20); K.cyl(S, 'dark', (m, s * (w + .15), 1.85), (m, s * (w + .15), 1.95), .05, None, 14); K.box(S, 'steel', (m, s * (w + .2), 1.5), (.3, .1, .06))
-            strip((a - .25, s * (w + .13), 2.28), (b + .25, s * (w + .13), 2.28), (0, -s, -.9), .1); strip((a - .2, s * (w - .02), .06), (b + .2, s * (w - .02), .06), (0, -s, .3), .035, 'red')
+            strip((a - .25, s * (w + .13), 2.28), (b + .25, s * (w + .13), 2.28), (0, -s, -.9), .1); 
+            for a_, b_ in ((a - .2, m + .96), (m - .96, b + .2)) if side else ((a - .2, b + .2),): strip((a_, s * (w - .02), .06), (b_, s * (w - .02), .06), (0, -s, .3), .035, 'red')
     for i in range(N + 1):
         x = x0 - i * st; q = [(y - .02 - (.16 if z else .1), z) for y, z in pr]
         L = [(pr[0][0] + .1, -.05), (pr[1][0] + .1, 1.), (pr[2][0] + .1, 2.15), (pr[3][0] + .1, h + .1)]
@@ -265,9 +269,9 @@ def reactor():
     for i in range(n):
         a, b = (i - .5) * T, (i + .5) * T; m = i * T
         for j, (z, y) in enumerate(zip(lv, lv[1:])):
-            if i == 0 and j == 2:                      # door side
+            if i in (0, 8) and j == 2:                 # door sides, to the bow and aft
                 q0, q1 = P(R, a, 0), P(R, b, 0)
-                for s, q in ((-1, q0), (1, q1)): wall([(q[0], q[1], z), (q[0], s * 1.6, z), (q[0], s * 1.6, y), (q[0], q[1], y)], (0, 0, 1), 'armor2')
+                for s, q in ((-1, q0), (1, q1)) if i == 0 else ((1, q0), (-1, q1)): wall([(q[0], q[1], z), (q[0], s * 1.6, z), (q[0], s * 1.6, y), (q[0], q[1], y)], (0, 0, 1), 'armor2')
                 wall([(q0[0], -1.6, 2.95), (q0[0], 1.6, 2.95), (q0[0], 1.6, y), (q0[0], -1.6, y)], (0, 0, 1), 'armor2'); wall([(q0[0], -1.6, z), (q0[0], 1.6, z), (q0[0], 1.6, -.1), (q0[0], -1.6, -.1)], (0, 0, -1), 'armor2'); continue
             wall([P(R, a, z), P(R, b, z), P(R, b, y), P(R, a, y)], P(R + 9, m, (z + y) / 2), 'armor' if j in (2, 3) else 'armor2', (1.1, 2.6), ('armor2' if j in (2, 3) else 'grille', .3), t=.08)
         K.loft(S, 'hull', [[P(R + .1, a - .02, z), P(R + .1, a + .02, z), P(R - .55, a + .013, z), P(R - .55, a - .013, z)] for z in (Z0, Z1)])
@@ -295,17 +299,18 @@ def reactor():
         t = T / 2; a, b = (i - .5) * t, (i + .5) * t; m = i * t
         wall([P(5.7, a, 0), P(8.9, a, 0), P(8.9, b, 0), P(5.7, b, 0)], (cx, 0, -9), 'grille' if i % 2 else 'deck', (1.4, 2.2), None, False, .05); K.loft(S, 'hull', [[P(r, t_, z) for r, z in ((5.65, -.02), (8.95, -.02), (8.95, -.22), (5.65, -.22))] for t_ in (a, b)])
         rail([P(5.8, a, 0)[:2], P(5.8, b, 0)[:2]], 0)
-        if i not in (0, 1, 31): rail([P(8.8, a, 0)[:2], P(8.8, b, 0)[:2]], 0)
+        if i not in (0, 1, 31, 15, 16, 17): rail([P(8.8, a, 0)[:2], P(8.8, b, 0)[:2]], 0)
         strip(P(5.62, a + .03, -.12), P(5.62, b - .03, -.12), (-math.cos(m), -math.sin(m), 0), .06, 'glow', False)
         if i % 2: K.loft(S, 'hull', [[P(8.7, m - .012, -.2), P(8.7, m + .012, -.2), P(8.7, m + .012, -.6), P(8.7, m - .012, -.6)], [P(R, m - .01, -.6), P(R, m + .01, -.6), P(R, m + .01, -1.9), P(R, m - .01, -1.9)]])
-    wall([(cx + 8.6, -1.4, .01), (cx + R, -1.4, .01), (cx + R, 1.4, .01), (cx + 8.6, 1.4, .01)], (cx, 0, -9), 'deck', (1.4, 2.), None, True, .05)
-    for s in (-1, 1): rail([(cx + 8.7, s * 1.4), (cx + R - .3, s * 1.4)], 0); K.box(S, 'hull', (cx + 11, s * 1.35, -.2), (5, .14, .34))
-    A['blocks'] += [[cx + 8.9, cx + R, s * 1.4 - .05, s * 1.4 + .05] for s in (-1, 1)]
+    for g in (1, -1):                                  # gangways to both doors
+        wall([(cx + g * 8.6, -1.4, .01), (cx + g * R, -1.4, .01), (cx + g * R, 1.4, .01), (cx + g * 8.6, 1.4, .01)], (cx, 0, -9), 'deck', (1.4, 2.), None, True, .05)
+        for s in (-1, 1): rail([(cx + g * 8.7, s * 1.4), (cx + g * (R - .3), s * 1.4)], 0); K.box(S, 'hull', (cx + g * 11, s * 1.35, -.2), (5, .14, .34))
+        A['blocks'] += [[min(cx + g * 8.9, cx + g * R), max(cx + g * 8.9, cx + g * R), s * 1.4 - .05, s * 1.4 + .05] for s in (-1, 1)]; A['floors'].append([min(cx + g * 8.3, cx + g * (R + .6)), max(cx + g * 8.3, cx + g * (R + .6)), -1.2, 1.2, 0, 0])
     # control desks on the catwalk, with their backs to the outer rail
     for a in (40, -40, 180):
         r = math.radians(a); x, y = cx + 6.75 * math.cos(r), 6.75 * math.sin(r); console(x, y, a + 180, 2.2, ('pwr', 'sys') if a > 0 else ('pwr', 'log'), crew=False, low=True); A['blocks'].pop(); A['posts'].append([round(x, 3), round(-y, 3), .85])
     for a in (0, 90, 180, 270): beacon(P(R - .4, math.radians(a + 11), 2.9), (-math.cos(math.radians(a + 11)), -math.sin(math.radians(a + 11)), 0))
-    A['rings'].append([cx, 0, 5.95, 8.65, 0]); A['floors'].append([cx + 8.3, cx + R + .6, -1.2, 1.2, 0, 0]); A['core'] = G3((cx, 0, .8)); A['vents'] += [G3(P(R - .6, a, 2.)) for a in (1., 2.5, 4.4)]
+    A['rings'].append([cx, 0, 5.95, 8.65, 0]); A['core'] = G3((cx, 0, .8)); A['vents'] += [G3(P(R - .6, a, 2.)) for a in (1., 2.5, 4.4)]
 
 
 # ------------------------------------------------------------------ things that move: door leaf, containment ring
@@ -338,7 +343,7 @@ def parts():
 
 dict(Bridge=bridge, Corridor=corridor, Reactor=reactor, Parts=parts)[ROOM]()
 if ROOM == 'Bridge': frame(-.95)
-if ROOM == 'Reactor': frame(-39.3, d=1.2)
+if ROOM == 'Reactor': frame(-39.3, d=1.2); frame(-68.7, d=1.2)
 K.finish({'S': root}, 'I', .010 if ROOM != 'Reactor' else .016); t0 = time.time()
 P = [part(ROOM, [o for o in c.objects if o.type == 'MESH'], Matrix.Identity(4), out, 1)]
 for o in list(c.objects): bpy.data.objects.remove(o)
@@ -355,13 +360,14 @@ for f in A['floors']:
         x, y = RG.uniform(f[0] + .2, f[1] - .2), RG.uniform(f[2] + .2, f[3] - .2)
         if not ins(x, -y): eyes.append(V((x, -y, f[4] + (f[5] - f[4]) * (x - f[0]) / (f[1] - f[0]) + RG.choice((.5, 1.2, 1.7, 1.7, 2.1)))))
 for r in A['rings']: eyes += [V((r[0] + q * math.cos(a), q * math.sin(a), h)) for a in np.linspace(0, 6.28, 30) for q, h in ((6.1, 1.8), (8.4, 1.5))]
-RG.shuffle(eyes); eyes = [V(e) for e in eyes][:110]; P3 = co[vi]; ce = P3.mean(1); nn = np.cross(P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0]); area = np.linalg.norm(nn, axis=1); nn /= np.maximum(area, 1e-12)[:, None]; E_ = np.array([list(e) for e in eyes], np.float32); seen = np.zeros(len(P3), bool)
-ca = np.zeros(len(ob.data.loops) * 4, np.float32); ob.data.color_attributes['Col'].data.foreach_get('color', ca); buried = ca.reshape(-1, 3, 4)[..., 0].max(1) < .012; print('buried', buried.sum())
+RG.shuffle(eyes); eyes = [V(e) for e in eyes][:110 if ROOM != 'Reactor' else 220] + [V((d[0] + q, z, h)) for d in A['doors'] for q in (-2.6, -1.4, -.5, .5, 1.4, 2.6) for z in (-.9, 0, .9) for h in (.6, 1.7)]; P3 = co[vi]; ce = P3.mean(1); nn = np.cross(P3[:, 1] - P3[:, 0], P3[:, 2] - P3[:, 0]); area = np.linalg.norm(nn, axis=1); nn /= np.maximum(area, 1e-12)[:, None]; E_ = np.array([list(e) for e in eyes], np.float32); seen = np.zeros(len(P3), bool)
+ca = np.zeros(len(ob.data.loops) * 4, np.float32); ob.data.color_attributes['Col'].data.foreach_get('color', ca); buried = ca.reshape(-1, 3, 4)[..., 0].max(1) < .012; buried &= area < .3; print('buried', buried.sum())
 for i in np.nonzero(~buried)[0]:
     d = E_ - ce[i]; front = np.nonzero(d @ nn[i] > .001)[0]
     if not len(front): continue
     big = area[i] > .06; pts = [ce[i]] + ([P3[i][k] * .9 + ce[i] * .1 for k in range(3)] if big else [])
-    for k in front[:40]:
+    far = np.argsort((d[front] ** 2).sum(1)); front = [*front[far[:24]], *front[:40]]          # the nearest eyes first: a face in a niche or a doorway is seen from close by only
+    for k in front:
         for p in pts:
             q = V(p + nn[i] * .004); v = eyes[k] - q; L_ = v.length
             if bvh.ray_cast(q, v / L_, L_)[0] is None: seen[i] = True; break
@@ -407,6 +413,14 @@ for q in sc.world.node_tree.nodes:
     if q.type == 'BACKGROUND': q.inputs[1].default_value = 0
 sc.cycles.samples = int(os.environ.get('SPP', 64)); sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 6; sc.cycles.sample_clamp_indirect = 8
 sc.render.bake.use_pass_direct = sc.render.bake.use_pass_indirect = True; sc.render.bake.use_pass_color = False; sc.render.bake.margin = 6
+# the passage outside each door has lamps too: they light the side of the wall that is seen from there; a shut door keeps their light out of the room
+def stand_in(n, vs, mat):
+    q = bpy.data.meshes.new(n); q.from_pydata(vs, [], [tuple(range(i, i + 4)) for i in range(0, len(vs), 4)]); q.materials.append(mat); bpy.context.collection.objects.link(bpy.data.objects.new(n, q))
+shut = bpy.data.materials.new('shut'); shut.use_nodes = True; way = -1 if ROOM == 'Bridge' else 0
+for d in A['doors']:
+    o = way or (1 if d[0] > A['core'][0] else -1); x = d[0]; w = d[1] / 2 + .25
+    stand_in('Out', [(x + o * u, y, 2.92) for u, y in ((1.5, -.75), (1.5, .75), (1.95, .75), (1.95, -.75))] + [(x + o * u, y, 2.92) for u, y in ((3.6, -.75), (3.6, .75), (4.05, .75), (4.05, -.75))], me.materials[LIT['lamp']])
+    stand_in('Shut', [(x, -w, -.05), (x, w, -.05), (x, w, d[2] + .2), (x, -w, d[2] + .2)], shut)
 lay = np.zeros((N, N, 3), np.float32); buf = np.zeros(N * N * 4, np.float32)
 spp = sc.cycles.samples; sc.cycles.samples = 1; sc.cycles.use_denoising = False; aux = {}
 for ty in ('POSITION', 'NORMAL'): bpy.ops.object.bake(type=ty, use_clear=True, margin=0, normal_space='OBJECT'); im.pixels.foreach_get(buf); aux[ty] = buf.reshape(N, N, 4)[::-1].copy()

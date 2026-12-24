@@ -40,7 +40,7 @@ public:
     void arrive();                                                               // what is waiting here
 
     const Galaxy& G; World w; int sys; V3 origin, drift; double age = 0;
-    Mode mode = Free; double t = 0, full = 1, speed = 0, trip = 0; int lead = -1, goal = -1; Dest dest; bool hand = false; int level = 2;
+    Mode mode = Free; double t = 0, full = 1, speed = 0, trip = 0, gear = 1; int lead = -1, goal = -1; Dest dest; bool hand = false; int level = 2;
     std::vector<int> crew, party; std::vector<Note> notes;                       // crew: the captains' ships here; party: those that go along with the leader
     std::function<int(int cls, V3 pos, V3 face, int team, const std::string& name)> spawn;      // 0 cruiser 2 raider 3 lancer
     std::vector<uint8_t> done;                                                   // sites of this system that are finished with
@@ -49,7 +49,7 @@ public:
     struct Wreck { int ship, site; }; std::vector<Wreck> wrecks; int friendId = -1, fight = -1;       // fight: site whose raiders we are dealing with
     double ambushAt = -1, fate = 1; bool quiet = false;                                    // share of the trip left when the trap closes; fate: how likely surprises are; quiet: none (tests)
 private:
-    void share(int n); void fly(double dt); void hazards(); void leaveCharge(const char* why); void raiders(int n, double far, V3 from); void bots(); void repairs();
+    void centre(V3 at); void share(int n); void fly(double dt); void hazards(); void leaveCharge(const char* why); void raiders(int n, double far, V3 from); void bots(); void repairs();
     V3 heading(V3 p) const; double limit(V3 p, V3 dir) const; double clear(const Body& b) const; double left(V3 p) const; Ship* leader() { return w.find(lead); }
     std::vector<std::pair<int, double>> fleeing; double warnT = 0, tideT = 0, mendT = 0, calm = 0; bool wasFoes = false, still = false; V3 axis{0, 0, 1};
 };

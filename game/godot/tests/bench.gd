@@ -32,7 +32,7 @@ func view(yaw: float, pitch: float, d: float, at := Vector3.ZERO, fov := 50.) ->
 func pick(k: int) -> void: main.set_meta("c", k); main.show_title(k)
 func run() -> void:
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true); main.set_process(false); main.hud.visible = false; main.zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED; seed(7)
-	for v in main.title: v.update(0., {thr = .8, heat = .55, spool = 0., inertia = 0, debt = 0., alpha = Vector3.ZERO})
+	for v in main.title: if v: v.update(0., {thr = .8, heat = .55, spool = 0., inertia = 0, debt = 0., alpha = Vector3.ZERO})
 	await wait(5)
 	pick(0); view(.5, -.2, 520); await show_("cruiser")
 	pick(1); view(.5, -.2, 520 * 15 * 1.25); await show_("titan")

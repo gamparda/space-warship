@@ -1,8 +1,9 @@
 // Balance lab: AI captains in random refits fight each other under the real rules.
-//   refit_lab DATA_DIR FIGHTS duel|team|preset SEED [NAME=VALUE ...]      NAME=VALUE: extra `param` for the option, e.g. E3.aux_w=2e9
+//   refit_lab DATA_DIR FIGHTS duel|team|preset|ships SEED [NAME=VALUE ...]      NAME=VALUE: extra `param` for the option, e.g. E3.aux_w=2e9
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
+#include <map>
 #include <mutex>
 #include <thread>
 #include "refit.h"
@@ -11,8 +12,8 @@ using P = std::shared_ptr<const Design>;
 static const char* NM[4][4] = {{"spinal", "torpedo", "guns", "sniper"}, {"plain", "armour", "lasers", "field"}, {"std", "thrust", "cooling", "reactor"}, {"aim", "multi", "phantom", "oracle"}};
 struct Res { double s, T; bool kill; };
 static double left(Ship& s) { if (!s.alive) return 0; double m = 0; for (auto& x : s.hull.mods) m += x.working(); return m / s.hull.mods.size(); }
-static Res fight(std::vector<P> a, std::vector<P> b, int sd) {
-    World w(sd); int n = a.size(), k; double an = sd * 1.7, d = sd % 3 == 0 ? 3e4 : sd % 3 == 1 ? 5e4 : 9e4; V3 p{std::cos(an) * d / 2, std::sin(an) * d / 2, 2e3}, q = norm(V3{-p.y, p.x, 0}); std::vector<int> id[2];
+static Res fight(std::vector<P> a, std::vector<P> b, int sd, double far = 0) {
+    World w(sd); int n = a.size(), k; double an = sd * 1.7, d = sd % 3 == 0 ? 3e4 : sd % 3 == 1 ? 5e4 : 9e4; if (far > 0) d = far; V3 p{std::cos(an) * d / 2, std::sin(an) * d / 2, 2e3}, q = norm(V3{-p.y, p.x, 0}); std::vector<int> id[2];
     for (k = 0; k < n; k++) for (int side = 0; side < 2; side++) { V3 o = q * ((k - (n - 1) / 2.) * 9e3) + V3{0, 0, (k % 2) * 4e3}; bool first = (sd + side) & 1; V3 at = first ? p + o : -p - o; int i = w.spawn("s", first ? a[k] : b[k], at, norm(-at), true); w.find(i)->team = first ? 1 : 2; id[!first].push_back(i); }
     auto up = [&](int z) { int c = 0; for (int i : id[z]) c += w.find(i)->alive; return c; };
     for (k = 0; k < 60 * 240 && up(0) && up(1); k++) w.step();
@@ -23,7 +24,7 @@ template <class F> static void parallel(int n, F f) { std::atomic<int> nx{0}; st
 // The 8 km ship alone against a pack of 24: what each choice is worth in kills and in what is left of the ship.
 static const char* BG[4][4] = {{"spinal", "batteries", "missiles", "siege torp"}, {"field", "armour", "lasers", "nano"}, {"warp", "inertia", "reactor", "radiators"}, {"24 locks", "phantoms", "oracle", "jammer"}};
 static int bigLab(const std::string& dir, int N, int seed, int foes, const std::vector<std::string>& extra) {
-    BigRefit rf = BigRefit::load(dir + "/titan.ship", dir + "/titan.refit"); auto R = Design::load(dir + "/raider.ship"), L = Design::load(dir + "/lancer.ship"), T = Design::load(dir + "/titan.ship");
+    BigRefit rf = BigRefit::load(dir + "/titan.ship", dir + "/titan.refit"); auto R = Design::load(dir + "/destroyer.ship"), L = Design::load(dir + "/sniper.ship"), T = Design::load(dir + "/titan.ship");
     for (auto& s : extra) { size_t d = s.find('.'), e = s.find('='); BigRefit::Rule u{true, {}, "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"}; if (s[0] != '*') u.of.push_back({int(std::string("KDES").find(s[0])), s[1] - '0'}); rf.rules.push_back(u); }
     std::vector<P> D(BigRefit::COUNT); std::atomic<int> bad{0}; double lo = 1e30, hi = 0; std::mutex mu;
     if (N <= 0) parallel(BigRefit::COUNT, [&](int i) { try { D[i] = rf.make(i); Hull h(D[i]); std::lock_guard<std::mutex> l(mu); lo = std::min(lo, h.mass); hi = std::max(hi, h.mass); } catch (const std::exception& e) { std::lock_guard<std::mutex> l(mu); if (bad++ < 6) { auto o = BigRefit::choices(i); printf("  BAD "); for (int x : o) printf("%d", x); printf(" %s\n", e.what()); } } });
@@ -55,12 +56,36 @@ static int bigLab(const std::string& dir, int N, int seed, int foes, const std::
 int main(int c, char** v) {
     if (c > 4 && std::string(v[3]).rfind("big", 0) == 0) return bigLab(v[1], atoi(v[2]), atoi(v[4]), atoi(v[3] + 3) ? atoi(v[3] + 3) : 24, std::vector<std::string>(v + 5, v + c));      // big24: against 24
     std::string dir = v[1], mode = v[3]; Refit rf = Refit::load(dir + "/spine.ship", dir + "/cruiser.refit"); int N = atoi(v[2]), seed = atoi(v[4]);
-    for (int i = 5; i < c; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); rf.option[std::string("KDES").find(s[0])][s[1] - '0'] += "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"; }
+    for (int i = 5; i < c && mode != "ships"; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); rf.option[std::string("KDES").find(s[0])][s[1] - '0'] += "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"; }
     std::vector<P> D(256); for (int i = 0; i < 256; i++) D[i] = rf.make(i);
     if (mode == "preset") {
         const int pr[4] = {Refit::code({0, 1, 0, 3}), Refit::code({1, 0, 1, 0}), Refit::code({2, 2, 3, 1}), Refit::code({3, 1, 3, 2})}; const int A[6] = {0, 0, 0, 1, 1, 2}, B[6] = {1, 2, 3, 2, 3, 3}; double X[4][4] = {}; std::mutex mu;
         parallel(6 * N, [&](int i) { int a = A[i % 6], b = B[i % 6]; Res r = fight({D[pr[a]]}, {D[pr[b]]}, seed + i / 6); std::lock_guard<std::mutex> l(mu); X[a][b] += 100 * r.s / N; X[b][a] += 100 * (1 - r.s) / N; });
         for (auto& r : X) printf("  %4.0f %4.0f %4.0f %4.0f\n", r[0], r[1], r[2], r[3]);
+        return 0;
+    }
+    if (mode == "ships") {                                                        // the three smaller hulls against each other, one to one and as squads of three
+        const char* H[3] = {"cruiser", "destroyer", "sniper"}; P h[3] = {D[Refit::code({0, 0, 0, 0})], Design::load(dir + "/destroyer.ship"), Design::load(dir + "/sniper.ship")};
+        for (int i = 5; i < c; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); for (int k = 0; k < 3; k++) if (s.substr(0, d) == H[k]) { auto q = std::make_shared<Design>(*h[k]); if (double* x = q->spec.get(s.substr(d + 1, e - d - 1))) *x = atof(s.c_str() + e + 1); else printf("no such number: %s\n", v[i]); h[k] = q; } }      // e.g. sniper.plate=9
+        if (const char* g = getenv("TRACE")) {                                    // TRACE="0 1 60000": what happens in N such fights, for each side
+            int a, b; double far; if (sscanf(g, "%d %d %lf", &a, &b, &far) != 3) return 1; std::map<std::string, double> C[2];
+            for (int i = 0; i < N; i++) {
+                World w(seed + i); int id[2]; for (int k = 0; k < 2; k++) { id[k] = w.spawn("s", h[k ? b : a], V3{(k ? 1 : -1) * far / 2, 0, k * 2e3}, V3{k ? -1. : 1., 0, 0}, true); w.find(id[k])->team = k; }
+                for (int t = 0; t < 60 * 240 && w.find(id[0])->alive && w.find(id[1])->alive; t++) { w.step();
+                    for (int k = 0; k < 2; k++) { Ship& s = *w.find(id[k]); C[k]["s hot"] += s.hot * DT; C[k]["s dark"] += (s.blackout > 0) * DT; C[k]["s faults"] += s.faults.size() * DT; C[k]["s solution"] += (s.tracks[id[!k]].level >= 3) * DT; C[k]["s alive"] += DT; C[k]["km mean"] += len(s.pos - w.find(id[!k])->pos) / 1e3 / 14400; }
+                    for (auto& e : w.events) { int k = e.to == id[1]; std::string n = std::to_string(int(e.type)); if (e.type == Event::Hit) C[!k]["hits kind " + std::to_string(e.spinal)]++, C[!k]["cells kind " + std::to_string(e.spinal)] += e.count; else if (e.type == Event::Fire || e.type == Event::SpinalFire || e.type == Event::Launch) C[e.from == id[1]][e.type == Event::Fire ? "shots gun" : e.type == Event::SpinalFire ? "shots spinal" : "shots missile " + std::to_string(e.spinal)]++; else if (e.type == Event::Intercept) C[e.from == id[1]]["intercepts"]++; else if (e.type == Event::Disabled && e.module >= 0) C[k]["lost " + std::string(info(w.find(e.to)->hull.d->modules[e.module].type).name)]++; }
+                }
+                for (int k = 0; k < 2; k++) C[k]["left %"] += 100 * left(*w.find(id[k])), C[k]["dead"] += !w.find(id[k])->alive;
+            }
+            for (int k = 0; k < 2; k++) { printf("%s:", H[k ? b : a]); for (auto& [n, v] : C[k]) printf("  %s %.1f", n.c_str(), v / N); puts(""); }
+            return 0;
+        }
+        bool any = getenv("ANY") != nullptr;                                      // the cruiser in a refit chosen at random for every fight
+        for (int n = 1; n <= (getenv("ONE") ? 1 : 3); n += 2) for (int a = 0; a < 3; a++) for (int b = a + 1; b < 3; b++) {
+            static const double FAR[4] = {3e4, 6e4, 9e4, 1.5e5}; double x[4] = {}, T = 0, K = 0; std::mutex mu;
+            parallel(4 * N, [&](int i) { Res r = fight(std::vector<P>(n, any && !a ? D[(seed * 7919 + i / 4 * 104729) & 255] : h[a]), std::vector<P>(n, h[b]), seed + i / 4, FAR[i % 4]); std::lock_guard<std::mutex> l(mu); x[i % 4] += 100 * r.s / N; T += r.T / 4 / N; K += 25. * r.kill / N; });
+            printf("%dx %-9s against %-9s  %3.0f%%   from 30 km %3.0f%%  60 km %3.0f%%  90 km %3.0f%%  150 km %3.0f%%   %3.0f s, %3.0f%% end by a kill\n", n, H[a], H[b], (x[0] + x[1] + x[2] + x[3]) / 4, x[0], x[1], x[2], x[3], T, K);
+        }
         return 0;
     }
     int n = mode == "team" ? 3 : 1; Rng rg; rg.s = seed; struct J { int a[3], b[3]; }; std::vector<J> js(N); std::vector<Res> res(N);

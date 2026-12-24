@@ -1,5 +1,5 @@
 extends Node
-## Close look at the strike group ships.  godot --path game/godot -- --foes OUTDIR DIR_WITH_raider.json_lancer.json
+## Close look at the strike group ships.  godot --path game/godot -- --foes OUTDIR (see also --hulls)
 var t := 0.; var n := 0; var v: ShipView; var cam := Camera3D.new(); var out := ""; var src := ""; var st := {}
 const CAMS := [[2, Vector3(250, 95, 210), Vector3(5, 0, 0)], [2, Vector3(140, 40, 95), Vector3(35, 5, 25)], [3, Vector3(290, 110, 190), Vector3(20, 0, 0)], [3, Vector3(170, 95, 80), Vector3(60, 10, 0)]]
 func _ready() -> void: var a := OS.get_cmdline_user_args(); var i := a.find("--foes"); out = a[i + 1]; src = a[i + 2]; cam.fov = 40; cam.far = 1e5; add_child(cam)

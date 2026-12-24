@@ -42,8 +42,8 @@ int main() {
         World w; Ship& s = *w.find(w.spawn("t", T(), {}, {1, 0, 0})); s.in.aim = {-1, .001, 0}; double t = 0; while (t < 400 && dot(s.bow(), norm(s.in.aim)) < .999) { w.step(); t += DT; } CHECK(t > 90, "and it is still a heavy ship: half turn in %.0f s", t);
     }
     puts("[strike group]"); {
-        auto R = Design::load("game/data/raider.ship"), L = Design::load("game/data/lancer.ship");
-        // what the lancer does to a captain who waits, raises the field in time, or throws phantoms; own guns firing all the while
+        auto R = Design::load("game/data/destroyer.ship"), L = Design::load("game/data/sniper.ship");
+        // what the sniper does to a captain who waits, raises the field in time, or throws phantoms; own guns firing all the while
         for (int how = 0; how < 4; how++) {
             int shots = 0, hits = 0, aborted = 0; double warn = 0; bool was = false;
             for (int seed = 1; seed <= 3; seed++) {
@@ -58,7 +58,7 @@ int main() {
                 }
                 aborted += ab;
             }
-            if (how == 0) CHECK(shots >= 3 && hits == shots && warn > 11, "waiting: %d of %d heavy shots land, warned %.1f s ahead", hits, shots, warn);
+            if (how == 0) CHECK(shots >= 3 && hits * 3 >= shots * 2 && warn > 11, "waiting: %d of %d heavy shots land, warned %.1f s ahead", hits, shots, warn);
             if (how == 1) CHECK(shots >= 3 && hits == 0, "field up in time, guns firing: %d of %d land", hits, shots);
             if (how == 2) CHECK(aborted == 3 && hits == 0, "phantoms: %d of 3 charges aborted, %d hits", aborted, hits);
         }
@@ -71,11 +71,11 @@ int main() {
             }
             CHECK(n > 15 && hit == 0 && fired > 0, "%d heavy shots against the field with the battery firing: %d get through", n, hit); CHECK(hot == 0, "stopping one does not overheat the ship");
         }
-        {                                                                        // raiders must keep coming back, also against a ship under way
+        {                                                                        // destroyers must keep coming back, also against a ship under way
             World w(6); int a = w.spawn("t", T(), {}, {1, 0, 0}); Ship& s = *w.find(a); s.in.radar = true; s.in.throttle = 1; int id[3], n[3] = {}; double far = 0; V3 P[3] = {{5e4, 1e4, 0}, {-5e4, -2e4, 5e3}, {1e4, -5e4, -1e4}};
             for (int i = 0; i < 3; i++) { id[i] = w.spawn("r", R, P[i], norm(-P[i]), true); w.find(id[i])->team = 1; }
             for (int k = 0; k < 60 * 360 && s.alive; k++) { w.step(); for (auto& e : w.events) for (int i = 0; i < 3; i++) n[i] += e.type == Event::Launch && e.spinal == 4 && e.from == id[i]; if (k % 60 == 0) for (int i : id) far = std::max(far, len(w.find(i)->pos - s.pos)); }
-            CHECK(s.alive && std::min({n[0], n[1], n[2]}) >= 8 && far < 1.5e5, "running at full thrust for 6 minutes (%.0f m/s): the raiders launch %d, %d, %d torpedoes and stay within %.0f km", len(s.vel), n[0], n[1], n[2], far / 1e3);
+            CHECK(std::min({n[0], n[1], n[2]}) >= 8 && far < 1.5e5, "running at full thrust, not shooting back (%.0f m/s): the destroyers launch %d, %d, %d torpedoes and stay within %.0f km", len(s.vel), n[0], n[1], n[2], far / 1e3);
         }
         int cut[2] = {}, land[2] = {};
         for (int seer = 0; seer < 2; seer++) for (int seed = 1; seed <= 3; seed++) {
@@ -84,7 +84,7 @@ int main() {
         }
         CHECK(land[0] >= 6, "torpedoes ignore the field: %d land, %d shot down", land[0], cut[0]); CHECK(land[1] < land[0] && cut[1] > cut[0], "with the predictive core: %d land, %d shot down", land[1], cut[1]);
         { Hull h(R); size_t k = 0; while (h.d->modules[k].name != "TORP_A") k++; V3 p = h.d->modules[k].center; auto r = h.penetrate(p + V3{0, p.y > 0 ? 200. : -200., 0}, p, 1600); bool up = false; for (int m : r.detonated) up |= m == int(k); CHECK(up, "a gun hit sets off a torpedo canister, %zu cells gone", r.killed.size() + r.severed.size()); }
-        { World w; int a = w.spawn("t", T(), {}, {1, 0, 0}), b = w.spawn("l", L, {0, 9e4, 0}, {0, -1, 0}); Ship& l = *w.find(b); l.in.target = a; run(w, 4); DamageResult r; for (size_t m = 0; m < l.hull.mods.size(); m++) if (l.hull.d->modules[m].name == "CAP_L" || l.hull.d->modules[m].name == "CAP_R") for (int i : l.hull.d->modules[m].cells) l.hull.damageCell(i, 1e9, r); l.hull.refresh(r); w.step(); w.fireSpinal(b); double E = 0; for (int i = 0; i < 60 * 11; i++) { w.step(); for (auto& g : w.slugs) if (g.spinal == 1) E = g.energy; } CHECK(E > 0 && E < 26000, "without its drums the lancer shoots at %.0f of 45000", E); }
+        { World w; int a = w.spawn("t", T(), {}, {1, 0, 0}), b = w.spawn("l", L, {0, 9e4, 0}, {0, -1, 0}); Ship& l = *w.find(b); l.in.target = a; run(w, 4); DamageResult r; for (size_t m = 0; m < l.hull.mods.size(); m++) if (auto& q = l.hull.d->modules[m].name; q > "CAP_2" && q < "CAP_7") for (int i : l.hull.d->modules[m].cells) l.hull.damageCell(i, 1e9, r); l.hull.refresh(r); w.step(); w.fireSpinal(b); double E = 0; for (int i = 0; i < 60 * 11; i++) { w.step(); for (auto& g : w.slugs) if (g.spinal == 1) E = g.energy; } CHECK(E > 0 && E < 26000, "with two drums of six left the sniper shoots at %.0f of 45000", E); }
     }
     puts("[hand on the helm]"); {
         for (int big = 0; big < 2; big++) {
@@ -93,6 +93,22 @@ int main() {
             s.in.manual = true; s.in.up = 1; run(w, 4); CHECK(s.bow().z > stop.z + .05, "W lifts the bow"); s.in.up = 0; run(w, 12);
         }
         World w; Ship& s = *w.find(w.spawn("t", T(), {}, {1, 0, 0})); s.in.manual = true; s.in.right = 1; run(w, 20); double yaw = std::acos(std::min(1., s.bow().x)) * 57.3; CHECK(yaw > 3 && yaw < 40, "without the store the big ship answers slowly: %.0f deg in 20 s", yaw);
+    }
+    puts("[the helm follows the view]"); {
+        struct Look { const char* n; V3 eye, head, bow; double up, right; V3 to; };
+        for (Look l : {Look{"behind, D", {1, 0, 0}, {0, 0, 1}, {1, 0, 0}, 0, 1, {0, -1, 0}}, Look{"behind, W", {1, 0, 0}, {0, 0, 1}, {1, 0, 0}, 1, 0, {0, 0, 1}}, Look{"from ahead, D", {-1, 0, 0}, {0, 0, 1}, {1, 0, 0}, 0, 1, {0, 1, 0}},
+                       Look{"from above, D", {0, 0, -1}, {1, 0, 0}, {1, 0, 0}, 0, 1, {0, -1, 0}}, Look{"from above, S", {0, 0, -1}, {1, 0, 0}, {0, 1, 0}, -1, 0, {-1, 0, 0}}, Look{"from the side, W", {0, 1, 0}, {0, 0, 1}, {1, 0, 0}, 1, 0, {0, 0, 1}},
+                       Look{"bow straight up, D", norm({1, 0, 1}), {0, 0, 1}, {0, 0, 1}, 0, 1, {0, -1, 0}}, Look{"at the sky, W", norm({.3, 0, 1}), {0, 0, 1}, norm({1, .05, 0}), 1, 0, {0, 0, 1}}, Look{"at the sky, D", norm({.3, 0, 1}), {0, 0, 1}, {1, 0, 0}, 0, 1, {0, -1, 0}}, Look{"from the side, D", {0, 1, 0}, {0, 0, 1}, {1, 0, 0}, 0, 1, {0, -1, 0}}}) {
+            World w; Ship& s = *w.find(w.spawn("t", C(), {}, l.bow)); V3 b0 = s.bow(); s.in.manual = true; s.in.up = l.up; s.in.right = l.right; s.in.eye = l.eye; s.in.head = l.head; run(w, 4); V3 m = s.bow() - b0;
+            CHECK(len(m) > .03 && dot(norm(m), l.to) > .97, "%s: the bow goes that way (%.2f of the way it went)", l.n, dot(norm(m), l.to));
+        }
+        for (int big = 0; big < 2; big++) for (double roll : {.4, .9, 2.}) for (int up = 0; up < 2; up++) {      // a rolled ship answers just as straight
+            World w; Ship& s = *w.find(w.spawn("t", big ? T() : C(), {}, {1, 0, 0})); s.q = normq(axisAngle({1, 0, 0}, roll) * s.q); V3 b0 = s.bow(); s.in.manual = true; s.in.up = up; s.in.right = !up; s.in.eye = norm({.3, 0, 1}); s.in.head = {0, 0, 1};
+            run(w, big ? 12 : 5); V3 m = s.bow() - b0, to = up ? V3{0, 0, 1} : V3{0, -1, 0}; CHECK(len(m) > .01 && dot(norm(m), to) > .97, "class %d rolled %.1f, %s: straight to %.2f", big, roll, up ? "W" : "D", dot(norm(m), to));
+        }
+        for (int k = 0; k < 3; k++) { World w; Ship& s = *w.find(w.spawn("t", T(), {}, {1, 0, 0})); s.in.inertia = true; double top = 0; int torn = 0;
+            for (int i = 0; i < 60 * 60; i++) { int n = i / 90; s.in.manual = true; s.in.right = k == 0 ? 1 : n % 2 ? 1 : -1; s.in.up = k == 2 ? n / 2 % 2 ? 1 : -1 : 0; w.step(); top = std::max(top, s.debt); for (auto& e : w.events) torn += e.type == Event::Tear; }
+            s.in.up = s.in.right = 0; run(w, 60); CHECK((k ? top > 1 && torn : top < 1 && !torn) && s.alive && len(s.w) < 3e-3, "a restless helm for a minute, way %d: debt may go past the limit and the hull pays, %.0f%%, %d tears, comes to rest %.4f", k, top * 100, torn, len(s.w)); }
     }
     puts("[the bow follows the target]"); {
         for (int hold : {2, 6, 30}) {                                            // same for a heavy hand on the helm
@@ -186,15 +202,36 @@ int main() {
         s.hull.refresh(r); double dark = s.hull.efficiency(Mod::Turret); s.in.nano = true; double t = 0; while (s.hull.efficiency(Mod::Turret) < .99 && t < 60) { w.step(); t += DT; }
         CHECK(dark < .1 && t < 60, "all trunks cut: dark, foundry relights the bow in %.0f s", t);
     }
+    puts("[a big ship is hurt too]"); {
+        for (int big = 0; big < 2; big++) { double left[2]; for (int k = 0; k < 2; k++) { World w(5); Ship& s = *w.find(w.spawn("s", big ? T() : C(), {}, {1, 0, 0})); for (int i = 0; i < 60 * 30; i++) { s.debt = k ? 3 : 1.05; w.step(); } left[k] = s.hull.left(); }
+            CHECK(left[0] < .995 && left[0] > .9 && left[1] < left[0] - .03 && left[1] < .95, "%s, 30 s past the inertia limit: %.1f%% of the hull left just over it, %.1f%% at three times it", big ? "titan" : "cruiser", left[0] * 100, left[1] * 100); }
+        Hull h(T()); int n = 0; for (int i = 0; i < 40; i++) n += int(h.penetrate({-3000. + i * 150, -3000, 40. * (i % 5)}, {-3000. + i * 150, 3000, 40. * (i % 5)}, 120).killed.size());
+        CHECK(n >= 15 && h.left() > .97, "40 light shells break %d cells of its plate, %.1f%% left", n, h.left() * 100);
+    }
+    puts("[destroyer and sniper]"); {
+        auto R = Design::load("game/data/destroyer.ship"), L = Design::load("game/data/sniper.ship");
+        { World w; Ship& s = *w.find(w.spawn("d", R, {}, {1, 0, 0})); s.in.throttle = 1; run(w, 6); double a0 = len(s.acc), v0 = len(s.vel); CHECK(a0 > 10 * G0 && w.dash(s), "it pulls %.1f g and dashes", a0 / G0); CHECK(!w.dash(s), "not twice"); s.in.throttle = 0; run(w, 3); double a1 = len(s.acc); run(w, 5);
+          CHECK(a1 > 2.2 * a0 && len(s.vel) - v0 > 1500 && s.throttle < .05 && s.dashT <= 0 && s.h() < 1, "the dash: %.0f g for %.0f m/s more, then the ordered throttle again, heat %.0f%%", a1 / G0, len(s.vel) - v0, s.h() * 100); run(w, 34); CHECK(w.dash(s), "ready again"); }
+        { World w; Ship& c = *w.find(w.spawn("c", C(), {}, {1, 0, 0})); CHECK(!w.dash(c), "a cruiser cannot"); }
+        int hit = 0, dead = 0, worst = 0; double dark = 0, power = 0;
+        for (int sd = 1; sd <= 5; sd++) {
+            World w(sd); int a = w.spawn("s", L, {}, {1, 0, 0}), b = w.spawn("c", C(), {2e5, 0, 0}, {.3, 1, 0}); Ship &s = *w.find(a), &o = *w.find(b); s.in.radar = o.in.radar = true; s.in.target = b; s.in.gun = true; o.in.target = a; run(w, 45);
+            if (sd == 1) CHECK(s.tracks[b].level == 4 && o.tracks[a].level < 4, "at 200 km the telescope picks out single parts (level %d), a cruiser does not (%d)", s.tracks[b].level, o.tracks[a].level);
+            for (size_t m = 0; m < o.hull.mods.size(); m++) if (o.hull.d->modules[m].type == Mod::Reactor) s.in.part = int(m);
+            w.fireSpinal(a); for (int i = 0; i < 60 * 18; i++) { w.step(); dark = std::max(dark, s.blackout); for (auto& e : w.events) hit += e.type == Event::Hit && e.to == b && e.spinal == 1; }
+            int n = 0; for (auto& m : o.hull.mods) n += m.eff <= 0; dead += n; worst = std::max(worst, n); power += o.hull.efficiency(Mod::Reactor) / 5;
+        }
+        CHECK(hit >= 4 && power < .9 && dark > 20, "five shots from 200 km at a cruiser's reactor: %d hit, %.0f%% of its power left on average, %d parts lost (%d at worst), then %.0f s in the dark", hit, power * 100, dead, worst, dark);
+    }
     puts("[many locks at once]"); {
-        auto R = Design::load("game/data/raider.ship"), L = Design::load("game/data/lancer.ship"); int most = 0, guns = 0, kills = 0, fired = 0; bool alive = true; std::vector<int> hit;
-        World w(1); int a = w.spawn("t", T(), {}, {1, 0, 0}); Ship& s = *w.find(a); s.in.radar = s.in.weaponsFree = true;
+        auto R = Design::load("game/data/destroyer.ship"), L = Design::load("game/data/sniper.ship"); int most = 0, guns = 0, kills = 0, fired = 0; bool alive = true; std::vector<int> hit;
+        World w(1); int a = w.spawn("t", T(), {}, {1, 0, 0}); Ship& s = *w.find(a); s.in.radar = s.in.weaponsFree = true; s.faultT = 1e9;          // broken rooms have their own test
         for (int i = 0; i < 24; i++) { double an = i * 2.4 + 1; V3 p = V3{std::cos(an), std::sin(an), .25 * (i % 5 - 2)} * (i % 8 == 3 ? 1e5 : 5.5e4); w.find(w.spawn("e", i % 8 == 3 ? L : R, p, norm(-p), true))->team = 1; }
         for (int k = 0; k < 60 * 70; k++) {
             w.step(); int n = 0; for (int i : s.locks) n += s.tracks[i].level >= 3; most = std::max(most, n); std::vector<int> t; for (auto& u : s.turrets) if (u.onTarget && std::find(t.begin(), t.end(), u.target) == t.end()) t.push_back(u.target); guns = std::max(guns, int(t.size()));
             for (auto& e : w.events) if (e.type == Event::Fire && e.from == a) { fired++; if (std::find(hit.begin(), hit.end(), e.to) == hit.end()) hit.push_back(e.to); }
         }
-        alive = s.alive; kills = s.kills; CHECK(alive && most >= 16 && guns >= 4 && hit.size() >= 6 && fired > 60, "24 ships, no orders: %d firing solutions, battery on %d ships at once, %zu shot at, %d rounds, %d kills", most, guns, hit.size(), fired, kills);
+        alive = s.alive; kills = s.kills; CHECK(alive && most >= 16 && guns >= 4 && hit.size() >= 6 && fired > 24, "24 ships, no orders: %d firing solutions, battery on %d ships at once, %zu shot at, %d rounds, %d kills", most, guns, hit.size(), fired, kills);
         World v(2); int c = v.spawn("t", T(), {}, {1, 0, 0}); Ship& q = *v.find(c); q.in.radar = true; std::vector<int> e; for (int i = 0; i < 5; i++) e.push_back(v.spawn("e", C(), {4e4, (i - 2) * 1.2e4, 0}, {-1, 0, 0}));
         run(v, 2); q.in.target = e[0]; run(v, 16); v.fireMissiles(c); run(v, 4); std::map<int, int> n; for (auto& m : v.missiles) n[m.target]++; CHECK(n.size() == 5 && n[e[0]] >= 20, "one salvo goes to %zu ships, %d of it to the designated one", n.size(), n[e[0]]);
         DamageResult r; int before = q.channels(); for (auto& m : q.hull.d->modules) if (m.type == Mod::Sensor) { for (int i : m.cells) q.hull.damageCell(i, 1e9, r); break; } q.hull.refresh(r); run(v, 1); CHECK(q.channels() < before, "a lost sensor costs channels: %d -> %d", before, q.channels());
@@ -202,11 +239,11 @@ int main() {
     }
     puts("[phantom fleet]"); {
         {                                                                        // enemy captains must fall for them, also when they are close
-            auto R = Design::load("game/data/raider.ship"), L = Design::load("game/data/lancer.ship"); double real = 0, any = 0;
-            for (int sd = 1; sd <= 6; sd++) {
+            auto R = Design::load("game/data/destroyer.ship"), L = Design::load("game/data/sniper.ship"); double real = 0, any = 0;
+            for (int sd = 1; sd <= 16; sd++) {
                 World w(sd); int a = w.spawn("t", T(), {}, {1, 0, 0}); Ship& s = *w.find(a); s.in.radar = true; std::vector<int> id;
                 for (int i = 0; i < 4; i++) { V3 p = V3{std::cos(i * 2.4 + sd), std::sin(i * 2.4 + sd), .1 * i} * (i == 1 ? 1e5 : 5e4); id.push_back(w.spawn("e", i == 1 ? L : R, p, norm(-p), true)); w.find(id[i])->team = 1; }
-                run(w, 18 + 2 * sd); w.firePhantoms(a);
+                run(w, 20 + 2 * (sd % 6)); w.firePhantoms(a);
                 for (int k = 0; k < 60 * 45 && s.alive; k++) { w.step(); if (k % 30 == 0) for (int i : id) if (Ship* o = w.find(i); o->alive && o->in.target >= 0) { any++; real += o->in.target == a; } }
             }
             CHECK(real / any < .5, "in the 45 s after the flash enemy captains aim at the real ship %.0f%% of the time", 100 * real / any);

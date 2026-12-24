@@ -14,7 +14,7 @@ var ws := WebSocketPeer.new()
 var design: Dictionary                     # our own ship
 var designs := {}                          # class -> design
 var cls := {}                              # ship id -> class
-var want_cls := 0                          # 0 cruiser, 1 titan
+var want_cls := 0                          # 0 cruiser, 1 titan, 2 destroyer, 3 sniper
 var want_opt: Array = []                   # refit of the cruiser
 var me := -1
 var snaps: Array[Dictionary] = []
@@ -39,14 +39,17 @@ func start(host: String, captain: String, spawn_server: bool, bots := 1, port :=
 	voyage = trip; want_cls = c; want_opt = opt; _url = address(host, port); _name = captain; _on = true; _tries = 0
 	if spawn_server:
 		var root := root_dir(); var exe := server_exe()
-		if FileAccess.file_exists(exe): server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"] + (["--saves", OS.get_environment("SHIP_SAVES")] if OS.get_environment("SHIP_SAVES") else []) + (["--fate", OS.get_environment("SHIP_FATE")] if OS.get_environment("SHIP_FATE") else []))
+		if FileAccess.file_exists(exe): _may_run(exe); server_pid = OS.create_process(exe, ["--root", root, "--port", str(port), "--bots", str(bots), "--foe", foe, "--solo"] + (["--saves", OS.get_environment("SHIP_SAVES")] if OS.get_environment("SHIP_SAVES") else []) + (["--fate", OS.get_environment("SHIP_FATE")] if OS.get_environment("SHIP_FATE") else []))
 	_dial()
 
-static func root_dir() -> String: return OS.get_executable_path().get_base_dir().path_join("server") if OS.has_feature("template") else ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
-static func server_exe() -> String: return OS.get_environment("SHIP_SERVER") if OS.get_environment("SHIP_SERVER") else root_dir().path_join("server.exe" if OS.has_feature("template") else "build/server.exe")          # the DEBUG launcher picks its own build
+static func _may_run(exe: String) -> void:              ## some unpackers on Linux forget that this file is a program
+	if OS.has_feature("windows") or not FileAccess.file_exists(exe): return
+	var m := FileAccess.get_unix_permissions(exe); if not m & FileAccess.UNIX_EXECUTE_OWNER: FileAccess.set_unix_permissions(exe, m | FileAccess.UNIX_EXECUTE_OWNER)
+static func root_dir() -> String: return OS.get_environment("SHIP_ROOT") if OS.get_environment("SHIP_ROOT") else OS.get_executable_path().get_base_dir().path_join("server") if OS.has_feature("template") else ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+static func server_exe() -> String: return OS.get_environment("SHIP_SERVER") if OS.get_environment("SHIP_SERVER") else root_dir().path_join(("" if OS.has_feature("template") else "build/") + ("server.exe" if OS.has_feature("windows") else "server"))          # the DEBUG launcher picks its own build
 static var _refits := {}
 static func refit_design(opt: Array) -> Dictionary:      ## a refitted cruiser with its numbers, worked out by the combat server itself
-	var code := "".join(opt.map(func(x): return str(int(x))))
+	var code := "".join(opt.map(func(x): return str(int(x)))); _may_run(server_exe())
 	if not _refits.has(code):
 		var o := []
 		if not FileAccess.file_exists(server_exe()) or OS.execute(server_exe(), ["--root", root_dir(), "--dump-refit", code], o) != 0: return {}
@@ -70,13 +73,15 @@ func _looking(dt: float) -> void:
 		if m is Dictionary and m.get("t", "") == "design": _looked(m); return
 	if st == WebSocketPeer.STATE_CLOSED or _look_t > 8.: _looked({})
 
-static func prototype() -> Dictionary:                   ## the 8 km ship with everything on board
-	if not _refits.has("proto") and alone(): _refits.proto = JSON.parse_string(FileAccess.get_file_as_string("res://title_titan.json"))
-	if not _refits.has("proto"):
-		var o := []; if not FileAccess.file_exists(server_exe()) or OS.execute(server_exe(), ["--root", root_dir(), "--dump-class", "1"], o) != 0: return {}
+const TITLE := ["design", "titan", "destroyer", "sniper"]
+static func prototype(c := 1) -> Dictionary:             ## a ship as delivered: the 8 km one with everything on board, the destroyer, the sniper
+	var key_ := "proto%d" % c; _may_run(server_exe())
+	if not _refits.has(key_) and alone(): _refits[key_] = JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % TITLE[c]))
+	if not _refits.has(key_):
+		var o := []; if not FileAccess.file_exists(server_exe()) or OS.execute(server_exe(), ["--root", root_dir(), "--dump-class", str(c)], o) != 0: return {}
 		var d = JSON.parse_string(o[0]); if not d is Dictionary: return {}
-		_refits.proto = d
-	return _refits.proto
+		_refits[key_] = d
+	return _refits[key_]
 
 func captain_key() -> String:                          ## under which our voyage is kept; made once, stays on this computer
 	if key: return key
@@ -88,7 +93,7 @@ func saved() -> Dictionary:                             ## the voyage we could g
 	var f := FileAccess.open((OS.get_environment("SHIP_SAVES") if OS.get_environment("SHIP_SAVES") else root_dir().path_join("save")).path_join(captain_key() + ".sav"), FileAccess.READ); if not f or f.get_line() != "space-warship 1": return {}
 	var o := {}
 	while not f.eof_reached(): var w := f.get_line().split(" "); if w[0] in ["at", "ship", "been"]: o[w[0]] = w
-	return {sys = int(o.at[1]), cls = int(o.ship[1]), been = o.been.size() - 1} if o.has("at") and o.has("ship") and o.has("been") else {}
+	return {sys = int(o.at[1]), cls = int(o.ship[2]) if int(o.ship[1]) == 2 else int(o.ship[1]), been = o.been.size() - 1} if o.has("at") and o.has("ship") and o.has("been") else {}
 
 func _dial() -> void:
 	ws = WebSocketPeer.new(); ws.inbound_buffer_size = 8 << 20; ws.max_queued_packets = 4096; ws.connect_to_url(_url)
@@ -125,7 +130,7 @@ func _take(m) -> void:
 				if t.has("n"): names[int(t.i)] = t.n
 				t.i = int(t.i); t.l = int(t.l)
 			m.me.tgt = int(m.me.tgt); var mi := int(m.me.i)
-			if swap >= 0 and int(m.me.c) == swap: design = designs[swap]; cls[mi] = swap; want_cls = 1 if is_big(swap) else 0; snaps.clear(); snaps.append(m); refitted.emit(swap); swap = -1; return          # from here on it is the other ship
+			if swap >= 0 and int(m.me.c) == swap: design = designs[swap]; cls[mi] = swap; want_cls = kind(swap); snaps.clear(); snaps.append(m); refitted.emit(swap); swap = -1; return          # from here on it is the other ship
 			cls[mi] = int(m.me.c)
 			if mi != me and masks.has(me): masks[mi] = masks[me]; masks.erase(me)          # phantoms shuffled the numbers
 			me = mi
@@ -164,6 +169,7 @@ func _take(m) -> void:
 		"e": m.f = int(m.f); m.o = int(m.o); m.m = int(m.m); _q.append(m)
 
 func design_of(id: int) -> Dictionary: return designs.get(cls.get(id, -1), design)
+func kind(c: int) -> int: return ShipView.kind_of(designs.get(c, {}))          ## which hull: 0 cruiser, 1 the 8 km ship, 2 destroyer, 3 sniper
 func is_big(c: int) -> bool: return int(designs.get(c, {}).get("k", 0)) == 1
 func has(what: String) -> bool: return bool(design.get("has", {}).get(what, 0))
 func last() -> Dictionary: return snaps[-1] if snaps.size() else {}

@@ -16,6 +16,8 @@ uniform float cell = 5.0;
 uniform vec4 radx = vec4(1e9);         // radiator rings of the big ship
 uniform vec4 coilx = vec4(1e9);
 uniform float ringx = 1e9;
+uniform sampler2D tex_mark : filter_linear_mipmap_anisotropic; uniform vec3 mark = vec3(0.);      // the number on the side: where, how long
+uniform vec4 hits[6]; uniform float hitr[6]; uniform int hitn = 0;          // fresh marks on the armour: where, how hot, how wide
 varying vec3 lp;
 varying vec3 ln;
 varying flat float mid;
@@ -42,7 +44,13 @@ void vertex() {
 #ifdef LITE                                                // tablets: the side that faces most, one picture instead of three blended
 vec4 tri(sampler2D t, vec3 p, vec3 w) { vec3 x = dFdx(p), y = dFdy(p); return w.x > w.y && w.x > w.z ? textureGrad(t, p.zy, x.zy, y.zy) : w.y > w.z ? textureGrad(t, p.xz, x.xz, y.xz) : textureGrad(t, p.xy, x.xy, y.xy); }
 #else
-vec4 tri(sampler2D t, vec3 p, vec3 w) { return texture(t, p.zy) * w.x + texture(t, p.xz) * w.y + texture(t, p.xy) * w.z; }
+vec4 tri(sampler2D t, vec3 p, vec3 w) {                    // most faces look one way: what would count for less than half a hundredth is not read at all
+	vec3 x = dFdx(p), y = dFdy(p); vec4 c = vec4(0.0); w *= step(.005, w); w /= w.x + w.y + w.z;
+	if (w.x > 0.0) c += textureGrad(t, p.zy, x.zy, y.zy) * w.x;
+	if (w.y > 0.0) c += textureGrad(t, p.xz, x.xz, y.xz) * w.y;
+	if (w.z > 0.0) c += textureGrad(t, p.xy, x.xy, y.xy) * w.z;
+	return c;
+}
 #endif
 
 float hh(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
@@ -68,9 +76,16 @@ void fragment() {
 #endif
 		vec2 d = vec2(1.0, 0.0);                              // nothing broken near here: the same look without cutting holes
 #ifndef WHOLE
+#ifdef LITE
+		if (!IN_SHADOW_PASS) {                                // the shadow of a hull with holes is that of the whole hull
+		vec3 j = textureLod(tex_a, (abs(ln.x) > .6 ? lp.yz : abs(ln.y) > .6 ? lp.zx : lp.xy) / 13.0 / cs, 2.0).rgb - .5;
+#else
+		{
 		vec3 j = vec3(texture(tex_a, lp.yz / 13.0 / cs).r, texture(tex_a, lp.zx / 13.0 / cs).r, texture(tex_a, lp.xy / 13.0 / cs).r) - .5;
+#endif
 		d = texture(dmg, ((g / cs + j * 9.0 + k * 2.2) / 5.0 + grid * .5) / grid).rg;
 		if (d.r < .5) discard;
+		}
 #endif
 		scorch = smoothstep(1.0, .68, d.r + k.x * .5);
 		hot = d.g * smoothstep(.70, .5, d.r + k.y * .25);
@@ -103,6 +118,9 @@ void fragment() {
 		float e = mix(.25, 1.0, near) * clamp(COLOR.g * smoothstep(.40, .55, f.g) + smoothstep(.70, .76, f.g * .6 + a.g * .4), 0.0, 1.0) * q.y * (big ? .3 : 1.0);
 		col = mix(col, vec3(.36, .35, .34), e * .8); metal = mix(metal, .9, e); rough -= e * .16;
 	} else if (q.x > .5) col = mix(col, vec3(.55), COLOR.g * .4);
+	if (mark.z > 0. && abs(ln.z) > .3) {
+		vec2 mu = vec2((lp.x - mark.x) * sign(ln.z), mark.y - lp.y) / vec2(mark.z, mark.z * .5) + .5; if (all(greaterThan(mu, vec2(0.))) && all(lessThan(mu, vec2(1.)))) { vec4 mk = texture(tex_mark, mu); col = mix(col, mk.rgb * mk.rgb * .8, mk.a * smoothstep(.3, .5, abs(ln.z)) * (.55 + .45 * smoothstep(.25, .5, a.r + a.g * .3))); }
+	}
 	// scribed panels and fasteners
 	if (panel > 0.0 && q.z < .01 && (id < 3 || id == 17 || (big && id < 21))) {
 		vec3 pt = lp / tile * 1.6 + COLOR.b * 3.1;
@@ -139,6 +157,14 @@ void fragment() {
 		float wave = .5 + .5 * sin(dot(lp, vec3(1., 1.3, .8)) / cell * 5.0 - TIME * 7.0);
 		col = mix(col, vec3(.03, .05, .05), grow * .7); em += vec3(.18, 2.6, 1.8) * grow * (e * 1.6 + .22) * (.35 + wave);
 	}
+#ifdef DAMAGE
+	for (int i = 0; i < hitn; i++) {
+		vec3 e = lp - hits[i].xyz; float r = length(e) / hitr[i]; if (r > 1.6) continue;
+		float ragged = r + (a.g - .5) * .7 + (a.r - .5) * .4, soot = smoothstep(1.25, .35, ragged), pit = smoothstep(.42, .12, ragged), h = hits[i].w * smoothstep(1., .05, ragged);
+		col = mix(col, vec3(.014, .012, .011), soot * .8); rough = mix(rough, .35, pit); metal = mix(metal, .8, pit);
+		em += vec3(.8, .035, .003) * smoothstep(.02, .3, h) + vec3(2.6, .55, .05) * smoothstep(.25, .6, h) + vec3(6., 4., 1.9) * smoothstep(.6, 1., h);
+	}
+#endif
 	if (!FRONT_FACING) { col *= .25; n = -n; ao *= .5; }
 	ALBEDO = col; METALLIC = metal; ROUGHNESS = clamp(rough, .05, 1.0); EMISSION = em;
 	AO = mix(.25, 1.0, smoothstep(0.0, .7, ao)); AO_LIGHT_AFFECT = .35;

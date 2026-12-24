@@ -53,6 +53,19 @@ func run() -> void:
 	if not what in ["again", "help"]: check(nav().hb == 0, "at the harbour of the Earth")
 	await snap("start"); fps("start")
 	match what:
+		"fly":                                   # the plain engines, the brake, and round the planet by hand
+			var H = main.hud; var at := func(d: float) -> Array: return [{"pos": Vector3(d, 0, 0)}, {"pos": Vector3(9e6, 0, 0)}]
+			check(H.span_to == 1e7 and H.span > 9e6, "nobody near: the radar shows 10,000 km"); check(H.span_for(at.call(6e4), 1e7) == 3e5 and H.span_for(at.call(3.2e5), 3e5) == 3e5 and H.span_for(at.call(3.2e5), 1e7) == 1e6 and H.span_for(at.call(2e6), 1e7) == 3e6 and H.span_for([{"pos": Vector3(1e4, 0, 0), "fr": 1}], 3e5) == 1e7, "a foe draws it closer, a friend does not")
+			await press(KEY_X); check(await until(func(): return main.st.me.vel.length() > 1500., 12.), "X: 1.5 km/s in %.1f s" % total); await snap("fast"); check(await until(func(): return main.st.me.vel.length() > 9000., 40.) and main.st.me.g > 27., "still %.1f g at %.1f km/s" % [main.st.me.g, main.st.me.vel.length() / 1e3]); await snap("faster"); await press(KEY_Z); await wait(.5); check(main.st.me.get("ret", 0) > .5 and main.st.me.thr < .9, "Z burns the forward nozzles"); await snap("brake")
+			check(await until(func(): return main.st.me.vel.length() < 1., 60.), "stopped"); await wait(.3); check(not main.st.me.brk, "the brake lets go by itself")
+			await press(KEY_I); check(await until(func(): return md() == 2, 8.), "I: free flight"); var a0: Array = nav().at; var p: Array = Space.systems[0].bodies[int(nav().b)].p; var u0 := Space.off(p, a0).normalized(); await wait(6.); await snap("round1"); await wait(6.); await snap("round2"); fps("round")
+			var u1 := Space.off(p, nav().at).normalized(); check(u0.angle_to(u1) > .3 and md() == 2, "round the planet by %.0f degrees" % rad_to_deg(u0.angle_to(u1))); check(absf((main.st.me.rot * Vector3.RIGHT).dot(u1)) < .15, "level with the horizon"); var s0: float = nav().sp
+			var hold := func(k: int, s: float) -> void:
+				for d in [true, false]:
+					var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = d; Input.parse_input_event(e)
+					if d: await wait(s)
+			await hold.call(KEY_CTRL, .5); await wait(2.); check(nav().sp < s0 * .7 and nav().sp > s0 * .1 and md() == 2, "Ctrl slows it: %.0f of %.0f km/s" % [nav().sp / 1e3, s0 / 1e3]); await snap("slow")
+			await hold.call(KEY_D, 1.5); await wait(1.); check(md() == 2, "the helm turns it"); await snap("turned"); await press(KEY_Z); check(await until(func(): return md() == 0, 10.), "Z stops it in space")
 		"moon": await trip("달", 80.); await press(KEY_TAB); await wait(2.); await snap("inside"); await press(KEY_TAB)
 		"mars": await trip("화성", 130.)
 		"jump":

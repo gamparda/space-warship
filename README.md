@@ -5,7 +5,11 @@
 - 실행: 서버를 빌드한 뒤 `SpaceWarship_DEBUG.exe` (Godot이 PATH에 있어야 한다)
 - 빌드: `cmake -S game -B game/dbg -G Ninja && cmake --build game/dbg`
 - Windows 배포판: `python -I game/tools/windows/build.py` → `SpaceWarship_Windows.zip` (게임과 서버가 함께 들어 있어 Godot 없이 실행된다)
+- 우분투 배포판: 리눅스에서 `game/CMakeLists.txt`로 서버를 빌드한 뒤 `python -I game/tools/windows/build.py --linux 서버파일` → `SpaceWarship_Linux.tar.gz`. 서버는 필요한 라이브러리를 안에 담아 우분투 버전을 가리지 않는다. 설명은 `game/tools/linux/README.txt`
 - 문서: [여행 구현](docs/항성계_여행_구현.md), [여행 계획](docs/항성계_여행_계획.md), [개조 기획](docs/개조_기획.md)
+
+## git에 없는 것
+구운 방 모델과 그림(약 2.3 GB)은 git에 넣지 않는다. 그래서 저장소만 복제해서는 게임이 실행되지 않는다. 플레이는 릴리스의 런처로 한다. 원본은 `ship/`의 스크립트로 다시 구울 수 있다.
 
 ## 밖에서 접속하는 서버
 
@@ -18,7 +22,7 @@ PC와 태블릿·휴대폰은 화면이 따로다. PC는 키와 버튼 줄(`hud.
 
 | | 단계 |
 |---|---|
-| PC | 높음(1.5배로 그려 줄임, MSAA 4x, SMAA), 보통(MSAA 2x, FXAA), 성능(밖은 FSR2, 안은 75%) |
+| PC | 높음(1.5배로 그려 줄임, MSAA 4x, SMAA), 보통(MSAA 2x, FXAA), 성능(밖은 FSR2, 안은 75%. 내장 그래픽에서는 FSR2 없이) |
 | 터치 | 선명하게, 보통, 가볍게(갤탭 S9 FE급), 절전(30fps). 기기가 느려지면 해상도를 조금씩 낮춘다 |
 
 해상도를 낮춰도 빨라지지 않으면 원래대로 되돌리고 40초 동안 다시 낮추지 않는다. 대신 번짐 효과를 끄고 초당 장수를 줄인다. 함교 안은 정한 값의 75% 아래로 낮추지 않는다. 태블릿에서 허상과 함교 홀로그램은 간략한 모양(`game/tools/ghost_mesh.gd`로 만든 `models/lod/*_far.res`)으로 그린다. 측정: `tests/load.gd`(`--load 포트 titan inside rooms`).
@@ -35,6 +39,17 @@ PC와 태블릿·휴대폰은 화면이 따로다. PC는 키와 버튼 줄(`hud.
 `python -I game/tools/android/build.py SpaceWarship_Android.apk`
 
 복사본(`~/godot-android/stage`)에서 행성 그림을 4096으로 줄이고 APK를 만든다. Godot 내보내기 틀, build-tools 35.0.1, platform-tools, 서명 키(`test.keystore`)도 `~/godot-android`에 있다. 이 키가 바뀌면 앱을 지우고 다시 설치해야 한다. 앱은 멀티플레이 서버로만 접속한다.
+
+절반 크기 그림(`textures/half`, `textures/room/half`)이 있으면 원본은 앱에 넣지 않는다. 태블릿은 어느 화질에서도 절반 것만 읽는다.
+
+## 런처와 나눠 받는 데이터
+`python -I game/tools/launcher/build.py android|windows|linux 폴더 [--linux 서버파일]`
+
+- `폴더/launcher`: 사람들이 한 번 설치하는 작은 실행기. `폴더/data`: 릴리스 태그 `data`에 올리는 묶음 30여 개와 목록(`android.json` 등). 묶음을 먼저 올리고 **목록은 마지막에** 올린다.
+- 묶음 이름에 내용의 지문이 들어 있어서 바뀐 묶음만 새로 받는다. 받은 뒤 SHA-256이 맞아야 제 이름을 준다. 끊기면 받은 데부터 이어 받고, 깨졌으면 그 묶음만 처음부터 받는다.
+- 인터넷이 없으면 받아 둔 게임으로 시작한다. 여행 기록은 `user://save`에 있어서 업데이트해도 남는다.
+- `project.godot`이나 Godot 버전이 바뀌면 실행기도 새로 받아야 한다(목록의 `shell` 값). 런처가 알려 준다.
+- 시험할 때는 `SHIP_DATA_URL`로 다른 주소를, `SHIP_YES=1`로 버튼 자동 누름을 쓴다.
 
 ## 자료 출처
 

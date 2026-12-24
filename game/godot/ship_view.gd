@@ -1,8 +1,11 @@
 class_name ShipView extends Node3D
 ## One ship: Blender hull with live damage, aiming turrets, plumes, and the big ship's exotic systems.
+const BODY := ["Hull", "Titan", "Dagger", "Longbow"]; const LEN := [300., 8000., 182., 700.]          # cruiser, the 8 km ship, destroyer, sniper: how the mesh is called, how long it is in metres
+static func kind_of(d: Dictionary) -> int: var k := int(d.get("k", 0)); return 0 if k > 1 and absf(float(d.get("cell", 5.)) - 5.) < .1 else k          # an older server builds these two from the cruiser
 static var parts := {}
 static var tables := {}                 # shared per design: cell maps, exposed look-ups, machinery blocks
 static var mats := {}
+var kind := 0; var K := 1.          # which hull, and how big its fittings and explosions are next to the cruiser's
 var D: Dictionary; var N: Array; var C := 5.0; var S := 1.0; var big := false; var cls := 0
 var nx := 1; var ny := 1; var nz := 1
 var tab: Dictionary; var alive := PackedByteArray(); var ver := -1
@@ -13,6 +16,7 @@ var lamp: OmniLight3D; var hull: Node3D; var skins: Array = []; var shell: MeshI
 var guts: Array[MultiMeshInstance3D] = []; var seen := {}; var blocks: Array[MultiMesh] = []; var mods: Array = []; var throttle := 0.0
 var sound: ShaderMaterial; var known := {}               # sound: the hull material for slices without holes
 const WHOLE := "res://shaders/ship_whole.gdshader"; const HURT := "res://shaders/ship_hurt.gdshader"
+var marks: Array = []; var mark_t := 0.; var after := 0.; var parted := -1.; var cut: Array = []          # marks: glowing spots on the armour; after: the gun still hot; cut: the pieces of a broken ship
 var pods: Array = []; var fld := 0.0; var coil := 0.0; var kick := 0.0
 
 static func load_parts() -> void:
@@ -35,7 +39,7 @@ static func make_mat(tile: float) -> ShaderMaterial:
 	return m
 
 static func holo(c: int, tint: Color) -> MeshInstance3D:      ## translucent hull: own phantoms, predicted positions
-	var m := MeshInstance3D.new(); m.mesh = parts[("Titan" if c == 1 else "Hull") + ("_far" if Gfx.touch else "")]; m.material_override = mats.holo if c == 1 else mats.holo_small
+	var m := MeshInstance3D.new(); m.mesh = parts[BODY[c] + ("_far" if Gfx.lean or c > 1 else "")]; m.material_override = mats.holo if c == 1 else mats.holo_small
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.set_instance_shader_parameter("tint", tint); return m
 
 static func v3(a) -> Vector3: return Vector3(a[0], a[1], a[2])
@@ -44,7 +48,7 @@ func cell_pos(i: int) -> Vector3:          # local, Godot axes
 	return Vector3(i / (nz * ny) + .5 - nx * .5, i % nz + .5 - nz * .5, -((i / nz) % ny + .5 - ny * .5)) * C
 
 func setup(design: Dictionary) -> void:
-	load_parts(); D = design; N = D.n; nx = int(N[0]); ny = int(N[1]); nz = int(N[2]); C = D.get("cell", 5.0); S = C / 5.0; big = C > 40.; cls = 1 if big else int(D.get("k", D.get("c", 0)))
+	load_parts(); D = design; N = D.n; nx = int(N[0]); ny = int(N[1]); nz = int(N[2]); C = D.get("cell", 5.0); S = C / 5.0; big = C > 40.; cls = 1 if big else int(D.get("k", D.get("c", 0))); kind = kind_of(D); K = [1., 9., .6, 2.][kind]
 	prepare(D); prepared(D, true)
 	tab = tables[D.name]; alive = tab.base.duplicate()
 	for z in nz:
@@ -54,15 +58,15 @@ func setup(design: Dictionary) -> void:
 	for g in D.get("gone", []): for j in tab.near.get(int(g), []): bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2] = 0
 	if D.has("gone"): for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
 	dirty.resize(nz); vol.create(Image.FORMAT_RG8, nx, ny, nz, false, img)
-	mat = make_mat(230.0 if big else 26.0); mat.shader = load(HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
+	mat = make_mat([26., 230., 20., 60.][kind]); mat.shader = load(HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
 	sound = mat.duplicate(); sound.shader = load(WHOLE); hull = Node3D.new(); add_child(hull)
-	var hn := "Titan_%d" if big else "Hull_%d"; var hk := 0
+	var hn: String = BODY[kind] + "_%d"; var hk := 0
 	while parts.has(hn % hk): var hs := MeshInstance3D.new(); hs.mesh = parts[hn % hk]; hull.add_child(hs); _skin(hs, hn % hk); hk += 1
 	for k in 8 if big else 3:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = parts["Tile%d" % k] if big else parts["Guts%d" % k]
-		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mats.block if big else mats.turret; add_child(mi); guts.append(mi)
+		var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.material_override = mats.block if big else mats.turret; add_child(mi); guts.append(mi); if Gfx.lean: mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if big: _titan(); if D.get("opt", []).size() == 8: _big_kit(D.opt)
-	var rad := []; var cox := []; var boosted: bool = not big and D.has("opt") and int(D.opt[2]) == 1
+	var rad := []; var cox := []; var boosted: bool = not big and D.get("opt", []).size() == 4 and int(D.opt[2]) == 1
 	for i in D.mods.size():
 		var d: Dictionary = D.mods[i]; var c := Net.g(d.c)
 		match d.type:
@@ -70,12 +74,14 @@ func setup(design: Dictionary) -> void:
 				if big: _battery(i, d)
 				else: _turret(i, d)
 			"pd": _pd(i, d)
-			"magazine": if String(d.name).begins_with("TORP") and not big: _pod(d, [[-31, 0, 8], [-31, 4.2, 8], [-28, 6.4, 5], [-27, 7.4, 0], [-21, 7.4, 2], [-17, 7.4, 0], [11, 7.4, 4], [12.4, 7.4, 2], [18, 7.4, 17], [19, 7., 2], [25, 5.4, 2], [29, 3., 8], [31, 0, 8]])
-			"capacitor": if d.name in ["CAP_L", "CAP_R"]: _pod(d, [[-46, 0, 8], [-46, 5.2, 1], [-43, 7.2, 1], [-34, 7.2, 24], [-31, 7.2, 0], [-19, 7.2, 24], [-16, 7.2, 0], [-4, 7.2, 24], [-1, 7.2, 2], [11, 7.2, 24], [14, 7.2, 0], [26, 7.2, 24], [29, 7.2, 1], [38, 5.2, 5], [46, 3.4, 8], [46, 0, 8]])
+			"magazine": if String(d.name).begins_with("TORP") and kind == 0: _pod(d, [[-31, 0, 8], [-31, 4.2, 8], [-28, 6.4, 5], [-27, 7.4, 0], [-21, 7.4, 2], [-17, 7.4, 0], [11, 7.4, 4], [12.4, 7.4, 2], [18, 7.4, 17], [19, 7., 2], [25, 5.4, 2], [29, 3., 8], [31, 0, 8]])
+			"capacitor": if d.name in ["CAP_L", "CAP_R"] and kind == 0: _pod(d, [[-46, 0, 8], [-46, 5.2, 1], [-43, 7.2, 1], [-34, 7.2, 24], [-31, 7.2, 0], [-19, 7.2, 24], [-16, 7.2, 0], [-4, 7.2, 24], [-1, 7.2, 2], [11, 7.2, 24], [14, 7.2, 0], [26, 7.2, 24], [29, 7.2, 1], [38, 5.2, 5], [46, 3.4, 8], [46, 0, 8]])
 			"launcher": _launcher(d)
 			"radiator": if big and not c.x in rad: rad.append(c.x)
 			"coil": if not c.x in cox: cox.append(c.x)
-			"engine": if not big: _plume(i, Vector3(-141 if not boosted else -149, c.y, c.z), 6.2 if not boosted else 7.6, 15. if not boosted else 20., 8)
+			"engine":
+				if kind > 1: _nozzle(i, d)
+				elif not big: _plume(i, Vector3(-141 if not boosted else -149, c.y, c.z), 6.2 if not boosted else 7.6, 15. if not boosted else 20., 8)
 			"rcs":
 				var p := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = .8 * S; cy.bottom_radius = 5. * S; cy.height = 1.; cy.cap_top = false; cy.cap_bottom = false; cy.radial_segments = 12
 				p.mesh = cy; p.material_override = mats.plume; p.set_meta("m", i); p.set_meta("at", c); p.visible = false; p.set_instance_shader_parameter("tint", Vector3(.75, .85, 1.)); p.set_instance_shader_parameter("gain", .55); add_child(p); puffs.append(p)
@@ -88,12 +94,36 @@ func setup(design: Dictionary) -> void:
 			m.set_instance_shader_parameter("dir", 1. if i % 2 else -1.); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.visible = false; add_child(m); coils.append(m)
 		shell = MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1; sp.height = 2; sp.radial_segments = 96; sp.rings = 48; shell.mesh = sp; shell.material_override = mats.warp; shell.scale = Vector3(5400, 3000, 3000); shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; shell.visible = false; add_child(shell)
 	elif D.has("opt") and cls == 0: _kit(D.opt)
-	if cls > 1: _look("livery", Vector3(.5, .012, .012) if cls == 2 else Vector3(.10, .05, .34))
 	for g in D.get("gone", []): _pierce(int(g))
 	_seen(); var bow: float = D.get("bow", 160.) if not big else 3500.
-	lamp = OmniLight3D.new(); lamp.position = Vector3(-4300 if big else -165, 0, 0); lamp.omni_range = 190 * S; lamp.light_color = Color(.5, .7, 1); lamp.light_energy = 0; add_child(lamp)
+	lamp = OmniLight3D.new(); lamp.position = Vector3(-LEN[kind] * .5 - (300. if big else 15. * S), 0, 0); lamp.omni_range = 190 * S; lamp.light_color = Color(.5, .7, 1); lamp.light_energy = 0; add_child(lamp)
 	muzzle = FX.glow(Color(.5, .75, 1, 0)); muzzle.position = Vector3(bow - 10, 0, 0); muzzle.scale = Vector3.ONE * 40 * S; add_child(muzzle)
-	muzzle_light = OmniLight3D.new(); muzzle_light.position = Vector3(bow - 4, 0, 0); muzzle_light.omni_range = 160 * S; muzzle_light.light_color = Color(.6, .8, 1); muzzle_light.light_energy = 0; add_child(muzzle_light)
+	_fitout(); muzzle_light = OmniLight3D.new(); muzzle_light.position = Vector3(bow - 4, 0, 0); muzzle_light.omni_range = 160 * S; muzzle_light.light_color = Color(.6, .8, 1); muzzle_light.light_energy = 0; add_child(muzzle_light)
+
+# ---- running lights, a turning aerial and the number on the side: tied to the hull, gone with it
+var lights: Array = []; var aerial: Node3D; var fitout: Node3D; static var count := 0
+func edge(fx_: float, d: Vector3) -> Vector3:                  ## where the hull ends that way, at this share of the length from the stern
+	var x := clampi(int(fx_ * nx), 0, nx - 1); var best := Vector3.ZERO; var far := -1.
+	for k in range(maxi(0, x - 1), mini(nx, x + 2)): for i in range(k * ny * nz, (k + 1) * ny * nz):
+		if tab.cells[i] == 97: continue
+		var p := cell_pos(i); var off := absf(p.y if absf(d.z) > .5 else p.z); var v := p.dot(d) - off * .6; if v > far: far = v; best = p
+	return best + d * C * .8
+func _fitout() -> void:
+	fitout = Node3D.new(); add_child(fitout); count += 1
+	for q in [[.46, Vector3.BACK, Color(.15, 1., .35), 0], [.46, Vector3.FORWARD, Color(1., .10, .06), 0], [.30, Vector3.UP, Color(1., 1., 1.), 1], [.30, Vector3.DOWN, Color(1., 1., 1.), 1], [.92, Vector3.UP, Color(1., .75, .45), 2], [.10, Vector3.UP, Color(1., .10, .06), 2]]:
+		var g := FX.glow(Color(q[2], 0.)); g.position = edge(q[0], q[1]) + q[1] * C * .25; g.scale = Vector3.ONE * (11. * minf(S, 1.6) if not big else 150.); fitout.add_child(g); lights.append([g, q[2], q[3], g.scale.x])
+	aerial = Node3D.new(); fitout.add_child(aerial); aerial.position = edge(.74, Vector3.UP); var z := S if not big else 9.
+	for b in [[Vector3(.8, 5, .8), Vector3(0, 2.5, 0)], [Vector3(1.2, 3., 13.), Vector3(.4, 5.6, 0)], [Vector3(2.6, .5, .5), Vector3(1.6, 5.6, 0)]]: var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = b[0] * z; m.mesh = bm; m.position = b[1] * z; m.material_override = mats.hatch; aerial.add_child(m)
+	if kind > 1: return
+	var p := edge(.62 if not big else .74, Vector3.BACK); if big: p.y = 330.
+	for q in [mat, sound]: q.set_shader_parameter("tex_mark", load("res://textures/marks/n%d.png" % (count % 12))); q.set_shader_parameter("mark", Vector3(p.x, p.y, 27. if not big else 560.))
+func hostile() -> void: if cls > 1: _look("livery", Vector3(.5, .012, .012) if cls == 2 else Vector3(.10, .05, .34))          ## the enemy flies these two in its own colours
+func _lamps(alive_: bool, dark: bool, away: float) -> void:
+	fitout.visible = alive_ and parted < 0. and away < 60000. * S; if not fitout.visible: return
+	var t := Net.now() + float(get_instance_id() % 97) * .1; aerial.rotation.y = fposmod(t * (1.3 if not big else .5), TAU)
+	for l in lights:
+		var k: float = 1. if l[2] == 0 else (1. if fposmod(t, 1.6) < .06 or absf(fposmod(t, 1.6) - .2) < .03 else 0.) * 2.6 if l[2] == 1 else .25 + .75 * pow(.5 + .5 * sin(t * 2.2), 4.); if dark: k *= .0 if l[2] != 1 else 1.
+		l[0].set_instance_shader_parameter("tint", Color(l[1], k * 2.2)); l[0].scale = Vector3.ONE * maxf(l[3], away * .0022)
 
 func _skin(m: MeshInstance3D, piece := "") -> Dictionary:
 	## a piece of hull: drawn with the cheaper material until something near it breaks. piece: name of the mesh, if it can be split finer
@@ -192,6 +222,10 @@ func _plume(i: int, at: Vector3, r0: float, r1: float, rings: int) -> void:
 	var p := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = r0; cy.bottom_radius = r1; cy.height = 1.; cy.cap_top = false; cy.cap_bottom = false; cy.radial_segments = 32; cy.rings = rings
 	p.mesh = cy; p.material_override = mats.plume; p.set_meta("m", i); p.set_meta("at", at); add_child(p); plumes.append(p)
 
+const JETS := {"ENG_L": [-91.5, 9.4, 14., .8], "ENG_R": [-91.5, 9.4, 14., .8], "ENG_U": [-81.5, 3.2, 5., .35], "ENG_D": [-81.5, 3.2, 5., .35], "ENG_M": [-349., 25., 44., 2.2], "ENG_A": [-315., 8.6, 14., .9], "ENG_B": [-315., 8.6, 14., .9], "ENG_C": [-315., 8.6, 14., .9], "ENG_D3": [-315., 8.6, 14., .9]}
+func _nozzle(i: int, d: Dictionary) -> void:                   ## where the bell of this engine ends, how wide it is, how wide and long its flame
+	var j: Array = JETS[String(d.name) + ("3" if kind == 3 and d.name == "ENG_D" else "")]; var c := Net.g(d.c); _plume(i, Vector3(j[0], c.y, c.z), j[1], j[2], 8); plumes[-1].set_meta("len", j[3])
+
 func _root(d: Dictionary, lift: float) -> Node3D:
 	var n := Net.g(d.n); var side := Net.g(v3(d.n).cross(Vector3(1, 0, 0)).normalized()); var r := Node3D.new(); r.transform = Transform3D(Basis(n.cross(-side), n, -side).orthonormalized(), Net.g(d.c) + n * lift); add_child(r); return r
 
@@ -204,7 +238,7 @@ func _gun(i: int, d: Dictionary, lift: float, py: Vector3, set_: Array, m: Shade
 	return t
 
 func _turret(i: int, d: Dictionary) -> void:
-	var t := _gun(i, d, 1.15, Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; turrets.append(t)
+	var k: float = [1., 1., .55, 1.45][kind]; var t := _gun(i, d, 1.15 * k if kind == 0 else 0., Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; t.root.basis = t.root.basis.scaled_local(Vector3.ONE * k); turrets.append(t)
 
 func _battery(i: int, d: Dictionary) -> void:
 	turrets.append(_gun(i, d, 0., Vector3(0, D.pivot, 0), [["BBase", 0, 0.], ["BHouse", 1, 0.], ["BGun", 2, 0.]], mats.battery))
@@ -214,7 +248,7 @@ func _pd(i: int, d: Dictionary) -> void:
 		var t := _gun(i, d, 0., Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; t.tip = 27.; pds[i] = t
 		for m in t.meshes: m.visibility_range_end = 7000.
 	else:
-		var root := _root(d, 2.2); var yaw := Node3D.new(); root.add_child(yaw); var pitch := Node3D.new(); pitch.position.y = 1.7; yaw.add_child(pitch); var b := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 1.5; c.bottom_radius = 2.; c.height = 1.8; b.mesh = c; b.material_override = mats.steel; root.add_child(b)
+		var root := _root(d, 2.2 if kind == 0 else .4); root.basis = root.basis.scaled_local(Vector3.ONE * [1., 1., .6, 1.7][kind]); var yaw := Node3D.new(); root.add_child(yaw); var pitch := Node3D.new(); pitch.position.y = 1.7; yaw.add_child(pitch); var b := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 1.5; c.bottom_radius = 2.; c.height = 1.8; b.mesh = c; b.material_override = mats.steel; root.add_child(b)
 		var s := MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1.4; sp.height = 2.8; s.mesh = sp; s.material_override = mats.hatch; pitch.add_child(s); var l := MeshInstance3D.new(); var lc := CylinderMesh.new(); lc.top_radius = .7; lc.bottom_radius = .8; lc.height = 1.2; l.mesh = lc; l.material_override = mats.lens; l.rotation.z = -PI / 2; l.position.x = 1.3; pitch.add_child(l)
 		pds[i] = {m = i, root = root, yaw = yaw, pitch = pitch, meshes = [], dead = false, tip = 2.}
 
@@ -383,6 +417,37 @@ func _block(b: Array, up: bool) -> void:
 	var s: PackedFloat32Array = tab.blocks[b[0]]; var o: int = b[1] * 12
 	blocks[b[0]].set_instance_transform(b[1], Transform3D(Basis(Vector3(s[o], s[o + 4], s[o + 8]), Vector3(s[o + 1], s[o + 5], s[o + 9]), Vector3(s[o + 2], s[o + 6], s[o + 10])) if up else Basis.from_scale(Vector3.ONE * .001), Vector3(s[o + 3], s[o + 7], s[o + 11])))
 
+func mark(p: Vector3, k: float) -> void:           ## where a shell struck: hot at first, a scar afterwards
+	var r := clampf(5.5 * k, 4., 13. * S); for q in marks: if q[0].distance_to(p) < r * .5: q[1] = 1.; q[2] = minf(q[2] * 1.12, 16. * S); return
+	if marks.size() >= (3 if Gfx.lite else 6): marks.pop_front()
+	marks.append([p, 1., r])
+
+func _marks(dt: float) -> void:
+	if marks.is_empty() or (mark_t > 9. and not marks.any(func(q): return q[1] > .99)): return
+	mark_t = 0. if marks.any(func(q): return q[1] > .99) else mark_t + dt; var h := PackedVector4Array(); var w := PackedFloat32Array()
+	for q in marks: q[1] *= exp(-dt / 2.6); h.append(Vector4(q[0].x, q[0].y, q[0].z, q[1])); w.append(q[2])
+	h.resize(6); w.resize(6); for i in range(marks.size(), 6): w[i] = 1.
+	for m in [mat, sound]: m.set_shader_parameter("hits", h); m.set_shader_parameter("hitr", w); m.set_shader_parameter("hitn", marks.size())
+
+func part(x: float) -> void:                       ## the back is broken: the pieces drift away from each other
+	if parted >= 0.: return
+	parted = 0.; var L := nx * C; var e := [-1e9, clampf(x, -L * .25, L * .2), clampf(x, -L * .25, L * .2) + L * randf_range(.2, .3), 1e9]
+	for i in [1, 2]: for a in 3: marks.append([Vector3(e[i], 0, 0) + Vector3(0, cos(a * 2.1 + i), sin(a * 2.1 + i)) * 14. * S * (2.5 if big else 1.), 1.8, 22. * S])
+	marks = marks.slice(-6); for i in 3: var lo: float = maxf(e[i], -L * .5); var hi: float = minf(e[i + 1], L * .5); cut.append([e[i], e[i + 1], Vector3((lo + hi) * .5, 0, 0), Vector3([-.05, 0., .06][i] * L, randf_range(-.02, .02) * L, randf_range(-.02, .02) * L), Vector3(randf() - .5, randf() - .5, randf() - .5).normalized() * randf_range(.10, .28)])
+
+func _apart(dt: float) -> void:
+	if parted < 0.: return
+	parted += dt; var k := 1. - exp(-parted / 11.); var G := []
+	_look("wreck", clampf(parted * .2, 0., .55)); for c in cut: var B := Basis(c[4].normalized(), c[4].length() * k * 2.2); G.append(Transform3D(B, c[2] + c[3] * k * 3. - B * c[2]))
+	for m in skins.map(func(s): return s.m) + turrets.map(func(t): return t.root) + pds.values().map(func(t): return t.root):
+		if not m.has_meta("at0"): m.set_meta("at0", m.transform); m.set_meta("mid", (m.transform * m.mesh.get_aabb().get_center()).x if m is MeshInstance3D and m.mesh else m.position.x)
+		for i in 3: if m.get_meta("mid") >= cut[i][0] and m.get_meta("mid") < cut[i][1]: m.transform = G[i] * m.get_meta("at0")
+
+func whole() -> void:                              ## a new ship under the same number
+	if parted >= 0.: for m in skins.map(func(s): return s.m) + turrets.map(func(t): return t.root) + pds.values().map(func(t): return t.root): if m.has_meta("at0"): m.transform = m.get_meta("at0")
+	if parted >= 0.: _look("wreck", 0.)
+	parted = -1.; cut = []; marks = []; for m in [mat, sound]: m.set_shader_parameter("hitn", 0)
+
 func _send() -> void:
 	for z in nz: if dirty[z]: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z]); dirty[z] = 0
 	vol.update(img)
@@ -406,12 +471,13 @@ func _guts(ch: Array) -> void:
 			if big:
 				var u := (cell_pos(j + seen[j]) - p).normalized(); if absf(u.x) + absf(u.y) + absf(u.z) > 1.5: u = Vector3.UP
 				var x := Vector3.RIGHT if absf(u.x) < .5 else Vector3.UP; x = x.rotated(u, h % 4 * PI / 2); mm.set_instance_transform(i, Transform3D(Basis(x, u, x.cross(u)).scaled(Vector3.ONE * .78), p + u * 8)); continue
-			var r := Vector2(p.y, p.z); r = r.limit_length(maxf(0, r.length() - 1.6)); mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, h % 4 * PI / 2).scaled(Vector3.ONE * .93), Vector3(p.x, r.x, r.y)))
+			var r := Vector2(p.y, p.z); r = r.limit_length(maxf(0, r.length() - 1.6 * S)); mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, h % 4 * PI / 2).scaled(Vector3.ONE * .93 * S), Vector3(p.x, r.x, r.y)))
 
 # ------------------------------------------------------------------ every frame
 func update(dt: float, st: Dictionary, away := 0.) -> void:
 	## away: distance to the camera, if known
 	throttle = st.get("thr", 0.0); var firing := st.get("spool", 0.0) as float; var full: float = D.get("spool", 3.0); var ch := 0. if firing <= 0 or not D.get("has", {}).get("spinal", 1) else clampf(1. - firing / full, 0, 1) + .1
+	_lamps(st.get("alive", 1) != 0, st.get("dark", 0.) > 0., away); after = maxf(0., after - dt * .45); ch = maxf(ch, after * after * 1.3); _marks(dt); _apart(dt); if parted >= 0. and st.get("alive", 0): whole()
 	if st.has("mods"): mods = st.mods
 	for x in [["drive", .012 + throttle], ["heat", st.get("heat", 0.0)], ["charge", ch]]:
 		_look(x[0], x[1])
@@ -424,7 +490,7 @@ func update(dt: float, st: Dictionary, away := 0.) -> void:
 		elif mods[i][0] <= 0 or not mods[i][1] or not _any(i): on = 0
 		p.visible = on > .01; total += on
 		if p.visible:
-			var L := (50. + 190. * on) * (28. if big else 1.); var a: Vector3 = p.get_meta("at")
+			var L := (50. + 190. * on) * (28. if big else float(p.get_meta("len", 1.))); var a: Vector3 = p.get_meta("at")
 			p.transform = Transform3D(Basis(Vector3(0, 1, 0), Vector3(L, 0, 0), Vector3(0, 0, -1)), a - Vector3(L * .5, 0, 0)); p.set_instance_shader_parameter("power", .35 + on)
 	lamp.light_energy = total * (20. if big else 5.)
 	muzzle.set_instance_shader_parameter("tint", Color(.5, .75, 1, ch * 3. * (.7 + randf() * .5))); muzzle.visible = ch > 0
@@ -484,7 +550,7 @@ func fire(module: int) -> Array:
 		if t.m != module: continue
 		var k: int = t.next; t.next = (k + 1) % t.guns.size(); t.rec[k] = 9. if big else 1.5
 		var x: Transform3D = transform * t.root.transform * t.yaw.transform * t.pitch.transform
-		return [x * Vector3(190. if big else 27., 0, t.guns[k].position.z), x.basis.x]
+		return [x * Vector3(190. if big else 27., 0, t.guns[k].position.z), x.basis.x.normalized()]
 	return []
 
 func laser(module: int, at: Vector3) -> Vector3:

@@ -6,18 +6,19 @@ var net := Net.new(); var sfx := Sfx.new(); var fx: FX; var hud: Hud; var inside
 var cam := Camera3D.new(); var zoom_cam := Camera3D.new(); var zoom := SubViewport.new()
 var ships := {}; var st := {}; var logs: Array = []
 var yaw := .5; var pitch := .25; var dist := 520.; var dist_now := 900.; var shake := 0.; var want := 0.; var white := 0.; var was_lvl := 0; var was_spool := 0.; var frame_no := 0.; var started := false
-var env: Environment; var sun := DirectionalLight3D.new(); var U := 1.; var my_id := -1; var ph := {}; var ghosts: Array = []; var title := [null, null]; var fades: Array = []; var tick_t := 0.; var beep_t := 0.; var rush := 0.; var helm := Vector2.ZERO; var thr_t := 0.; var thr_sent := 0.; var was_bow := 0.; var tipped := false; var was_tgt := -1; var killed := -1; var was_warp := 0.; var aimed := {}; var stars := {}
+var env: Environment; var sun := DirectionalLight3D.new(); var U := 1.; var my_id := -1; var ph := {}; var ghosts: Array = []; var title := [null, null, null, null]; var fades: Array = []; var tick_t := 0.; var beep_t := 0.; var rush := 0.; var helm := Vector2.ZERO; var thr_t := 0.; var thr_sent := 0.; var was_bow := 0.; var tipped := false; var was_tgt := -1; var killed := -1; var was_warp := 0.; var aimed := {}; var stars := {}
 
 func _ready() -> void:
+	if OS.get_cmdline_user_args().size(): get_window().unfocusable = true          # a test run neither takes the keyboard from a game being played nor hears its keys
 	Gfx.start(); Interior.globals(); ShipView.load_parts(); add_child(net); add_child(sfx); fx = FX.new(); add_child(fx)
 	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680); get_window().content_scale_factor = TouchUI.scale_for(get_window()) if Gfx.touch else 1.; if Gfx.touch: get_window().size_changed.connect(func(): Gfx.apply.call_deferred(self); get_window().content_scale_factor = TouchUI.scale_for(get_window())); Input.emulate_touch_from_mouse = not OS.has_feature("mobile")
 	sun.look_at_from_position(SUN * 10, Vector3.ZERO); sun.light_energy = 3.4; sun.light_color = Color(1, .95, .87); sun.light_angular_distance = .3; sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = .08; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .45; add_child(sun)
 	add_child(space); space.main = self; fill.look_at_from_position(Vector3(.62, -.52, -.59) * 10, Vector3.ZERO); fill.light_energy = .26; fill.light_color = Color(.52, .69, 1); fill.light_specular = .3; add_child(fill)
-	env = Environment.new(); var sky := Sky.new(); sky.sky_material = space.sky; sky.radiance_size = Sky.RADIANCE_SIZE_256; sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	env = Environment.new(); var sky := Sky.new(); sky.sky_material = space.sky; sky.radiance_size = Sky.RADIANCE_SIZE_256; sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL if Gfx.lean else Sky.PROCESS_MODE_QUALITY
 	env.background_mode = Environment.BG_SKY; env.sky = sky; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.55, .68, .9); env.ambient_light_energy = .2; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.15; env.glow_enabled = true; env.glow_intensity = .55; env.glow_strength = 1.; env.glow_bloom = 0.; env.glow_hdr_threshold = 1.1; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.ssao_enabled = not Gfx.touch; env.ssao_radius = 5.; env.ssao_intensity = 2.2; env.ssao_power = 1.4; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.06
+	env.ssao_enabled = not Gfx.lean; env.ssao_radius = 5.; env.ssao_intensity = 2.2; env.ssao_power = 1.4; env.adjustment_enabled = true; env.adjustment_contrast = 1.08; env.adjustment_saturation = 1.06
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	for c in [cam, zoom_cam]: c.near = 2.; c.far = 3e5; c.fov = 50
 	add_child(cam); cam.current = true; cam.cull_mask = 5          # layer 2: predictions, only on the target screen
@@ -32,6 +33,11 @@ func _ready() -> void:
 	if a.has("--bench"): var d9: Node = load("res://tests/bench.gd").new(); d9.main = self; add_child(d9)
 	if a.has("--trip"): var dT: Node = load("res://tests/trip.gd").new(); dT.main = self; add_child(dT)
 	if a.has("--load"): var dL: Node = load("res://tests/load.gd").new(); dL.main = self; add_child(dL)
+	if a.has("--stage"): var dG: Node = load("res://tests/stage.gd").new(); dG.main = self; add_child(dG)
+	if a.has("--warp"): var dW: Node = load("res://tests/warp.gd").new(); dW.main = self; add_child(dW)
+	if a.has("--shots"): var dT: Node = load("res://tests/shots.gd").new(); dT.main = self; add_child(dT)
+	if a.has("--stairs"): var dS: Node = load("res://tests/stairs.gd").new(); dS.main = self; add_child(dS)
+	if a.has("--view"): var dV: Node = load("res://tests/view.gd").new(); dV.main = self; add_child(dV)
 	if a.has("--quit"): var dQ: Node = load("res://tests/quit.gd").new(); dQ.main = self; add_child(dQ)
 	if a.has("--sky"): var dS: Node = load("res://tests/sky.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())
@@ -42,43 +48,70 @@ func _ready() -> void:
 	if a.has("--strike"): var d4: Node = load("res://tests/strike.gd").new(); d4.main = self; add_child(d4)
 	if a.has("--dock"): var d7: Node = load("res://tests/dock.gd").new(); d7.main = self; add_child(d7)
 	if a.has("--inside"): var d8: Node = load("res://tests/inside.gd").new(); d8.main = self; add_child(d8)
+	if a.has("--wc"): var dW: Node = load("res://tests/wc.gd").new(); dW.main = self; add_child(dW)
+	if a.has("--decks"): var d12: Node = load("res://tests/decks.gd").new(); d12.main = self; add_child(d12)
 	if a.has("--doors"): var dD: Node = load("res://tests/doors.gd").new(); dD.main = self; add_child(dD)
 	if a.has("--hands"): var dH: Node = load("res://tests/touch.gd").new(); dH.main = self; add_child(dH)
 	if a.has("--screens"): var dC: Node = load("res://tests/screens.gd").new(); dC.main = self; add_child(dC)
 	if a.has("--refits"): add_child(load("res://tests/refits.gd").new())
 	if a.has("--pick"): var d6: Node = load("res://tests/pick.gd").new(); d6.main = self; add_child(d6)
+	if a.has("--hulls"): var dH: Node = load("res://tests/hulls.gd").new(); dH.main = self; add_child(dH)
 	if a.has("--helm"): var d5: Node = load("res://tests/helm.gd").new(); d5.main = self; add_child(d5)
 	if a.has("--aim"): var d3: Node = load("res://tests/aim.gd").new(); d3.main = self; add_child(d3)
 
 func show_title(c: int) -> void:
-	for i in 2: title[i].visible = i == c
+	if not title[c]: var v := ShipView.new(); add_child(v); v.setup(JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % Net.TITLE[c]))); title[c] = v
+	for i in title.size(): if title[i]: title[i].visible = i == c
 	set_size(c)
 
 func show_refit(d: Dictionary) -> void:     ## the title ship, rebuilt with the parts just chosen
-	var i := 1 if int(d.k) == 1 else 0; title[i].queue_free(); var v := ShipView.new(); add_child(v); v.setup(d); title[i] = v; show_title(i)
+	var i := ShipView.kind_of(d); if title[i]: title[i].queue_free()
+	var v := ShipView.new(); add_child(v); v.setup(d); title[i] = v; show_title(i)
+
+# ---- the camera: following a shot, looking at a kill, photographs
+var title_k := 0.; var title_c := 0.; var photo := false; var chase := -1; var chase_t := 0.; var chase_at := [Vector3.ZERO, Vector3.RIGHT]; var kill := [-1, -9.]; var held := {}         # held: when each ship was last our target, for the news of a kill comes after the lock is gone
+func shown() -> Dictionary:                 ## what the target view looks at: for a moment the ship we have just destroyed
+	if Net.now() - kill[1] < 5.: for t in st.trk: if int(t.i) == kill[0] and t.has("rot"): return t
+	return target()
+func follow_shot() -> void:
+	if chase >= 0: chase = -1; return
+	var best := -1; for g in st.pr: if g[7] == 1 and g[8] > 0: best = int(g[0])
+	if best < 0:
+		for g in st.ms: if g[11] < 1: best = maxi(best, int(g[0]) + 1000000)
+	if best < 0: say("따라갈 탄이 없습니다. 주포, 어뢰, 미사일을 쏜 뒤에 누르세요"); return
+	chase = best; chase_t = Net.now()
+func _chase(q: Vector3, v: Vector3) -> void: chase_at = [q, v.normalized() if v.length() > 1. else chase_at[1]]; chase_t = Net.now()
+func set_photo(v: bool) -> void:
+	photo = v; hud.visible = not v
+	if v: hud.toast("사진 모드    끌기와 휠로 구도를 잡고 Enter로 저장, O로 나가기")
+var pics := ""                              ## where photographs go; empty: the Pictures folder
+func snap() -> void:
+	hud.untoast(); await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw; var d := pics if pics else OS.get_system_dir(OS.SYSTEM_DIR_PICTURES) + "/SpaceWarship"; DirAccess.make_dir_recursive_absolute(d); var p := d + "/" + Time.get_datetime_string_from_system().replace(":", "-") + ".png"; var e := get_viewport().get_texture().get_image().save_png(p); hud.toast("저장했습니다    " + p if e == OK else "저장하지 못했습니다"); sfx.play("click")
 
 func _around(dt: float) -> void:            ## where in the universe we are, and what light falls on us there
+	space.moved = (st.me.vel + hud.nav.flow) * dt if st.has("me") else Vector3.ZERO; space.rocks.U = U
 	if st.has("nav"): var v: Dictionary = st.nav; space.ahead = int(v.di) if v.d == "p" else -1; space.update(dt, int(v.sy), v.at, v.mt / maxf(1, v.mf) if v.md == 4 else 0., int(v.gl) if v.md == 4 else -1, v.mt / maxf(1, v.mf) if v.md == 3 else 0., int(v.get("fo", 2)), int(v.gl) if v.md == 3 else -1)
 	else: space.update(dt, 0, Space.arena())
+	var neb: Color = Space.systems[space.sys].get("tint", Color.WHITE) if space.pk_ > .01 else Color.WHITE; env.ambient_light_color = Color(.55, .68, .9).lerp(neb, .7 * space.pk_); env.ambient_light_energy = .2 + .34 * space.pk_ + .16 * (1. - clampf(sun_e, 0., 1.))
 	SUN = space.sun_dir; sun.look_at_from_position(SUN * 10, Vector3.ZERO, Vector3.UP if absf(SUN.y) < .95 else Vector3.RIGHT); sun_e = lerpf(sun_e, space.sun_k, 1 - exp(-dt * 3)); sun.light_energy = 3.4 * sun_e; sun.light_color = space.sun_col * Color(1, .97, .92)
 	var d: Vector3 = space.shine_dir; fill.look_at_from_position(d * 10, Vector3.ZERO, Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT); var c: Color = space.shine; var e := maxf(c.r, maxf(c.g, c.b)); fill.light_energy = .17 + e; fill.light_color = Color(.52, .69, 1).lerp(c / maxf(e, 1e-3), clampf(e * 6, 0, 1))
 
 func set_size(c: int) -> void:              ## everything that depends on how big our ship is
-	U = [1., 15.][c]; fx.U = U; dist = 520. * U * (1.25 if c else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c == 0 else .12; sun.shadow_normal_bias = 1.5 if c == 0 else 2.5
-	env.ssao_radius = 5. if c == 0 else 60.; cam.near = 2. if c == 0 else 12.
+	U = [1., 15., .62, 2.2][c]; fx.U = U; dist = 520. * U * (1.25 if c == 1 else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c != 1 else .12; sun.shadow_normal_bias = 1.5 if c != 1 else 2.5
+	env.ssao_radius = [5., 60., 3.5, 11.][c]; cam.near = [2., 12., 1.5, 3.][c]
 
-func play(host: String, who: String, spawn: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0], trip := "") -> void: net.start(host, who, spawn, bots, port, c, foe, opt if opt.size() == (8 if c == 1 else 4) else [], trip)
+func play(host: String, who: String, spawn: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0], trip := "") -> void: net.start(host, who, spawn, bots, port, c, foe, opt if c < 2 and opt.size() == (8 if c == 1 else 4) else [], trip)
 
 func _joined() -> void:
 	started = true; hud.enter()
 	for v in title: if is_instance_valid(v): v.queue_free()
-	set_size(1 if net.is_big(net.cls.get(net.me, 0)) else 0)
+	set_size(net.kind(net.cls.get(net.me, 0)))
 	var f := Net.gq(net.last().me.q) * Vector3.RIGHT; look(f); dist_now = dist * 2.6; st = net.state()
 	if st.has("nav") and st.nav.hb >= 0: look(Space.off(Space.systems[int(st.nav.sy)].sites[int(st.nav.hb)].p, st.nav.at) + Vector3(0, -2500, 0))          # the harbour, with its world behind it
 
 func _refitted(_c: int) -> void:            ## a new ship at the berth
 	st = net.state(); if ships.has(my_id): ships[my_id].queue_free(); ships.erase(my_id)
-	set_size(1 if int(net.design.get("k", 0)) == 1 else 0); hud.enter(); hud.berth(true); say("개조를 마쳤습니다", Color(.5, 1, .6))
+	set_size(ShipView.kind_of(net.design)); hud.enter(); hud.berth(true); say("개조를 마쳤습니다", Color(.5, 1, .6))
 
 func look(d: Vector3) -> void: d = d.normalized(); yaw = atan2(-d.z, d.x); pitch = asin(clampf(d.y, -1, 1))
 func fwd() -> Vector3: return Vector3(cos(pitch) * cos(yaw), sin(pitch), -cos(pitch) * sin(yaw))
@@ -91,9 +124,9 @@ func _process(dt: float) -> void:
 	Gfx.watch(self, dt); frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
 	st = net.state() if started else {}; _around(dt)
 	if st.is_empty():
-		yaw = -.95 + sin(Net.now() * .05) * .25; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * 110 * U * 1.25; cam.look_at_from_position(-f0 * 400 * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); cam.look_at_from_position(-f0 * 430 * (27. if U > 2 else 1.), Vector3(0, -22, 0) * U); for v in title: if v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
+		title_k = lerpf(title_k, 1. if hud.page and hud.menu.visible else 0., 1 - exp(-dt * 3.)); title_c = lerpf(title_c, 1. if hud.page == "함선" and hud.menu.visible else 0., 1 - exp(-dt * 2.)); yaw = -.95 + sin(Net.now() * .05) * .25 - .28 * title_c; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * (lerpf(110., 235., title_k) - 60. * title_c) * U * 1.25; cam.look_at_from_position(-f0 * lerpf(400., 330., title_c) * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); cam.look_at_from_position(-f0 * 430 * (27. if U > 4 else U), Vector3(0, -22, 0) * U); for v in title: if v and v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
 		zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED; return
-	var m: Dictionary = st.me; var live := {}; if st.has("nav") and (st.nav.md == 2 or st.nav.md == 4): m.thr = 1.
+	var m: Dictionary = st.me; var live := {}; if st.has("nav") and (st.nav.md == 2 or st.nav.md == 4): m.thr = float(st.nav.get("ge", 1.)) if st.nav.md == 2 else 1.
 	if int(m.i) != my_id:
 		if ships.has(my_id): var o = ships.get(int(m.i)); if o: o.queue_free()
 		if ships.has(my_id): ships[int(m.i)] = ships[my_id]; ships.erase(my_id)
@@ -101,14 +134,19 @@ func _process(dt: float) -> void:
 	_ship(m.i, Vector3.ZERO, m.rot, m, dt, live)
 	for t in st.trk: if t.l >= 3 and t.has("rot"): _ship(t.i, t.pos, t.rot, t, dt, live)
 	for id in ships.keys(): if not live.has(id): ships[id].queue_free(); ships.erase(id)
+	if int(m.tgt) >= 0: held[int(m.tgt)] = Net.now()
 	if int(m.tgt) != was_tgt:                 # the fire control moved on by itself
 		if killed == was_tgt and was_tgt >= 0 and m.tgt >= 0: say("다음 표적: %s" % net.names.get(int(m.tgt), "접촉 %d" % int(m.tgt)), Color(1, .75, .4))
 		was_tgt = int(m.tgt)
 	for k in st.trk: if int(k.i) == was_tgt and k.get("alive", 1) == 0: killed = was_tgt
-	_helm(dt, m)
+	_helm(dt, m); _retro(dt, m)
 	# camera
 	var f := fwd(); var up := (Vector3.UP - f * f.y).normalized(); var j := Vector3(randf() - .5, randf() - .5, randf() - .5) * shake * 9 * U
-	var p := -f * dist_now + up * dist_now * .17; cam.look_at_from_position(p + j, p + j + f, up); fx.cam_pos = cam.position
+	var p := -f * dist_now + up * dist_now * .17; cam.look_at_from_position(p + j, p + j + f, up)
+	if chase >= 0:
+		if Net.now() - chase_t > 1.8: chase = -1; dist_now = dist * 1.6
+		else: var cd: Vector3 = chase_at[1]; var cu := (Vector3.UP - cd * cd.y).normalized(); var ce: Vector3 = chase_at[0] - cd * 130. * maxf(1., U * .3) + cu * 24. * maxf(1., U * .3); cam.look_at_from_position(ce, ce + cd * 1000. - cu * 60., cu)
+	fx.cam_pos = cam.position
 	rush = maxf(0, rush - dt * 1.1); var wc: float = 1. - m.wt / maxf(.1, m.wf) if m.get("wt", 0) > 0 else 0.; cam.fov = 50. - 9. * wc * wc + 75. * rush * rush - 9. * space.fold * space.fold * (1. - space.travel) + 14. * space.travel
 	if m.get("wt", 0) > 0 and was_warp <= 0: sfx.play("warpup", 0, 4. / maxf(1, m.wf))
 	if m.get("wt", 0) > 0: shake = maxf(shake, .22 * wc)
@@ -118,11 +156,13 @@ func _process(dt: float) -> void:
 	# projectiles
 	for g in st.pr:
 		var v := Net.g([g[4], g[5], g[6]]); var rel: Vector3 = v - m.vel; var q: Vector3 = Net.g([g[1] - st.o[0], g[2] - st.o[1], g[3] - st.o[2]]) + rel * st.dt
+		if chase == int(g[0]): _chase(q, rel)
 		fx.shoot(int(g[0]), q, v, rel, g[8] > 0, g[7] == 1, frame_no)
 	# missiles and the lasers after them
 	var mp := {}
 	for g in st.ms:
-		var v := Net.g([g[4], g[5], g[6]]); var q: Vector3 = Net.g([g[1], g[2], g[3]]) + (v - m.vel) * st.dt; mp[int(g[0])] = q; fx.missile(int(g[0]), q, Net.g([g[7], g[8], g[9]]), m.vel, int(g[10]), dt, frame_no, g[11] > 0)
+		var v := Net.g([g[4], g[5], g[6]]); var q: Vector3 = Net.g([g[1], g[2], g[3]]) + (v - m.vel) * st.dt; mp[int(g[0])] = q; if chase == int(g[0]) + 1000000: _chase(q, Net.g([g[7], g[8], g[9]]))
+		fx.missile(int(g[0]), q, Net.g([g[7], g[8], g[9]]), m.vel, int(g[10]), dt, frame_no, g[11] > 0)
 	var L := []
 	for l in st.la: if mp.has(int(l[2])) and ships.has(int(l[0])): L.append([ships[int(l[0])].laser(int(l[1]), mp[int(l[2])]), mp[int(l[2])]])
 	fx.set_lasers(L); tick_t -= dt
@@ -130,10 +170,10 @@ func _process(dt: float) -> void:
 	_phantoms(dt); _dangers(dt, m)
 	fx.tick(dt, m.vel, frame_no)
 	# target view
-	var tg := target(); var see: bool = tg.has("rot"); zoom.render_target_update_mode = (Gfx.zoom_mode(Engine.get_process_frames()) if see else SubViewport.UPDATE_DISABLED) as SubViewport.UpdateMode
+	var tg := shown(); var see: bool = tg.has("rot"); zoom.render_target_update_mode = (Gfx.zoom_mode(Engine.get_process_frames()) if see else SubViewport.UPDATE_DISABLED) as SubViewport.UpdateMode
 	if see:
 		var d: Vector3 = tg.pos; var R: float = net.designs[int(tg.c)].radius; var off := minf(R * 5.77, d.length() * .9); zoom_cam.fov = rad_to_deg(2 * atan(R * .66 / off)); zoom_cam.near = off * .03; zoom_cam.far = 3e5; var e: Vector3 = d - d.normalized() * off; zoom_cam.look_at_from_position(e, d, Vector3.UP if absf(d.normalized().y) < .95 else Vector3.RIGHT)
-	_ghosts(m, tg, see)
+	_ghosts(m, tg, see and tg.get("alive", 1) != 0); tg = target()
 	var lvl: int = tg.get("l", 0)
 	if lvl > was_lvl: sfx.play("lock", 0, .8 + lvl * .16)
 	elif lvl < was_lvl: sfx.play("unlock")
@@ -144,6 +184,8 @@ func _process(dt: float) -> void:
 # ------------------------------------------------------------------ the first officer
 const XOC := Color(.62, .95, .78); const XON := ["왜곡장", "관성 저장", "나노 재건", "예측핵", "전파 방해"]
 var xo := false; var xo_out := false; var xo_t := 0.                  # xo_out: what the captain chose outside; going in always hands over
+func renew() -> void:                                                ## another kind of ship has another inside
+	var old := inside; inside = Interior.new(); inside.main = self; add_child(inside); old.queue_free(); inside.enter()
 func xo_inside(v: bool) -> void:
 	if v == xo and v: say("부함장이 계속 지휘합니다", XOC); return
 	xo = v or xo_out; _xo(); say("부함장이 지휘를 맡습니다" if xo else "직접 지휘로 돌아왔습니다", XOC)
@@ -160,27 +202,39 @@ func officer(k: int, v: int) -> void:
 		10: s = "허상 전개"
 		11: s = "미사일 %d발 발사" % v
 		12: s = "어뢰 %d발 발사" % v
+		13: s = "주포탄 회피: 돌진"
 	if s: say("부함장: " + s, XOC)
 
 var pad := Vector2.ZERO                               # the stick on a touch screen
 func grab(v: bool) -> void: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if v and not Gfx.touch else Input.MOUSE_MODE_VISIBLE
-func near_dist() -> float: return 150 * U * (.35 if U > 2 else 1.)
+func near_dist() -> float: return 150 * U * (.35 if U > 4 else 1.)
 func turn_view(d: Vector2) -> void: yaw -= d.x * .004; pitch = clampf(pitch - d.y * .004, -1.5, 1.5)
 func quit_battle() -> void: net.quit_server(); get_tree().reload_current_scene()
 func key(k: int) -> bool: return Input.is_physical_key_pressed(k)
+var helm_t := 0.; var helm_eye := Vector3.ZERO; var helm_head := Vector3.UP
 func _helm(dt: float, m: Dictionary) -> void:
 	## held keys: WASD turn the ship, Shift and Ctrl move the throttle, which stays where it is left
 	var h := Vector2(float(key(KEY_D)) - float(key(KEY_A)), float(key(KEY_W)) - float(key(KEY_S))) + pad if m.alive and (not inside.on or inside.seated) and not hud.nav.typing() else Vector2.ZERO
-	if h != helm:
-		helm = h; net.send("turn %.1f %.1f" % [clampf(h.y, -1, 1), clampf(h.x, -1, 1)])
+	var eye := fwd(); var head := Vector3.UP; if inside.on: eye = m.rot * Vector3.RIGHT; head = m.rot * Vector3.UP          # from the bridge: as the window shows it
+	helm_t -= dt
+	if h != helm or h != Vector2.ZERO and helm_t <= 0 and (eye.angle_to(helm_eye) > .01 or head.angle_to(helm_head) > .01):          # the keys turn the bow across the screen, so the ship must know how we look at it
+		var first := h != helm; helm = h; helm_t = .05; helm_eye = eye; helm_head = head; var e := Net.s(eye); var u := Net.s(head)
+		net.send("turn %.1f %.1f %.4f %.4f %.4f %.4f %.4f %.4f" % [clampf(h.y, -1, 1), clampf(h.x, -1, 1), e.x, e.y, e.z, u.x, u.y, u.z]); if not first: h = Vector2.ZERO
 		if h != Vector2.ZERO and not tipped and net.design.get("tech", 0) and not m.inertia: tipped = true; say("이 함선은 무거워 천천히 돕니다. 2 관성 저장을 켜면 훨씬 빨라집니다")
 	var b: Vector3 = m.rot * Vector3.RIGHT; var by := atan2(-b.z, b.x)
-	if m.get("man", 0) and absf(b.y) < .95: yaw += wrapf(by - was_bow, -PI, PI)      # the view comes round with the ship
+	var roam: bool = st.has("nav") and int(st.nav.md) == 2
+	if roam and was_roam: look(Quaternion(was_b, b) * fwd())          # over a planet the bow follows the horizon, and the view stays as it was chosen
+	if roam != was_roam: want = float(st.nav.get("ge", 1.)) if roam else 0.; thr_sent = want
+	if roam and not was_roam and st.nav.d == "-": look(b); _overlook(b)
+	was_roam = roam; was_b = b
+	if m.get("man", 0) and not roam: yaw += wrapf(by - was_bow, -PI, PI) * minf(1, sqrt(maxf(0, 1 - b.y * b.y)) / maxf(.05, cos(pitch)))      # the view comes round with the ship, and no faster than the ship turns when the bow stands steep
 	was_bow = by; thr_t -= dt
 	var d := float(key(KEY_SHIFT)) - float(key(KEY_CTRL)) if not inside.on or inside.seated else 0.
 	if d and m.alive:
 		if m.match and thr_t <= 0 and want == thr_sent: want = m.thr
+		if d < 0 and want <= 0 and not slow: slow = true; net.send("brake 1")          # already at nothing: the forward nozzles, for as long as the key is held
 		want = clampf(want + d * dt * .5, 0, 1)
+	if slow and d >= 0: slow = false; net.send("brake 0")
 	if want != thr_sent and thr_t <= 0 and m.alive: thr_t = .1; thr_sent = want; net.send("thr %.3f" % want)
 
 func part_name(d: Dictionary) -> String:
@@ -208,7 +262,7 @@ func _phantoms(dt: float) -> void:
 	var on := {}
 	for p in st.ph:
 		var i := int(p.i); on[i] = true
-		if not ph.has(i): var h := ShipView.holo(int(net.is_big(int(st.me.c))), Color(.3, .65, 1, .9)); add_child(h); ph[i] = h
+		if not ph.has(i): var h := ShipView.holo(net.kind(int(st.me.c)), Color(.3, .65, 1, .9)); add_child(h); ph[i] = h
 		var at := Net.g(p.p); ph[i].transform = Transform3D(Basis(Net.gq(p.q)), ph[i].position.lerp(at, 1 - exp(-dt * 12)) if ph[i].position != Vector3.ZERO else at)
 	for i in ph.keys(): if not on.has(i): ph[i].queue_free(); ph.erase(i)
 	for f in fades.duplicate():
@@ -221,7 +275,7 @@ func _ghosts(m: Dictionary, tg: Dictionary, see: bool) -> void:
 	var F: Array = m.get("fut", []); var on := see and F.size() >= 3
 	if on and (ghosts.is_empty() or ghosts[0].get_meta("c") != int(tg.c)):
 		for g in ghosts: g.queue_free()
-		ghosts.clear(); for k in 3: var g := ShipView.holo(int(net.is_big(int(tg.c))), Color(.25, 1, .75, .55 - .14 * k)); g.layers = 2; g.set_meta("c", int(tg.c)); add_child(g); ghosts.append(g)
+		ghosts.clear(); for k in 3: var g := ShipView.holo(net.kind(int(tg.c)), Color(.25, 1, .75, .55 - .14 * k)); g.layers = 2; g.set_meta("c", int(tg.c)); add_child(g); ghosts.append(g)
 	for k in ghosts.size():
 		ghosts[k].visible = on
 		if on: var T := k + 1.; ghosts[k].transform = Transform3D(Basis(Net.gq(F[k][1])), Net.g(F[k][0]) - (tg.vel - m.vel) * T)
@@ -235,7 +289,8 @@ func _ship(id: int, p: Vector3, r: Quaternion, s: Dictionary, dt: float, live: D
 	id = int(id); live[id] = true
 	if not ships.has(id):
 		if id != int(st.me.i) and (spawned == frame_no or not ShipView.prepared(net.designs[net.cls[id]])): return                # one new ship a frame, and only when its tables are there
-		spawned = frame_no; var t0 := Time.get_ticks_usec(); var n := ShipView.new(); add_child(n); n.setup(net.designs[net.cls[id]]); ships[id] = n; if OS.get_cmdline_user_args().size(): print("SPAWN class %d %.0f ms" % [net.cls[id], (Time.get_ticks_usec() - t0) * .001])
+		spawned = frame_no; var t0 := Time.get_ticks_usec(); var n := ShipView.new(); add_child(n); n.setup(net.designs[net.cls[id]]); ships[id] = n; if id != int(st.me.i) and not s.has("fr"): n.hostile()
+		if OS.get_cmdline_user_args().size(): print("SPAWN class %d %.0f ms" % [net.cls[id], (Time.get_ticks_usec() - t0) * .001])
 	var v: ShipView = ships[id]; v.transform = Transform3D(Basis(r), p); v.set_meta("vel", s.vel)
 	if net.masks.has(id): _shatter(v, v.sync(net.masks[id]), s.vel)
 	v.update(dt, s, (p - cam.position).length() * cam.fov / 50. if id != int(st.me.i) and id != int(st.me.tgt) else 0.)
@@ -247,7 +302,7 @@ func _shatter(v: ShipView, died: Array, vel: Vector3) -> void:
 	c /= died.size(); var big := died.size() > 60; var step := maxi(1, died.size() / 110)
 	for k in range(0, died.size(), step):
 		var q := v.cell_pos(died[k]); var out := (q - c).normalized() + Vector3(0, q.y, q.z).normalized() * .8 + Vector3(randf() - .5, randf() - .5, randf() - .5)
-		for n in 3 if died.size() < 12 else 1: fx.debris(v.transform * (q + Vector3(randf() - .5, randf() - .5, randf() - .5) * .6 * v.C), vel + v.transform.basis * (out * randf_range(3, 34 if big else 20) * (4. if v.big else 1.)), randf_range(.35, 1.25) * (11. if v.big else 1.))
+		for n in 3 if died.size() < 12 else 1: fx.debris(v.transform * (q + Vector3(randf() - .5, randf() - .5, randf() - .5) * .6 * v.C), vel + v.transform.basis * (out * randf_range(3, 34 if big else 20) * (4. if v.big else 1.)), randf_range(.35, 1.25) * (11. if v.big else v.K))
 
 func _event(e: Dictionary) -> void:
 	if st.is_empty(): return
@@ -259,8 +314,8 @@ func _event(e: Dictionary) -> void:
 			var s: ShipView = ships.get(e.f)
 			if s:
 				var r := s.fire(e.m)
-				var z := 11. if s.big else 1.
-				if r.size(): fx.flash(r[0], s.get_meta("vel"), 26 * z, .22 * (1.6 if s.big else 1.), Color(.72, .84, 1, 5), 9); fx.flash(r[0] + r[1] * 9 * z, s.get_meta("vel"), 15 * z, .35 * (1.8 if s.big else 1.), Color(1, .6, .3, 2))
+				var z := 11. if s.big else [1., 1., .6, 1.5][s.kind] as float
+				if r.size(): fx.shot(r[0], r[1], s.get_meta("vel"), z)
 				if from_me: inside.muzzle = minf(6, inside.muzzle + 2.5); sfx.play("gun", -5 if not s.big else 0, randf_range(.92, 1.08) * (.55 if s.big else 1.)); shake += .05
 		"launch":
 			var s: ShipView = ships.get(e.f)
@@ -268,16 +323,16 @@ func _event(e: Dictionary) -> void:
 			if from_me: sfx.play("missile", -9, randf_range(.8, 1.2))
 			elif tick_t <= 0: sfx.play("alarm", -4); tick_t = 1.
 		"intercept":
-			var at: Vector3 = Net.g([e.a[0] - st.o[0], e.a[1] - st.o[1], e.a[2] - st.o[2]]); fx.flash(at, Net.g(e.b) * .2 + st.me.vel * .8, 95, .5, Color(1, .75, .45, 6), 0); fx.flash(at, st.me.vel, 40, .2, Color(1, .95, .85, 8))
-			if e.sp == 4: fx.flash(at, st.me.vel, 420, .9, Color(1, .6, .3, 5), 14); if from_me: say("어뢰 요격", good)
+			var at: Vector3 = Net.g([e.a[0] - st.o[0], e.a[1] - st.o[1], e.a[2] - st.o[2]]); fx.blast(at, Net.g(e.b) * .2 + st.me.vel * .8, 80, .9, Color(1, .68, .38, 1.5), null, 0., false)
+			if e.sp == 4: fx.blast(at, st.me.vel, 420, 1.6, Color(1, .6, .3, 1.5), null, 14); if from_me: say("어뢰 요격", good)
 			if from_me: sfx.play("hit", -16, 1.7)
 		"shock":                                              # a siege torpedo takes the whole neighbourhood with it
-			var at: Vector3 = Net.g([e.a[0] - st.o[0], e.a[1] - st.o[1], e.a[2] - st.o[2]]); fx.flash(at, st.me.vel, e.n * 1.6, 1.5, Color(1, .62, .32, 5), 60); fx.flash(at, st.me.vel, e.n * .6, .6, Color(1, .93, .85, 9)); fx.flash(at, st.me.vel, e.n * 2.4, .35, Color(.6, .75, 1, 1.5))
+			var at: Vector3 = Net.g([e.a[0] - st.o[0], e.a[1] - st.o[1], e.a[2] - st.o[2]]); fx.shock(at, st.me.vel, e.n)
 			sfx.play("boom", 2 - at.length() / 2e4); shake = minf(1.2, shake + .5 * exp(-at.length() / 2e4)); if from_me: say("공성 어뢰 폭발", good)
 		"hot":
 			say("%s 과열: 무기와 특수 장비가 꺼집니다" % who, c); if mine: sfx.play("alarm", 2)
 		"fielddown":
-			say("%s 왜곡장 붕괴" % who, c); if v: v.fld = 0; fx.flash(v.position, v.get_meta("vel"), 9000, .7, Color(.5, .5, 1, 1.4))
+			say("%s 왜곡장 붕괴" % who, c); if v: v.fld = 0; var fz := 1. if v.big else .1; fx.card(1, v.position, v.get_meta("vel"), 4200 * fz, 11000 * fz, 1.1, Color(.5, .5, 1, 1.6)); fx.flash(v.position, v.get_meta("vel"), 9000 * fz, .7, Color(.5, .5, 1, 1.4))
 			if mine: sfx.play("down", 2); shake = 1.
 		"tear":
 			say("%s 선체가 찢어집니다" % who, c); if mine: sfx.play("groan", 2); shake = minf(1.2, shake + .6)
@@ -296,40 +351,43 @@ func _event(e: Dictionary) -> void:
 			else: say("같은 함선이 여럿으로 보입니다. 락온을 다시 잡으세요", bad); sfx.play("unlock", 2, .7)
 		"unmask":
 			say("허상 확인: 가짜 표적을 지웠습니다", good); var g: ShipView = ships.get(int(e.n))
-			if g: var h := ShipView.holo(g.cls, Color(1, .5, .3, 1)); add_child(h); h.transform = g.transform; fades.append([h, 1.2, g.get_meta("vel")])
+			if g: var h := ShipView.holo(g.kind, Color(1, .5, .3, 1)); add_child(h); h.transform = g.transform; fades.append([h, 1.2, g.get_meta("vel")])
 		"spinal":
 			var s: ShipView = ships.get(e.f)
-			if s: var x := s.transform; var z := 13. if s.big else 5. if s.cls == 3 else 1.; var b0: float = 3700. if s.big else 155.; fx.beam(x * Vector3(b0, 0, 0), Net.g(e.b), s.get_meta("vel"), z); fx.flash(x * Vector3(b0 + 3, 0, 0), s.get_meta("vel"), 330 * z, .9 * (1.7 if s.big else 1.), Color(.6, .8, 1, 7), 26); fx.sparks(s, Vector3(b0 - 3, 0, 0), Vector3.RIGHT, 160, 260 * z, 1.2, 1.6 * z, Color(.5, .75, 1), 26)
+			if s: var z := 13. if s.big else 5. if s.cls == 3 else 1.; var b0: float = 3700. if s.big else 354. if s.kind == 3 else 155.; fx.spinal(s, b0, Net.g(e.b), s.get_meta("vel"), z)
 			if from_me: say("주포 발사", good); sfx.play("spinal", 2); shake = 1.; white = .14
 			else: say("%s 주포 발사" % net.names.get(e.f, "적"), bad); sfx.play("alarm")
 		"hit":
 			if v:
 				var a := Net.g(e.a); var b := Net.g(e.b); var n := (a - b).normalized() if a.distance_to(b) > .1 else a.normalized(); var k: float = [1., 3.2, 1.5, 5., 9.][int(e.sp)] * (4. if e.sp == 1 and (net.is_big(net.cls.get(e.f, 0)) or net.cls.get(e.f, 0) == 3) else 1.); if v.big: v.kick = minf(1, v.kick + .12)
-				fx.flash(a, Vector3.ZERO, 34 * k, .3 * k, Color(1, .82, .55, 6), 12 * k, v); fx.sparks(v, a, n, int(70 * minf(k, 4)), 110 * k, 1.1, .8 * k, Color(1, .55, .2), 55)
-				if e.n > 0: fx.sparks(v, a, n, 26, 34, 1.4, .55, Color(1, .42, .14), 24, false, randf_range(3, 9) * k); if a.distance_to(b) > 12: fx.flash(b, Vector3.ZERO, 22 * k, .3, Color(1, .6, .3, 4), 0, v); fx.sparks(v, b, -n, 50, 90, 1., .8, Color(1, .5, .2), 40)
+				fx.impact(v, a, b, n, k, e.n > 0, a.distance_to(b) > 12, e.sp in [1, 3, 4])
 			if mine: sfx.play("hit", 0 if e.sp == 0 else 5, randf_range(.85, 1.1)); shake = minf(1.2, shake + (1.1 if e.sp in [1, 4] else .22))
 			if mine or from_me: say("%s: %s" % [("어뢰 피격" if e.sp == 4 else "주포 피격" if e.sp == 1 else "피격") if mine else who + " 명중", "%d칸 파괴" % e.n if e.n > 0 else "장갑이 막음"], c)
 		"boom":
-			if v: var p := Net.g(v.D.mods[e.m].c); var z := 9. if v.big else 1.; fx.flash(p, Vector3.ZERO, 420 * z, 1.5, Color(1, .66, .3, 6), 40, v); fx.flash(p, Vector3.ZERO, 170 * z, .5, Color(1, .95, .85, 9), 0, v); fx.sparks(v, p, Vector3.UP, 420, 230 * z, 2.4, 1.7 * z, Color(1, .5, .16), 180)
+			if v: var p := Net.g(v.D.mods[e.m].c); fx.secondary(v, p, v.K)
 			say("%s %s 유폭" % [who, part_name(net.design_of(e.o).mods[e.m])], c); sfx.play("boom", 4 if mine else -8)
 			if mine: shake = 1.6
 		"disabled":
 			say("%s %s 파괴" % [who, mod], c)
 			if v and not v.big and v.D.mods[e.m].type == "radiator": var p := Net.g(v.D.mods[e.m].c); fx.sparks(v, p, p.normalized(), 220, 70, 2.6, 1.5, Color(1, .22, .05), 120)          # glowing shards
 		"power": say("%s %s 전력 끊김" % [who, mod], c)
-		"vent": say("%s 엔진 파열: 불길이 옆으로 뿜어 진로가 틀어집니다" % who, c); if v: fx.sparks(v, Net.g(v.D.mods[e.m].c), Vector3(0, Net.g(v.D.mods[e.m].c).y, Net.g(v.D.mods[e.m].c).z).normalized(), 260, 260, 1.2, 1.6, Color(.6, .75, 1), 22, false, 3.)
+		"vent": say("%s 엔진 파열: 불길이 옆으로 뿜어 진로가 틀어집니다" % who, c); if v: var vp := Net.g(v.D.mods[e.m].c); var vo := Vector3(0, vp.y, vp.z).normalized(); fx.sparks(v, vp, vo, 260, 260, 1.2, 1.6, Color(.6, .75, 1), 22, false, 3.); fx.jet(vp, vo, 230. * v.K, 30. * v.K, 3.2, Color(.5, .7, 1., 5.), v, Vector3.ZERO, .5, 2.4)
 		"arc", "burst":
 			say("%s %s" % [who, "충전통이 방전했습니다: 정전" if e.y == "arc" else "충전하던 주포가 안에서 터졌습니다"], c); if mine: sfx.play("down", 2); shake = 1.3
-			if v: var p := Net.g(v.D.mods[e.m].c); fx.flash(p, Vector3.ZERO, 260, .8, Color(.55, .75, 1, 7), 34, v); fx.sparks(v, p, p.normalized() if p.length() > 1 else Vector3.UP, 300, 240, 1.4, 1.2, Color(.55, .75, 1), 180)
+			if v: var p := Net.g(v.D.mods[e.m].c); fx.secondary(v, p, .8, Color(.5, .72, 1))
+		"fault": if mine: say("%s   Tab으로 들어가 직접 고치거나, 승무원이 고칠 때까지 1분" % Decks.FAULT[e.n][1], bad); sfx.play("klaxon" if e.n == 3 else "down", -4)
+		"mended": if mine: say("%s: 고쳤습니다" % Decks.FAULT[e.n][1], good); sfx.play("lock", -8)
+		"burnt": if mine: say("불이 탄약에 옮겨붙었습니다: 탄약 15% 손실", bad); sfx.play("boom", -2)
 		"fuse": say("보조 원자로 폭주! E로 떼어 내세요" if mine else "%s 보조 원자로 폭주" % who, c); if mine: sfx.play("klaxon", 3)
 		"eject": say("%s 보조 원자로를 떼어 냈습니다" % who, good if mine else c); if v: var p := Net.g(v.D.mods[e.m].c); fx.sparks(v, p, Vector3.UP, 120, 90, 1.2, 1., Color(1, .7, .35), 40); if mine: sfx.play("groan")
 		"blast":
 			say("%s 보조 원자로 폭발" % who, c); sfx.play("boom", 5 if mine else -6); if mine: shake = 1.6
-			if v: var p := Net.g(v.D.mods[e.m].c); fx.flash(p, Vector3.ZERO, 380, 1.4, Color(1, .7, .4, 7), 44, v); fx.sparks(v, p, Vector3.UP, 420, 250, 2.2, 1.7, Color(1, .55, .2), 180)
+			if v: var p := Net.g(v.D.mods[e.m].c); fx.secondary(v, p, 1.5, Color(1, .62, .32))
 		"severed": say("%s 함체 %d칸 분리" % [who, e.n], c)
 		"killed":
 			say("지휘실 상실" if mine else "%s 격침" % who, c)
-			if v: fx.flash(Vector3.ZERO, Vector3.ZERO, 300 * (12. if v.big else 1.), 1.4 * (2. if v.big else 1.), Color(1, .6, .3, 4), 20, v)
+			if v: fx.death(v)
+			if Net.now() - held.get(int(e.o), -9.) < 2.: kill = [int(e.o), Net.now()]
 			if mine: sfx.play("boom", 3)
 
 func act(a: String) -> void:
@@ -355,6 +413,8 @@ func act(a: String) -> void:
 			if w.is_empty(): say("지금 우리를 노리는 위협이 없습니다")
 			else: net.send("target %d" % int(w.i)); look(Net.g(w.b))
 		"inside": inside.toggle()
+		"photo": set_photo(not photo)
+		"chase": follow_shot()
 		"xo": xo = not xo; xo_out = xo; _xo(); say("부함장이 지휘를 맡습니다. 주포와 워프는 함장님이 직접 쓰세요" if xo else "부함장 대기: 모두 직접 조작합니다", XOC)
 		"radar": net.send("radar %d" % (0 if m.radar else 1)); say("레이더 끔: 수동 탐지" if m.radar else "레이더 켬: 내 방향이 노출됩니다")
 		"aim": var d := Net.s(fwd()); net.send("aim %.6f %.6f %.6f" % [d.x, d.y, d.z])
@@ -375,6 +435,12 @@ func act(a: String) -> void:
 			elif m.trl > 0: say("어뢰 재장전 %d초" % ceili(m.trl))
 			else: net.send("torp"); say("어뢰 %d발 발사%s" % [m.trn, ": 멀어서 요격당하기 쉽습니다" if far else ""], Color(1, .68, .36))
 		"eject": if m.get("fuse", 0) > 0: net.send("eject")
+		"dash":
+			if not net.has("dash"): return
+			if m.hot or m.dark > 0: say("과열이나 정전 중에는 돌진할 수 없습니다", Color(1, .42, .34))
+			elif m.get("dt", 0) > 0: say("이미 돌진 중입니다")
+			elif m.get("dcd", 0) > 0: say("돌진 준비까지 %d초" % ceili(m.dcd))
+			else: net.send("dash"); sfx.play("warpup", 0, 1.6); shake = 1.; rush = .45; say("돌진: 6초 동안 추력 2.5배", Color(1, .68, .36))
 		"missile":
 			var t := target()
 			if m.mis <= 0: say("미사일이 없습니다")
@@ -407,16 +473,34 @@ func act(a: String) -> void:
 		"up", "down": want = clampf(snappedf(want + (.1 if a == "up" else -.1), .1), 0, 1); _thr()
 		"full": want = 1.; _thr()
 		"cut": want = 0.; _thr()
+		"brake":
+			var b_: bool = not m.get("brk", 0); want = 0.; if b_ and not (st.has("nav") and int(st.nav.md) == 2): _thr()
+			thr_sent = 0.; net.send("brake %d" % int(b_))
+
+var slow := false; var was_roam := false; var was_b := Vector3.RIGHT; var retro_t := 0.
+func _retro(dt: float, m: Dictionary) -> void:       ## the forward nozzles: four short flames beside the bow
+	var r: float = m.get("ret", 0.); if st.has("nav") and int(st.nav.md) == 2 and m.get("brk", 0): r = 1.
+	retro_t -= dt; if r < .05 or retro_t > 0 or inside.on or not ships.has(my_id): return
+	retro_t = .07; var v: Node3D = ships[my_id]; var x: float = 3300. if v.big else [128., 0., 66., 236.][v.kind]; var w: float = 11. * U if v.big else [17., 0., 8., 52.][v.kind]
+	for a in 4: var q := Vector3(0, cos(a * PI / 2 + PI / 4), sin(a * PI / 2 + PI / 4)); fx.jet(Vector3(x, 0, 0) + q * w, Vector3(1, 0, 0) + q * .35, (60. + 60. * r) * U, 9. * U, .16, Color(.55, .78, 1., .9 * r), v)
+
+func _overlook(b: Vector3) -> void:                   ## off round a planet: look ahead, but with the planet in the picture
+	var v: Dictionary = st.nav; if int(v.b) < 0: return
+	var B: Dictionary = Space.systems[int(v.sy)].bodies[int(v.b)]; if v.alt > B.r * 6.: return
+	var d := Space.off(B.p, v.at).normalized(); var side := d - b * d.dot(b); if side.length() < .1: return
+	var edge := acos(clampf(d.dot(b), -1, 1)) - asin(clampf(B.r / (B.r + maxf(0., v.alt)), 0, 1)); var a := clampf(edge - .16, .15, .95); look(b * cos(a) + side.normalized() * sin(a))
 
 func _thr() -> void: thr_sent = want; net.send("thr %.3f" % want)
 
-const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_SPACE: "spinal", KEY_X: "full", KEY_Z: "cut", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo"}
+const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_SPACE: "spinal", KEY_X: "full", KEY_Z: "brake", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_8: "dash", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo", KEY_O: "photo", KEY_U: "chase"}
 var esc_t := -9.; var spawned := -1.
 func _unhandled_input(e: InputEvent) -> void:
 	if hud.nav.input(e): get_viewport().set_input_as_handled(); return
 	if inside.input(e): get_viewport().set_input_as_handled(); return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and started: inside.toggle(); return
 	if e is InputEventKey and e.pressed and started:
+		if photo and not e.echo and e.keycode in [KEY_ESCAPE, KEY_O]: set_photo(false); return
+		if photo and not e.echo and e.keycode in [KEY_ENTER, KEY_KP_ENTER]: snap(); return
 		if e.keycode == KEY_ESCAPE and not e.echo:
 			if Net.now() - esc_t < 2.5 and hud.sheet.visible: quit_battle(); return
 			if hud.helpp.visible: hud.help(false); return

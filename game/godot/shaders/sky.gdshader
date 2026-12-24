@@ -11,7 +11,7 @@ uniform vec3 tint = vec3(.12, .2, .35);
 void sky() {
 	vec3 g = gal * EYEDIR; vec2 uv = vec2(.5 - atan(g.y, g.x) / TAU, .5 + asin(clamp(g.z, -1., 1.)) / PI);     // the picture has galactic south at the top
 	vec3 c = textureLod(milky, uv, 0.).rgb; float w = dot(c, vec3(.3, .5, .2)); c = mix(vec3(w) * vec3(1.06, 1., .93), c, .45); COLOR = pow(c, vec3(1.3)) * .26 * milk;
-	if (place_k > 0.) { vec3 d = EYEDIR; vec3 q = textureLod(place, vec2(atan(d.z, d.x) / TAU + .5, .5 - asin(clamp(d.y, -1., 1.)) / PI), 0.).rgb; COLOR = COLOR * (1. - .6 * max(q.r, max(q.g, q.b))) + q * place_k; }
+	if (place_k > 0.) { vec3 d = EYEDIR; vec3 q = textureLod(place, vec2(atan(d.z, d.x) / TAU + .5, .5 - asin(clamp(d.y, -1., 1.)) / PI), 0.).rgb; q = q * sqrt(q) * 1.25; COLOR = COLOR * (1. - .6 * max(q.r, max(q.g, q.b))) + q * place_k; }
 	if (AT_CUBEMAP_PASS) {
 		vec3 d = EYEDIR, p = normalize(planet); float b = dot(d, p), a = acos(clamp(b, -1., 1.));
 		if (size > 0. && a < size) { vec3 q = normalize(d - p * b + vec3(1e-6)); float x = sin(a) / sin(size), z = sqrt(max(0., 1. - x * x)); vec3 n = normalize(q * x - p * z); COLOR = tint * smoothstep(-.1, .5, dot(n, sun)); }

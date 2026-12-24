@@ -30,7 +30,9 @@ struct Spec {
     double lock_k = 1;                // how fast a firing solution settles
     double field_torp = 0, field_w = .35;      // chance that a torpedo or missile entering the field loses its way; share of the power the field takes
     double jam_r = 0;                 // reach of the jammer
-    double role = 0, torp_dmg = 0, torp_hp = 4500, torp_reload = 45;          // captain: 0 brawler 1 torpedo raider 2 lancer
+    double dash = 0, dash_t = 6, dash_cd = 40;     // the drives at `dash` times their thrust for a few seconds, then a rest
+    double scope = 1.2e5;             // how far off single parts of a target can be told apart
+    double role = 0, torp_dmg = 0, torp_hp = 4500, torp_reload = 45, over = 1;          // captain: 0 brawler 1 torpedo raider 2 lancer
     double power() const { return reactor_w + aux_w; }
     double* get(const std::string& k);
 };
@@ -43,6 +45,11 @@ struct ModuleDef {
     bool mounted = false;   // centre given by the model, not by the cells
 };
 
+// Faults in the rooms (faults.cpp): lost breaker, coolant pump, engine controls, fire at the ammunition, jammed loader, arcing capacitor, sensors, computers, gun drive.
+enum Fault { FBreaker, FPump, FEngine, FFire, FLoader, FArc, FSensor, FServer, FGun, FCount };
+extern const char* const FAULTS[FCount];
+struct RoomSite { int fault; std::string room; V3 at; double r; };     // `room <fault> <name> <x> <y> <z> <reach>`, written by ship/pack_decks.py
+
 struct Design {
     std::string name;
     Spec spec;
@@ -52,6 +59,7 @@ struct Design {
     std::vector<int16_t> owner;     // module index or -1
     std::vector<float> armour;      // cost to enter the cell, damage units
     std::vector<ModuleDef> modules;
+    std::vector<RoomSite> rooms;    // empty: the rooms lie at the parts they serve
     int count() const { return n[0] * n[1] * n[2]; }
     int idx(int x, int y, int z) const { return (x * n[1] + y) * n[2] + z; }
     void coords(int i, int c[3]) const { c[2] = i % n[2]; i /= n[2]; c[1] = i % n[1]; c[0] = i / n[1]; }
@@ -93,6 +101,8 @@ struct Hull {
     bool trace(V3 a, V3 b, V3& at) const;                    // first live cell on a segment
     DamageResult penetrate(V3 a, V3 b, double energy);
     bool blocked(V3 from, V3 dir, int ignoreModule) const;   // own hull in the line of fire?
+    double left() const;                 // share of the whole hull that is still there
+    mutable double leftN = 1; mutable long long leftV = -1;
     double efficiency(Mod t) const;                          // 0..1 over all modules of a type
     void damageCell(int i, double dmg, DamageResult& r);
     double cellMass(int i) const;

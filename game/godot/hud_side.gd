@@ -1,32 +1,59 @@
 class_name HudSide extends HudBase
-## The panel with the state of our own ship. Redrawn only when a new report comes in.
-var hud: Control; var want := 0.
+## The state of our own ship: a hologram of it with the damage in its place, and the few numbers that always matter. Redrawn only when a new report comes in.
+var hud: Control; var want := 0.; var sil := TextureRect.new(); var sm := ShaderMaterial.new(); var seen := -99; var job := -1; var out := []; var made := -9.; var of: Node = null; var top := 0.
+func _ready() -> void:
+	sm.shader = load("res://shaders/sil.gdshader"); sil.material = sm; sil.mouse_filter = MOUSE_FILTER_IGNORE; sil.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; sil.texture_filter = TEXTURE_FILTER_LINEAR; sil.show_behind_parent = true; add_child(sil)
+static func project(alive: PackedByteArray, base: PackedByteArray, X: int, Y: int, Z: int) -> Image:
+	var b := PackedByteArray(); b.resize(X * Z * 2)
+	for x in X: for z in Z:
+		var n := 0; var a := 0; var i := x * Y * Z + z
+		for y in Y: n += base[i]; a += base[i] & alive[i]; i += Z
+		var o := ((Z - 1 - z) * X + x) * 2; b[o] = mini(255, int(255. * sqrt(float(n) / Y) * 1.15)); b[o + 1] = 255 - 255 * a / n if n else 0
+	return Image.create_from_data(X, Z, false, Image.FORMAT_RG8, b)
+func _process(_dt: float) -> void:
+	if job >= 0:
+		if WorkerThreadPool.is_task_completed(job): WorkerThreadPool.wait_for_task_completion(job); job = -1; sil.texture = ImageTexture.create_from_image(out[0]); sm.set_shader_parameter("px", Vector2(out[0].get_size()))
+		return
+	var v: ShipView = main.ships.get(main.my_id); if not v or not is_visible_in_tree(): return
+	if v == of and v.ver == seen or Net.now() - made < .7 and v == of: return
+	of = v; seen = v.ver; made = Net.now(); var al := v.alive.duplicate(); var ba: PackedByteArray = v.tab.base; var n := [v.nx, v.ny, v.nz]; job = WorkerThreadPool.add_task(func(): out = [project(al, ba, n[0], n[1], n[2])])
+func _exit_tree() -> void: if job >= 0: WorkerThreadPool.wait_for_task_completion(job)
 func _draw() -> void: if main and main.st.size(): status(main.st.me, main.target())
 
+func turret_state(m: Dictionary, t: Dictionary, u: Array) -> Array:       ## [in one word, colour, how far loaded]
+	var x: Array = m.mods[u[0]]
+	if x[0] <= 0: return ["파괴", RD, 0.]
+	if not x[1]: return ["정전", RD, 0.]
+	if m.hot: return ["과열", RD, 0.]
+	if m.dark > 0 or m.spool > 0: return ["차단", DIM, 0.]
+	if u[3] < 1: return ["장전", CY, u[3]]
+	if u[7] == m.tgt and t.has("pos") and t.pos.length() > main.net.design.get("reach", 1e9): return ["멂", OR, 1.]
+	if u[7] < 0: return ["대기", Color(TX, .45), 1.]
+	if not u[4] or u[6]: return ["사각", OR, 1.]
+	return ["조준", CY, 1.] if u[5] else ["선회", TX, 1.]
+
 func status(m: Dictionary, t: Dictionary) -> void:
-	var D: Array = main.net.design.mods; var tech: bool = hud.big; var small: Array = (["field", "inertia", "nano", "phantom", "torp"] if tech else ["field", "phantom", "torp"]).filter(func(k): return main.net.has(k)); var h := (190. + 33. * ceili(m.tur.size() / 8.) if tech else 228.) + 22. * small.size(); var o := Vector2(14, size.y - h - 12); panel(Rect2(o, Vector2(318, h))); var tot := 0.; var sen := 0.; var sn := maxf(1, D.filter(func(x): return x.type == "sensor").size())
-	for i in D.size(): tot += m.mods[i][0]; if D[i].type == "sensor": sen += m.mods[i][0] * m.mods[i][1] / sn
-	tot /= D.size(); var y := 24.
-	var rows := []
-	if tech and "field" in small: rows.append(["왜곡장", m.load if m.col <= 0 else 1., "재가동 %d초" % ceili(m.col) if m.col > 0 else "부하 %d%%" % (m.load * 100) if m.fld > .05 else "꺼짐", RD if m.load > .7 or m.col > 0 else Color(.55, .5, 1)])
-	if "inertia" in small: rows.append(["관성 부채", m.debt, "%d%%" % (m.debt * 100), RD if m.debt > .7 else Color(.5, .75, 1)])
-	if "nano" in small: rows.append(["나노 재료", m.mat, "%d%%" % (m.mat * 100), Color(.3, .9, .7)])
-	if "field" in small and not tech: rows.append(["왜곡장", m.fld if m.col <= .2 else 1., "재가동 %d초" % ceili(m.col) if m.col > .2 else "켜짐" if m.fld > .05 else "자동 대기", RD if m.col > .2 else Color(.55, .5, 1)])
-	if "phantom" in small: rows.append(["허상", 1. - m.pcd / maxf(1, main.net.design.get("pcm", 180.)), "%d초" % m.pcd if m.pcd > 0 else "준비됨", Color(.4, .7, 1)])
-	if "torp" in small: rows.append(["어뢰", 1. - m.trl / maxf(1, main.net.design.get("trm", 35.)), "%d초" % ceili(m.trl) if m.trl > 0 else "%d발 준비" % m.trn, OR])
-	for r in [["열", m.heat, "%d%%" % (m.heat * 100), RD if m.heat > .8 else OR if m.heat > .5 else Color(.75, .6, .45)], ["축전기", m.e, "%d%%" % (m.e * 100), RD if m.dark > 0 else Color(.35, .65, 1)], ["추력", m.thr, "%.2f g" % m.g, TX], ["센서", sen, "%d%%" % (sen * 100), CY], ["함체", tot, "%d%%" % (tot * 100), RD if tot < .5 else GR.darkened(.15)]] + rows:
-		txt(o + Vector2(12, y), r[0], DIM.lightened(.25), 13); draw_rect(Rect2(o + Vector2(76, y - 9), Vector2(150, 7)), Color(.09, .13, .16)); draw_rect(Rect2(o + Vector2(76, y - 9), Vector2(150 * clampf(r[1], 0, 1), 7)), r[3]); txt(o + Vector2(236, y), r[2], TX, 13)
-		if r[0] == "추력" and not m.match: var tx: float = o.x + 76 + 150 * main.want; draw_colored_polygon(PackedVector2Array([Vector2(tx, o.y + y - 2), Vector2(tx - 5, o.y + y + 6), Vector2(tx + 5, o.y + y + 6)]), GR)
-		y += 22
-	txt(o + Vector2(12, y), "탄약 %d" % m.ammo, TX, 13); txt(o + Vector2(92, y), "미사일 %d" % m.mis, TX if m.mrl <= 0 else DIM, 13); txt(o + Vector2(176, y), "%d m/s" % m.vel.length(), TX, 13); txt(o + Vector2(256, y), "격침 %d" % m.kills, TX, 13); y += 14
-	for i in m.tur.size():
-		var u: Array = m.tur[i]; var x: Array = m.mods[u[0]]; var q := ["파괴", RD] if x[0] <= 0 else ["정전", RD] if not x[1] else ["과열", RD] if m.hot else ["차단", DIM] if m.dark > 0 or m.spool > 0 else ["%d%%" % (u[3] * 100), Color(.4, .68, 1)] if u[3] < 1 else ["멂", OR] if u[7] == m.tgt and t.has("pos") and t.pos.length() > main.net.design.get("reach", 1e9) else ["대기", DIM] if u[7] < 0 else ["사각", OR] if not u[4] else ["가림", OR] if u[6] else ["조준", GR] if u[5] else ["선회", TX]
-		if tech:
-			var p := o + Vector2(12 + (i % 8) * 37, y + (i / 8) * 33); draw_rect(Rect2(p, Vector2(34, 30)), Color(q[1], .5), false, 1); mid(p + Vector2(17, 12), str(i + 1), OR if u[7] >= 0 and u[7] == m.tgt else CY if u[7] >= 0 else DIM, 10); mid(p + Vector2(17, 26), q[0], q[1], 11)
-			continue
-		var tw := 49.5 if m.tur.size() <= 6 else 37.; var p := o + Vector2(12 + i * tw, y); draw_rect(Rect2(p, Vector2(tw - 4, 42)), LN, false, 1); mid(p + Vector2(tw / 2 - 2, 16), str(i + 1), DIM, 12); mid(p + Vector2(tw / 2 - 2, 34), q[0], q[1], 13 if tw > 40 else 11)
-	txt(o + Vector2(12, h - 8), "%d fps" % hud.fps, Color(DIM, .7), 10)
-	if m.get("nc", 1) > 1:
-		var ready := 0; for k in main.st.trk: ready += int(k.get("lk", 0) and k.l >= 3 and k.get("alive", 1) != 0)
-		var on := {}; for u in m.tur: if u[5] and u[7] >= 0: on[int(u[7])] = 1
-		txt(o + Vector2(76, h - 8), "동시 락온 %d / %d척   포탑이 겨눈 적 %d척" % [ready, m.nc, on.size()], GR if ready > 1 else DIM.lightened(.2), 12)
+	var D: Array = main.net.design.mods; var N: Array = main.net.design.n; var W := 312.; var H := clampf(W * float(N[2]) / float(N[0]), 64., 130.); var o := Vector2(30, size.y - 104 - H); top = o.y; sil.position = o; sil.size = Vector2(W, H); shade(Rect2(0, o.y - 30, size.x, size.y - o.y + 30), Vector2.DOWN, .8)
+	sm.set_shader_parameter("heat", m.heat); sm.set_shader_parameter("field", m.get("fld", 0.)); sm.set_shader_parameter("alive", 1. if m.alive and m.dark <= 0 else 0.)
+	var C: float = main.net.design.get("cell", 5.); var at := func(i: int) -> Vector2: var c := Net.g(D[i].c); return o + Vector2((c.x / (float(N[0]) * C) + .5) * W, (.5 - c.y / (float(N[2]) * C)) * H)
+	var tot := 0.; for i in D.size(): tot += m.mods[i][0]
+	tot = minf(tot / D.size(), m.get("hl", 1.)); var bad := {}
+	for i in D.size():
+		if D[i].type in ["turret", "pd", "coil", "decoy", "rcs"] or m.mods[i][0] > 0 and m.mods[i][1]: continue
+		var p: Vector2 = at.call(i); draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4.5), p + Vector2(4.5, 0), p + Vector2(0, 4.5), p + Vector2(-4.5, 0)]), RD if m.mods[i][0] <= 0 else OR); var n: String = main.part_name(D[i]).get_slice(" ", 0) + (" 파괴" if m.mods[i][0] <= 0 else " 정전"); bad[n] = bad.get(n, 0) + 1
+	for u in m.tur: var q := turret_state(m, t, u); var p: Vector2 = at.call(int(u[0])); draw_circle(p, 4.6, Color(0, 0, 0, .55), true, -1, true); draw_arc(p, 4.6, -PI / 2, -PI / 2 + TAU * (q[2] if q[2] > 0 else 1.), 20, q[1], 1.7, true); if q[0] == "조준": draw_circle(p, 1.9, q[1], true, -1, true)
+	var k := 0
+	for n in bad: if k < 4: put(font, Vector2(o.x, o.y - 8 - k * 17), n + (" ×%d" % bad[n] if bad[n] > 1 else ""), RD if "파괴" in n else OR, 12); k += 1
+	# hull, heat, charge: a number and a hairline
+	var y := size.y - 60.; var L := [["함체", tot, RD if tot < .4 else OR if tot < .7 else TX], ["열", m.heat, RD if m.heat > .8 else OR if m.heat > .5 else TX], ["전력", m.e, RD if m.dark > 0 else CY]]
+	for i in 3: var p := Vector2(o.x + i * 74, y); put(font, p - Vector2(0, 20), L[i][0], Color(TX, .5), 11); var w := put(num, p, "%d" % roundi(L[i][1] * 100), L[i][2], 22); put(num, p + Vector2(w + 2, 0), "%", Color(TX, .45), 12); gauge(p + Vector2(0, 7), 60, L[i][1], L[i][2])
+	var nv: Dictionary = main.st.get("nav", {}); var ms: float = nv.sp if nv.get("md", 0) == 2 else m.vel.length(); var fast := ["%d" % ms, "m/s"] if ms < 1e4 else ["%.1f" % (ms / 1e3) if ms < 1e5 else "%d" % (ms / 1e3), "km/s"] if ms < 1e7 else ["%.2f" % (ms / 2.998e8), "광속"]
+	var p2 := Vector2(o.x + W, y); var sp := put(num, p2, fast[0], TX, 30, 2); put(font, p2 - Vector2(sp + 6, 0), fast[1], Color(TX, .45), 11, 2)
+	# throttle: where it is, and where we want it
+	var ty := size.y - 34.; gauge(Vector2(o.x, ty), W, m.thr, TX, 3.); if not m.match: var tx: float = o.x + W * main.want; draw_colored_polygon(PackedVector2Array([Vector2(tx, ty + 5), Vector2(tx - 5, ty + 12), Vector2(tx + 5, ty + 12)]), CY)
+	put(font, Vector2(o.x, ty + 25), "역추진   %.1f g" % m.g if m.get("ret", 0.) > .05 else "제동" if m.get("brk", 0) else "속력 조절 %d%%" % (m.thr * 100) if nv.get("md", 0) == 2 else "추력 %d%%   %.1f g" % [m.thr * 100, m.g], Color(TX, .6), 11); var tail := "격침 %d" % m.kills if m.kills else ""
+	if m.get("nc", 1) > 1: 
+		var ready := 0
+		for q in main.st.trk: ready += int(q.get("lk", 0) and q.l >= 3 and q.get("alive", 1) != 0)
+		if ready: tail += "   동시 락온 %d/%d" % [ready, m.nc]
+	put(font, Vector2(o.x + W, ty + 17), tail, Color(TX, .6), 11, 2)

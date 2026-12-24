@@ -86,6 +86,8 @@ int main() {
             CHECK(t3 > 60 && t3 < 200, "passive only: solution after %.0f s", t3);
             CHECK(o.tracks[1].level < 3, "target never gets a solution on us");
         });
+        run(true, 8e6, [&](World& w, Ship&, Ship& o, Track& t) { for (int i = 0; i < 400; i++) w.step(); CHECK(t.level >= 2 && len(t.pos - o.pos) < 5000, "radar finds a silent ship at 8,000 km, %.0f m off", len(t.pos - o.pos)); });
+        run(true, 1.2e7, [&](World& w, Ship&, Ship&, Track& t) { for (int i = 0; i < 400; i++) w.step(); CHECK(t.level == 0, "but not at 12,000 km"); });
         run(false, 5e5, [&](World& w, Ship&, Ship& o, Track& t) {
             for (int i = 0; i < 400; i++) w.step();
             CHECK(t.level == 0, "silent ship at 500 km is invisible");

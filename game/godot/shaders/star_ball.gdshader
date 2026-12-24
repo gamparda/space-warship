@@ -11,6 +11,6 @@ void fragment() {
 	vec3 D = normalize(ray); float b = dot(D, mid), d = length(mid); vec3 q = mid - D * b; float r = length(q), ang = r / d, R = max(1. / d, px * 1.1), dim = min(1., pow(1. / d / R, .8)); vec3 c = vec3(0.);
 	float cover = clamp((R - ang) / (px * .8) + .5, 0., 1.);
 	if (cover > 0.) { float z = sqrt(max(0., 1. - r * r)); vec3 n = normalize(-q - D * z); float g = 1.; if (1. / d > px * 12.) g = .72 + .75 * fbm(n * 26. + clock) * (.7 + .6 * fbm(n * 4. - clock * .3)); c = tint * (.45 + .55 * z) * g * 11. * dim * cover; }
-	float o = max(ang - 1. / d, 0.) / halo, near = max(ang - 1. / d, 0.) * d; c += tint * power * (exp(-o * 6.) * .16 + exp(-o * 20.) * .9 + exp(-o * 60.) * 6. + .5 * exp(-near * 5.) * step(px * 3., 1. / d)) * (1. - cover) * smoothstep(1., .7, o);
+	float o = max(ang - 1. / d, 0.) / halo, near = max(ang - 1. / d, 0.) * d; c += mix(tint, vec3(1.), .55 * exp(-o * 14.)) * power * (exp(-o * 5.) * .30 + exp(-o * 17.) * 1.5 + exp(-o * 50.) * 7. + .5 * exp(-near * 5.) * step(px * 3., 1. / d)) * (1. - cover) * smoothstep(1., .7, o);
 	ALBEDO = c;
 }

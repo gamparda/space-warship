@@ -18,7 +18,7 @@ static const ModInfo INFO[] = {
 double* Spec::get(const std::string& k) {
 #define P(x) if (k == #x) return &x;
     P(reactor_w) P(cap_j) P(engine_n) P(rcs_n) P(radar_w) P(tur_j) P(tur_w) P(slug_v) P(slug_kg) P(slug_dmg) P(slug_kind) P(slew) P(el_min) P(el_max) P(pivot) P(muzzle) P(ammo)
-    P(gimbal) P(jerk) P(locks) P(warp) P(role) P(torp_dmg) P(torp_hp) P(torp_reload) P(torp_r) P(field_heat) P(nano_k) P(field_torp) P(field_w) P(lock_k) P(jam_r) P(spin_v) P(spin_kg) P(spin_dmg) P(spin_spool) P(spin_dark) P(steer) P(bow) P(radius) P(tip) P(mass_k) P(hp_k) P(sig) P(heat_j) P(rad_w) P(eng_heat)
+    P(dash) P(dash_t) P(dash_cd) P(scope) P(gimbal) P(jerk) P(locks) P(warp) P(role) P(over) P(torp_dmg) P(torp_hp) P(torp_reload) P(torp_r) P(field_heat) P(nano_k) P(field_torp) P(field_w) P(lock_k) P(jam_r) P(spin_v) P(spin_kg) P(spin_dmg) P(spin_spool) P(spin_dark) P(steer) P(bow) P(radius) P(tip) P(mass_k) P(hp_k) P(sig) P(heat_j) P(rad_w) P(eng_heat)
     P(m_salvo) P(m_ammo) P(m_reload) P(m_dmg) P(pd_range) P(pd_dps) P(pd_w) P(field_r) P(field_auto) P(phantom_n) P(phantom_t) P(phantom_cd) P(phantom_keep) P(aux_w) P(plate) P(vent) P(best_lo) P(best_hi)
 #undef P
     return nullptr;
@@ -65,6 +65,12 @@ std::shared_ptr<const Design> Design::parse(const std::string& text) {
             std::string k; double v; if (!(s >> k >> v) || !std::isfinite(v)) fail("expected param name value");
             double* p = d->spec.get(k); if (!p) fail("unknown param " + k);
             *p = v; continue;
+        }
+        if (op == "room") {
+            std::string k; RoomSite q; if (!(s >> k >> q.room >> q.at.x >> q.at.y >> q.at.z >> q.r) || !(q.r > 0)) fail("expected room fault name x y z reach");
+            for (q.fault = 0; q.fault < FCount && k != FAULTS[q.fault]; ) q.fault++;
+            if (q.fault == FCount) fail("unknown fault " + k);
+            d->rooms.push_back(q); continue;
         }
         if (op == "mount") {
             std::string k; V3 c, n; if (!(s >> k >> c.x >> c.y >> c.z >> n.x >> n.y >> n.z)) fail("expected mount name x y z nx ny nz");
@@ -254,9 +260,10 @@ template <class F> static void walk(const Design& D, V3 a, V3 b, F visit) {
 
 DamageResult Hull::penetrate(V3 a, V3 b, double energy) {
     DamageResult r;
-    V3 dir = norm(b - a), seg = b - a;
+    V3 dir = norm(b - a), seg = b - a; const double shot = energy; int front = -1;
     walk(*d, a, b, [&](int i, int axis, double t) {
         if (!alive(i)) return true;
+        if (front < 0) front = i;
         V3 p = a + seg * t;
         if (!r.hit) { r.hit = true; r.entry = p; }
         r.exit = p;
@@ -270,13 +277,19 @@ DamageResult Hull::penetrate(V3 a, V3 b, double energy) {
             int e[3] = {c[0], c[1], c[2]}; e[k] += s;
             if (k != axis && d->inside(e)) damageCell(d->idx(e[0], e[1], e[2]), take * .2, r);
         }
-        if (energy > 300 * d->spec.hp_k)                                                 // spinal slug: plasma channel, not a pinhole
-            for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) for (int z = -2; z <= 2; z++) {
-                int e[3] = {c[0] + x, c[1] + y, c[2] + z};
-                if (x * x + y * y + z * z <= 5 && d->inside(e)) damageCell(d->idx(e[0], e[1], e[2]), energy * .02, r);
+        if (energy > 300 * d->spec.hp_k) {                                               // spinal slug: plasma channel, not a pinhole
+            const int R = energy > 20000 && d->cell < 20 ? 4 : 2, R2 = R == 4 ? 18 : 5;  // the heaviest one takes everything within twenty metres along
+            for (int x = -R; x <= R; x++) for (int y = -R; y <= R; y++) for (int z = -R; z <= R; z++) {
+                int e[3] = {c[0] + x, c[1] + y, c[2] + z}, q = x * x + y * y + z * z;
+                if (q <= R2 && d->inside(e)) if (int j = d->idx(e[0], e[1], e[2]); q <= 5 || d->type[j] != Mod::Core) damageCell(j, energy * .02, r);
             }
+        }
         return energy > 0;
     });
+    if (front >= 0 && d->spec.hp_k > 1) {                                        // a giant's plate may stop the shot, but not for nothing: it breaks where it was struck
+        double blow = d->spec.hp_k * 110 * std::sqrt(std::min(shot, 4000.) / 120); int c[3]; d->coords(front, c); damageCell(front, blow, r);
+        for (int k = 0; k < 3; k++) for (int s : {-1, 1}) { int e[3] = {c[0], c[1], c[2]}; e[k] += s; if (d->inside(e) && d->type[d->idx(e[0], e[1], e[2])] != Mod::Core) damageCell(d->idx(e[0], e[1], e[2]), blow * .3, r); }
+    }
     if (!r.killed.empty()) refresh(r);
     return r;
 }
@@ -293,6 +306,10 @@ bool Hull::blocked(V3 from, V3 dir, int ignore) const {
     return hit;
 }
 
+double Hull::left() const {
+    if (leftV != version) { int n = 0, a = 0; for (int i = 0; i < d->count(); i++) if (d->type[i] != Mod::Empty) n++, a += hp[i] > 0; leftV = version; leftN = n ? double(a) / n : 0; }
+    return leftN;
+}
 double Hull::efficiency(Mod t) const {
     double s = 0; int n = 0;
     for (size_t k = 0; k < mods.size(); k++) if (d->modules[k].type == t) { n++; if (mods[k].powered) s += mods[k].eff; }

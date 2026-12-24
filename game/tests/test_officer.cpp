@@ -6,8 +6,8 @@
 static int fails = 0;
 #define CHECK(c, ...) do { bool ok = (c); printf("  %s %s", ok ? "ok  " : "FAIL", #c); printf("  " __VA_ARGS__); puts(""); fails += !ok; } while (0)
 static auto T() { static auto d = Design::load(DATA_DIR "/titan.ship"); return d; }
-static auto R() { static auto d = Design::load(DATA_DIR "/raider.ship"); return d; }
-static auto N() { static auto d = Design::load(DATA_DIR "/lancer.ship"); return d; }
+static auto R() { static auto d = Design::load(DATA_DIR "/destroyer.ship"); return d; }
+static auto N() { static auto d = Design::load(DATA_DIR "/sniper.ship"); return d; }
 static auto C(int a = 0, int b = 0, int c = 0, int d = 0) { static Refit r = Refit::load(DATA_DIR "/spine.ship", DATA_DIR "/cruiser.refit"); return r.make(Refit::code({a, b, c, d})); }
 static auto B(BigRefit::Opt o) { static BigRefit r = BigRefit::load(DATA_DIR "/titan.ship", DATA_DIR "/titan.refit"); return r.make(BigRefit::code(o)); }
 struct Res { double kills = 0, left = 0, dead = 0, hot = 0; std::array<int, Ship::XCount> said{}; };

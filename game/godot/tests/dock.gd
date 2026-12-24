@@ -16,9 +16,11 @@ func _process(dt: float) -> void:
 	if again: t += dt; if t > 1.: check(main.hud.menu.visible and not main.started and main.net.server_pid < 0, "Esc twice: back at the start screen, server gone"); print("DOCK DONE ", "PASSED" if bad + bad0 == 0 else "FAILED"); set_process(false); get_tree().quit(bad + bad0)
 	if again: return
 	t += dt; total += dt; var H: Hud = main.hud
-	if total > 95: print("DOCK FAIL timeout at ", step); main.net.quit_server(); get_tree().quit(1); return
+	if total > 95: print("DOCK FAIL timeout at ", step, " fired ", fired, " target ", main.target().get("pos", "none"), " lock ", main.target().get("l", 0), " heat ", main.st.me.heat, " alive ", main.st.me.alive, " band ", main.net.design.band); main.net.quit_server(); get_tree().quit(1); return
 	match step:
-		0: if t > 1: click(find_btn("8 km 최종 함선" if want.size() == 8 else "300 m 순양함")); go()
+		0:
+			if t > .6 and H.page == "": click(find_btn("함선"))
+			if t > 1.4: click(find_btn("8 km 최종 함선" if want.size() == 8 else "300 m 순양함")); go()
 		1: if t > .6: check(H.fitb.visible, "ship picked, refit offered"); snap("d0_menu"); click(find_btn("개조")); go()
 		2: if t > .6: check(H.dock.visible and not H.menu.visible, "dry dock opens"); go()
 		3, 4, 5, 6: if t > (.7 if want.size() == 8 else .35):

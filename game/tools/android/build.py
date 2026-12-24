@@ -16,7 +16,10 @@ S.mkdir(parents=True, exist_ok=True); want = set()
 for d, ds, fs in os.walk(G):
     ds[:] = [x for x in ds if x not in SKIP]
     for f in fs:
-        a = Path(d) / f; r = a.relative_to(G); b = S / r; want.add(r); data = a.read_bytes()
+        a = Path(d) / f; r = a.relative_to(G); b = S / r
+        q = r.parent / 'half' / f.replace('.import', '')
+        if r.parent.name != 'half' and (G / q).exists(): continue          # a tablet always takes the half size one (Room.light, Room._file): the other would only lie there
+        want.add(r); data = a.read_bytes()
         if f.endswith('.import') and 'planets' in r.parts and 'low' not in r.parts:
             data = re.sub(rb'process/size_limit=\d+', b'process/size_limit=4096', data)          # longest side of a map on a tablet
         if f.endswith('.gdshader') and f[:-9] in LITE: data = b'#define LITE\n' + data          # the lighter surfaces, compiled into the package
@@ -39,6 +42,7 @@ if not key.exists(): run(JAVA / 'bin/keytool.exe', '-genkeypair', '-keystore', k
 env = dict(os.environ, APPDATA=str(A)); env |= {f'GODOT_ANDROID_KEYSTORE_{k}_{n}': v for k in ('DEBUG', 'RELEASE') for n, v in (('PATH', key.as_posix()), ('USER', 'androiddebugkey'), ('PASSWORD', 'android'))}
 godot = shutil.which('godot'); t = time.time()
 log = run(godot, '--headless', '--path', S, '--import', env=env); print('import %.0f s' % (time.time() - t)); print('\n'.join(x for x in log.splitlines() if 'ERROR' in x)[:1500]); t = time.time()
+if os.environ.get('PACK'): show = run(godot, '--position', '6000,6000', '--path', S, '--export-pack', 'Android', os.environ['PACK'], env=env); print('\n'.join(x for x in show.splitlines() if 'ERROR' in x)[:1500]); sys.exit()          # for tools/launcher
 out = Path(sys.argv[1] if len(sys.argv) > 1 else T / 'space-warship.apk').resolve()
 log = run(godot, '--position', '6000,6000', '--path', S, '--export-release', 'Android', out, env=env); print('export %.0f s' % (time.time() - t)); print('\n'.join(x for x in log.splitlines() if 'ERROR' in x or 'WARN' in x)[:3000])
 B = T / 'sdk/build-tools/35.0.1'

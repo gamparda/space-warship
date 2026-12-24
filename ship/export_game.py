@@ -7,7 +7,7 @@ import bpy, bmesh
 import numpy as np
 from mathutils import Matrix, Vector as V
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import kit, turret, cruiser
+import kit, turret, cruiser, escorts
 
 OUT = sys.argv[sys.argv.index('--') + 1]
 IDS = ['armor', 'armor2', 'accent', 'hull', 'white', 'steel', 'dark', 'copper', 'rubber', 'hazard', 'lamp', 'red', 'glass', 'rad0', 'rad1', 'rad2', 'drive', 'tank',
@@ -150,4 +150,15 @@ if what in ('all', 'bits'):
         for q in P: q.hide_render = q is not o
         bake_ao([o], 2)
     save('bits.glb', P)
+if what in ('all', 'escorts'):
+    # the destroyer and the sniper, and which cells of the damage grid their hulls fill
+    for name, f, cell, n, bevel, ao in (('Dagger', escorts.dagger, 3., (62, 44, 20), .07, 5), ('Longbow', escorts.longbow, 10., (71, 23, 25), .22, 20)):
+        c = kit.reset_collection('ESC'); root = kit.empty('R', c, (0, 0, 0)); K = kit.Kit(c, M, 31); K.s = 2.2 if cell < 5 else 7; f(K, c, root); K.finish({'S': root}, 'ESC', bevel=bevel)
+        out = bpy.data.collections.new('OUT_' + name); sc.collection.children.link(out); P = [part(name, [o for o in c.objects if o.type == 'MESH'], Matrix.Identity(4), out)]
+        for o in list(c.objects): bpy.data.objects.remove(o)
+        me = P[0].data; X = np.zeros(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', X); X = X.reshape(-1, 3); F = np.zeros(len(me.polygons) * 3, np.int32); me.polygons.foreach_get('vertices', F); T = X[F.reshape(-1, 3)]
+        S = np.linalg.norm(np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]), axis=1) / 2; rg = np.random.default_rng(3); k = rg.choice(len(T), 3000000, p=S / S.sum()); u, v = rg.random((2, len(k), 1)); w = u + v > 1; u, v = np.where(w, 1 - u, u), np.where(w, 1 - v, v)
+        q = np.floor((T[k, 0] + (T[k, 1] - T[k, 0]) * u + (T[k, 2] - T[k, 0]) * v) / cell + np.array(n) / 2).astype(int); print('BOUNDS', name, X.min(0), X.max(0), 'outside', int(((q < 0) | (q >= n)).any(1).sum())); q = np.clip(q, 0, np.array(n) - 1)
+        area = np.zeros(n); np.add.at(area, tuple(q.T), S.sum() / len(k)); np.savez_compressed(os.path.join(os.environ.get('CELLS', OUT), name.lower() + '_cells.npz'), area=area.astype(np.float32))
+        bake_ao(P, ao); save(name.lower() + '.glb', P); clear()
 print('EXPORT DONE', what)

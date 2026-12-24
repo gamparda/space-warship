@@ -9,4 +9,14 @@ debug.log
 /SpaceWarship_DEBUG.exe
 game/save/
 *.apk
+*.idsig
 /SpaceWarship_Windows.zip
+/SpaceWarship_Linux.tar.gz
+# baked models and pictures: too big for git, players get them from the release "data"
+game/godot/models/**/*.glb
+game/godot/models/**/*.glb.import
+game/godot/models/**/*.res
+game/godot/textures/**/*.png
+game/godot/textures/**/*.png.import
+game/godot/textures/**/*.jpg
+game/godot/textures/**/*.jpg.import

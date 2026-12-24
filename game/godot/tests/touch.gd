@@ -24,10 +24,10 @@ func laid() -> void:                                 ## nothing on top of anythi
 		for j in i: var b: Dictionary = T.B[j]; if a.p.distance_to(b.p) < a.r + b.r - 1: near.append("%s/%s" % [a.id, b.id])
 	check(near.is_empty(), "%d buttons apart %s" % [T.B.size(), near]); check(small.is_empty(), "big enough for a finger %s" % [small])
 func _ready() -> void:
-	var a := OS.get_cmdline_user_args(); var i := a.find("--hands"); dir = a[i + 1]; await wait(1.2); var H: Hud = main.hud; var T: TouchUI = H.tui; await snap("t0_menu"); await press(H.menu, "조작법"); await snap("t1_help"); check(H.helpp.visible, "help opens"); await tap(H.helpp.get_global_rect().get_center()); check(not H.helpp.visible, "a tap closes it")
+	var a := OS.get_cmdline_user_args(); var i := a.find("--hands"); dir = a[i + 1]; await wait(1.2); var H: Hud = main.hud; var T: TouchUI = H.tui; await snap("t0_menu"); await press(H.menu, "설정"); await wait(.4); await press(H.menu, "조작법"); await snap("t1_help"); check(H.helpp.visible, "help opens"); await tap(H.helpp.get_global_rect().get_center()); check(not H.helpp.visible, "a tap closes it")
 	if OS.get_environment("HANDS") == "yard": await yard(H, int(a[i + 2])); return
 	if OS.get_environment("HANDS") == "trip": await trip(H, T, int(a[i + 2])); return
-	await press(H.menu, "개조"); await wait(.6); await snap("t2_dock"); check(H.dock.visible, "dock opens"); check(H.dock.col.size.y <= H.size.y, "dock fits: %d of %d" % [H.dock.col.size.y, H.size.y]); await press(H.dock, "뒤로")
+	await press(H.menu, "함선"); await wait(.4); await press(H.menu, "개조"); await wait(.6); await snap("t2_dock"); check(H.dock.visible, "dock opens"); check(H.dock.col.size.y <= H.size.y, "dock fits: %d of %d" % [H.dock.col.size.y, H.size.y]); await press(H.dock, "뒤로")
 	main.play("127.0.0.1", "시험", true, 6, int(a[i + 2]), 1, "strike", [], ""); while main.st.is_empty(): await get_tree().process_frame
 	await wait(2.); laid(); await tap(btn("radar")); await wait(.4); check(bool(main.net.last().me.radar), "radar button"); await wait(2.5)
 	# three fingers at once: steer, throttle, shoot
@@ -45,18 +45,19 @@ func _ready() -> void:
 		for u in main.st.trk: if u.i == t.i: at = H.at(u.pos - main.cam.position if u.has("pos") else u.dir * 1e5)[0]
 		k = int(t.i); break
 	await tap(at); await wait(.5); check(k >= 0 and main.st.trk.any(func(t): return t.i == main.net.last().me.tgt), "tap picks a target: wanted %d, got %d" % [k, main.net.last().me.tgt]); 
-	for w in 34: if not T.B.any(func(b): return b.id == "parts"): await wait(1.)
-	laid(); await snap("t4_target"); check(T.B.any(func(b): return b.id == "parts"), "parts offered at a full lock")
+	for w in 55: if not T.B.any(func(b): return b.id == "parts"): await wait(1.)
+	var full := T.B.any(func(b): return b.id == "parts"); laid(); await snap("t4_target"); check(full, "parts offered at a full lock")
 	for b in T.B: if b.id == "parts": await tap(b.p); await wait(.3); await snap("t5_parts"); check(H.parts.visible, "parts of the target"); var whole: Array = H.parts.get_children().filter(func(c): return c.visible and not c.disabled); await tap(whole[0].get_global_rect().get_center()); await wait(.4); check(int(main.net.last().me.part) >= 0, "a part is picked"); T.parts_on = false; break
 	await tap(btn("phantom")); await wait(.4)
 	# menu
 	await tap(btn("menu")); await wait(.2); check(H.sheet.visible, "menu opens"); await snap("t6_menu"); await press(H.sheet, Gfx.choices()[2][1]); check(Gfx.level == Gfx.choices()[2][0], "quality changes"); await press(H.sheet, Gfx.choices()[1][1]); await press(H.sheet, "계속하기"); check(not H.sheet.visible, "and closes")
 	# inside
-	await tap(btn("inside")); await wait(1.2); check(main.inside.on, "goes to the bridge"); laid(); await snap("t7_bridge"); await tap(btn("seat")); check(not main.inside.seated, "stands up"); var p0: Vector3 = main.inside.pos; down(0, T.stick); move(0, T.stick, T.stick - Vector2(0, T.sR)); await wait(1.); down(0, T.stick, false); check(p0.distance_to(main.inside.pos) > .5, "walks %.1f m" % p0.distance_to(main.inside.pos)); y0 = main.inside.yaw; down(1, c); move(1, c, c + Vector2(80, 0)); down(1, c, false); check(absf(main.inside.yaw - y0) > .1, "looks around inside"); await tap(btn("inside")); check(not main.inside.on, "goes out")
+	await tap(btn("inside")); await wait(1.2); check(main.inside.on, "goes to the bridge"); laid(); await snap("t7_bridge"); await tap(btn("seat")); check(not main.inside.seated, "stands up"); var dm: DeckMap = main.inside.map; await tap(btn("map")); await wait(.4); check(dm.on, "the deck map opens"); await snap("t7_map"); var hit_: Array = dm.hits.filter(func(h): return h[1] == "surgery"); if hit_.size(): await tap(hit_[0][0].get_center())
+	await wait(.4); check(not main.inside.map.on and main.inside.map.dest == "surgery", "a tap on a room lights the way: " + main.inside.map.says()); main.inside.map.dest = ""; var p0: Vector3 = main.inside.pos; down(0, T.stick); move(0, T.stick, T.stick - Vector2(0, T.sR)); await wait(1.); down(0, T.stick, false); check(p0.distance_to(main.inside.pos) > .5, "walks %.1f m" % p0.distance_to(main.inside.pos)); y0 = main.inside.yaw; down(1, c); move(1, c, c + Vector2(80, 0)); down(1, c, false); check(absf(main.inside.yaw - y0) > .1, "looks around inside"); await tap(btn("inside")); check(not main.inside.on, "goes out")
 	main.back(); check(H.sheet.visible, "back gesture opens the menu"); main.back(); check(not H.sheet.visible, "and closes it")
 	print("HANDS DONE ", "PASSED %d" % n if bad == 0 else "FAILED %d of %d" % [bad, n]); main.net.quit_server(); get_tree().quit(bad)
 func yard(H: Hud, port: int) -> void:                    ## a tablet has no server program: the numbers of a refit come from the server we meet on
-	check(Net.alone(), "no server program here"); await press(H.menu, "개조"); await wait(.5); check(H.dock.cur.size() > 0, "the prototype needs nobody"); var g0: float = H.dock.cur.g; await press(H.dock, "돌격함"); await wait(1.); check(Net._refits.has("13010313") or Net._refits.size() > 1, "a preset arrives from the server: %s" % [Net._refits.keys()])
+	check(Net.alone(), "no server program here"); await press(H.menu, "함선"); await wait(.4); await press(H.menu, "개조"); await wait(.5); check(H.dock.cur.size() > 0, "the prototype needs nobody"); var g0: float = H.dock.cur.g; await press(H.dock, "돌격함"); await wait(1.); check(Net._refits.has("13010313") or Net._refits.size() > 1, "a preset arrives from the server: %s" % [Net._refits.keys()])
 	await snap("y0_yard"); H.dock.choose([0, 1, 0, 1, 0, 1, 0, 1]); H.dock.choose([0, 1, 0, 1, 2, 3, 0, 2]); await wait(1.); check(H.dock.bopt[7] == 2 and H.dock.cur.g != g0 and H.dock.cur.power > 2001. and int(main.net._refits.has("01010101")) == 0, "only the newest of two quick choices is asked for"); var want: Array = H.dock.bopt.duplicate()
 	var y := Net.yard; Net.yard = "127.0.0.1:9"; H.dock.choose([2, 3, 0, 1, 0, 1, 0, 1]); await wait(9.); check(H.dock.bopt == want and H.dock.sorry != "", "nobody answers: the old choice stays and it says so"); await snap("y1_nobody"); Net.yard = y
 	main.play("127.0.0.1", "시험", false, 0, port, 1, "spine", want); for w in 60: if main.st.is_empty(): await wait(.1)

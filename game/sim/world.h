@@ -15,6 +15,8 @@ struct Input {
     bool hold = true;           // steer towards aim
     double up = 0, right = 0;   // hand on the helm, -1..1; takes over from every autopilot, and the ship holds where it stops
     bool manual = false;
+    V3 eye, head;               // how the captain looks at the ship: ahead and up. The helm turns the bow across that picture; without it, about the galactic plane
+    bool brake = false;         // retro thrust until we stand still in this place; any order to the engines ends it
     bool match = false;         // autopilot: cancel velocity relative to the target (flip and burn)
     bool gun = false;           // autopilot: lay the spinal gun on the lead point of the target
     bool radar = false;
@@ -23,6 +25,8 @@ struct Input {
     int part = -1;              // module index on the target
     bool field = false, inertia = false, nano = false, oracle = false, jam = false, eject = false, torpedo = false;     // the last two are one-off orders     // end-tier systems
 };
+
+V3 helmRate(const Input& in, V3 bow, V3 side);      // turn axis times share of the full rate, world; side: what counts as right when the bow points straight up
 
 struct Track {                  // what one ship knows about another
     int id = -1;
@@ -47,7 +51,8 @@ struct Ship {
     V3 acc;                     // last tick, world
     V3 lastAim{1, 0, 0}, aimRate; double gunErr = -1; V3 gunDir{1, 0, 0};   // bow tracking; gunErr rad left after the muzzle field has bent the shot, -1 = no solution; gunDir = where the spinal shot goes
     Input in;
-    double throttle = 0, energy = 0;
+    double throttle = 0, energy = 0, retro = 0;      // retro: how hard the forward nozzles burn, 0..1
+    double push = 1;                                  // the drive helps the engines where nobody is fighting; 1 in battle
     double steer() const { return spec().steer * (spinalReq ? 1.5 : 1); }   // deg; once charging the field reaches further, so a crossing target is not lost
     double spool = 0, blackout = 0; bool spinalReq = false;
     int ammo = 0;
@@ -74,6 +79,7 @@ struct Ship {
     double warpT = 0, warpCd = 0, warpFull = 1; int warpTo = -1; V3 warpDir;
     // inertia store: turn like a cruiser now, pay the debt later
     double debt = 0;
+    double dashT = 0, dashCd = 0;                     // the drives far beyond their rating: seconds left, seconds until the next one
     // what a broken part does next
     double fuse = 0, ventT = 0; int fuseM = -1, ventM = -1;
     // nano foundry
@@ -81,9 +87,12 @@ struct Ship {
     // phantom fleet
     int phantomOf = -1; double phantomCd = 0, ttl = 0, ttl0 = 75; bool phantomReq = false; V3 drift;
     // first officer (officer.cpp)
-    enum XO { XField, XInertia, XNano, XOracle, XJam, XRadar, XGuns, XTarget, XHelm, XThrottle, XPhantom, XMissile, XTorp, XCount };
+    enum XO { XField, XInertia, XNano, XOracle, XJam, XRadar, XGuns, XTarget, XHelm, XThrottle, XPhantom, XMissile, XTorp, XDash, XCount };
     bool xo = false, xoHurt = false; int xoMine = 0, xoPick = -1; double xoThr = -1, xoCalm = 99;      // xoMine: switches it turned on; xoThr: ordered throttle, kept during a dodge
     std::array<double, XCount> xoHand{}, xoWait{}; std::vector<std::pair<int, int>> xoSay;            // when the captain last did it by hand; reports to the captain
+    // faults in the rooms (faults.cpp)
+    struct Broken { int kind; double left, age; }; std::vector<Broken> faults; double faultT = 0, fixT = 0; int fix = -1;      // fix, fixT: what the captain is working on with their own hands
+    double fit(int fault, double hurt) const;         // hurt while that fault lasts, otherwise 1
     const Spec& spec() const { return hull.d->spec; }
     double h() const { return heat / spec().heat_j; }
     bool draw(double watts);                          // take power for one tick; half of it ends up as heat
@@ -103,7 +112,7 @@ struct Threat { V3 at; double t; int kind; };
 struct Danger { int kind, from; double t; V3 dir; int part = -1, count = 1; };     // kind 0 spinal gun charging at us, 1 its slug on the way, 2 torpedoes
 
 struct Event {
-    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock } type;
+    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock, Fault, Mended, Burnt } type;
     uint64_t tick; int from, to; int module = -1; int count = 0; V3 a, b; int spinal = 0;
 };
 
@@ -118,6 +127,7 @@ public:
     void fireMissiles(int id);
     void firePhantoms(int id);
     void fireTorpedoes(int id);
+    bool dash(Ship&);
     bool startWarp(int id, V3 dir);                                   // along dir, or next to the target if dir points at it
     std::vector<Danger> dangers(const Ship& s) const;                 // what the captain has seconds to answer
     void predict(const Ship& o, double T, V3& p, Q4& q) const;        // where the oracle thinks a ship will be
@@ -128,7 +138,8 @@ public:
     std::unique_ptr<Ship> release(int id);                             // a ship leaves for another place ...
     Ship* adopt(std::unique_ptr<Ship> s);                              // ... and arrives there, knowing nobody
     bool mend(Ship&, int cells, double heal);                          // damage control: false when there is nothing left to do
-    void shear(Ship&, double share); void rip(Ship&, double dmg);                                       // the hull itself gives way somewhere
+    void shear(Ship&, double share); void gash(Ship&, double over); void rip(Ship&, double dmg);                                       // the hull itself gives way somewhere
+    void fault(Ship&, V3 a, V3 b, int killed, double extra = 0); void tend(Ship&);     // rooms along the way of a shot
     void crash(Ship&);
     void kill(Ship& s, int from);                                      // checks whether the command deck is gone
     int* ids = &nextId;                                                // several places share one count, so that a number always means the same ship
@@ -145,6 +156,8 @@ private:
     void officer(Ship&); void think(Ship&); void raid(Ship&, const Track&); void snipe(Ship&, const Track&); void sense(Ship&); void fly(Ship&); void gunnery(Ship&);
     void systems(Ship&); void defend(Ship&); void grow(Ship&); void spawnPhantoms(); void moveMissiles(); void assign(Ship&); void jump(Ship&); void shock(const Missile&, V3 at, int direct); void bend(Slug&);
     void moveSlugs(const std::vector<std::pair<V3, Q4>>& before);
+    // What a weapon built to break an 8 km ship (param over) leaves behind in a small one: it goes in one side and out of the other.
+    double bite(int from, const Ship& to, double e) { Ship* o = find(from); return o && !to.big() ? e * o->spec().over : e; }
     void applyDamage(Ship& s, DamageResult& r, const Slug& g);
     void broken(Ship& s, const std::vector<int>& mods, int from); void blast(Ship& s, V3 at, double r, double dmg, int from);
     int nextId = 1; uint32_t nextSlug = 1;

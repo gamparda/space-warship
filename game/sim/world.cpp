@@ -2,7 +2,7 @@
 #include <cstring>
 
 namespace {
-constexpr double RADAR_R = 1.5e6, IR_R = 1.5e5, ESM_R = 3e6;
+constexpr double RADAR_R = 1e7, IR_R = 1.5e5, ESM_R = 3e7;             // a radar is heard three times as far as it sees; a silent cold ship stays hard to find
 double lerp(double a, double b, double t) { return a + (b - a) * std::clamp(t, 0., 1.); }
 double toward(double a, double b, double d) { return a < b ? std::min(b, a + d) : std::max(b, a - d); }
 }
@@ -16,13 +16,13 @@ double Ship::energyMax() const { return spec().cap_j * hull.efficiency(Mod::Capa
 double Ship::thrustMax() const {
     double s = 0;
     for (size_t k = 0; k < hull.mods.size(); k++) if (hull.d->modules[k].type == Mod::Engine && hull.mods[k].powered) s += spec().engine_n * hull.mods[k].eff;
-    return s;
+    return (dashT > 0 ? s * spec().dash : s) * fit(FEngine, .65);
 }
 
 double Ship::power() const {
     double main = 0, aux = 0; int n = 0;
     for (size_t k = 0; k < hull.mods.size(); k++) if (const auto& m = hull.d->modules[k]; m.type == Mod::Reactor) { double e = hull.mods[k].powered ? hull.mods[k].eff : 0; if (m.name == "AUX") aux = e; else { main += e; n++; } }
-    return (n ? main / n : 0) * spec().reactor_w + aux * spec().aux_w;
+    return ((n ? main / n : 0) * spec().reactor_w + aux * spec().aux_w) * fit(FBreaker, .7);
 }
 int Ship::torpedoes() const {
     int n = 0; if (spec().torp_dmg <= 0) return 0;
@@ -68,6 +68,10 @@ void World::respawn(Ship& s, V3 pos, V3 facing) {
     bool xo = s.xo; s = std::move(f); order(s, xo);
     for (auto& o : ships) o->tracks.erase(s.id);
 }
+bool World::dash(Ship& s) {
+    if (s.spec().dash <= 1 || !s.alive || s.hot || s.busy || s.blackout > 0 || s.dashCd > 0 || s.hull.efficiency(Mod::Engine) <= 0) return false;
+    s.dashT = s.spec().dash_t; s.dashCd = s.spec().dash_cd; s.in.brake = s.in.match = false; return true;
+}
 void World::fireSpinal(int id) {
     Ship* s = find(id);
     if (!s || !s->alive || s->spool > 0 || s->blackout > 0 || s->busy) return;
@@ -103,7 +107,7 @@ void World::assign(Ship& s) {
 void World::sense(Ship& s) {
     if (!s.real()) return;
     assign(s);
-    double eff = s.blackout > 0 || !s.alive ? 0 : s.hull.efficiency(Mod::Sensor);
+    double eff = s.blackout > 0 || !s.alive ? 0 : s.hull.efficiency(Mod::Sensor) * s.fit(FSensor, .5);
     bool radarOn = s.in.radar && eff > 0;
     for (auto& up : ships) {
         Ship& o = *up;
@@ -115,7 +119,7 @@ void World::sense(Ship& s) {
         if (s.team == 2 && o.team == 2) {                                        // travelling companions tell each other where they are
             t.unseen = 0; t.rangeQ = 1; t.sol = .5; t.partQ = t.sigma = 0; t.err = t.errV = {}; t.level = s.alive && o.real() ? 3 : 0; t.pos = o.pos; t.vel = o.vel; t.bearing = rel * (1 / dist); t.estA = o.acc; continue;
         }
-        double sig = o.spec().sig * (o.alive ? 1 + 24 * o.throttle + 4 * o.h() : .3);                       // engine plume is a beacon
+        double sig = o.spec().sig * (o.alive ? 1 + 24 * std::max(o.throttle, o.retro) + 4 * o.h() : .3);                       // engine plume is a beacon
         bool radar = radarOn && dist < RADAR_R * eff;
         bool ir = eff > 0 && dist < IR_R * std::sqrt(sig);
         bool esm = eff > 0 && o.alive && o.in.radar && o.blackout <= 0 && o.hull.efficiency(Mod::Sensor) > 0 && dist < ESM_R;
@@ -125,7 +129,8 @@ void World::sense(Ship& s) {
         bool seen = radar || ir || esm;
         t.unseen = seen ? 0 : t.unseen + DT;
 
-        double jerk = len(o.acc - t.estA) / G0;                                  // unpredictable burns break the solution
+        double jerk = len(o.acc - t.estA) / G0; if (o.dashT <= 0) jerk *= std::min(1., 5 * G0 * o.hull.mass / std::max(1., o.thrustMax()));      // a very quick ship is not harder to hold just for turning; its dash is what shakes a lock off
+                                         // unpredictable burns break the solution
         bool seer = s.in.oracle && !s.hot && s.hull.efficiency(Mod::Oracle) > 0;
         t.estA += (o.acc - t.estA) * std::min(1., DT / (seer ? .15 : 1));
         if (radar) t.rangeQ += DT / 3 * eff;
@@ -139,9 +144,9 @@ void World::sense(Ship& s) {
             t.sol = t.sol > cap ? t.sol - DT / 10 : std::min(cap, t.sol + DT * eff / (radar ? 12 : 45) * (prime ? 1 : .7) * (1 - .6 * jam) * s.spec().lock_k);
         } else t.sol -= DT / 10;
         t.sol = std::clamp(t.sol - jerk * (seer ? std::min(.04, s.spec().jerk) : s.spec().jerk) * DT, 0., 1.);
-        t.partQ = std::clamp(t.partQ + (prime && focus && radar && t.sol > .8 && dist < 1.2e5 ? DT / 8 * eff : -DT / 4), 0., 1.2);
+        t.partQ = std::clamp(t.partQ + (prime && focus && radar && t.sol > .8 && dist < s.spec().scope ? DT / 8 * eff : -DT / 4), 0., 1.2);
 
-        t.look = prime && seen && (dist < 2.5e4 || t.partQ >= 1) ? t.look + DT : !prime && focus && radar && t.sol > .8 && dist < 1.2e5 ? t.look + DT * .3 : 0;
+        t.look = prime && seen && (dist < 2.5e4 || t.partQ >= 1) ? t.look + DT : !prime && focus && radar && t.sol > .8 && dist < s.spec().scope ? t.look + DT * .3 : 0;
         if (!o.real() && seen && (t.look > 12 || dist < 6e3)) {   // a long hard look, or flying past it, tells light from steel
             t.fake = true; t.level = 0;
             if (s.in.target == o.id) s.in.target = -1;
@@ -160,10 +165,25 @@ void World::sense(Ship& s) {
 }
 
 // ------------------------------------------------------------------------- flight
+V3 helmRate(const Input& in, V3 b, V3 side) {
+    V3 z{0, 0, 1};
+    if (len(in.eye) < .5) { V3 r = cross(b, z); bool ok = len(r) > .05; return (ok ? norm(r) : side) * in.up + (ok ? z : norm(cross(side, b))) * -in.right; }
+    V3 f = norm(in.eye), r = cross(f, in.head); r = len(r) > .05 ? norm(r) : side; V3 u = cross(r, f);
+    auto to = [&](V3 d) { V3 c = cross(b, d); double l = len(c); return l < 1e-6 ? V3{} : c * (std::min(1., 3 * l) / l); };     // the bow goes where the key points on the screen, and comes to rest there
+    V3 turn = to(r); double w = std::clamp((std::abs(dot(b, r)) - .9) / .08, 0., 1.);
+    turn = turn * (1 - w) + u * (dot(b, f) > -.2 ? -w : w);                      // seen from the side it already points there: go on round, the view comes along
+    V3 lift = to(u); double k = std::clamp((std::abs(dot(b, u)) - .7) / .2, 0., 1.);
+    lift = lift + (r * dot(lift, r) - lift) * k;                                 // looking up from below, the bow points down the screen: lift it straight through the middle, not round either side
+    return turn * in.right + lift * in.up;
+}
+static constexpr double FAST = 1e6;                                              // m/s: where the help of the drive ends, an hour at full thrust: only a guard for the numbers
 void World::fly(Ship& s) {
     const Hull& h = s.hull; const Design& D = *h.d;
     V3 aim = norm(s.in.aim); double want = s.alive ? std::clamp(s.in.throttle, 0., 1.) : 0;
-    double full = s.thrustMax() / h.mass;
+    double ahead = dot(s.vel, s.bow()), push = s.push > 1 ? std::max(1., s.push * std::clamp((FAST - ahead) / 1e5, 0., 1.)) : 1;
+    double full = s.thrustMax() / h.mass * push;
+    if (s.in.match) s.in.brake = false;
+    if (s.in.brake) want = 0;
     if (s.alive && s.in.match) {
         auto it = s.tracks.find(s.in.target);
         if (it != s.tracks.end() && it->second.level >= 2 && s.blackout <= 0) {
@@ -172,7 +192,8 @@ void World::fly(Ship& s) {
             if (m > 5) { aim = norm(dv); if (dot(s.bow(), aim) > .995) want = std::clamp(m / std::max(full * 3, 1.), .02, 1.); }
         }
     }
-    s.throttle = toward(s.throttle, want, DT * .5);
+    if (s.dashT > 0 && !s.in.brake && !s.in.match) want = 1;
+    s.throttle = toward(s.throttle, want, DT * (s.dashT > 0 ? 3 : .5));
     s.gunErr = -1; s.gunDir = s.bow(); bool follow = s.alive && s.in.gun && !s.in.match && s.blackout <= 0;
     if (s.alive) if (auto it = s.tracks.find(s.in.target); it != s.tracks.end() && it->second.level >= 3) {
         Ship* o = find(s.in.target); V3 off, dir; double tof;
@@ -198,7 +219,7 @@ void World::fly(Ship& s) {
     // main engines: thrust acts where the surviving engines are
     V3 F, Teng;
     for (size_t k = 0; k < h.mods.size(); k++) if (D.modules[k].type == Mod::Engine && h.mods[k].working()) {
-        V3 f{D.spec.engine_n * h.mods[k].eff * s.throttle, 0, 0};
+        V3 f{D.spec.engine_n * (s.dashT > 0 ? D.spec.dash : 1) * h.mods[k].eff * s.throttle, 0, 0};
         F += f; Teng += cross(D.modules[k].center - h.com, f);
     }
     if (D.spec.gimbal > 0) Teng = Teng * .02;
@@ -220,14 +241,17 @@ void World::fly(Ship& s) {
     double alpha = flywheel ? weak * boost : weak, tipLimit = tip * (flywheel ? 5 : 1);
     V3 wd = s.in.hold || s.in.match || s.in.gun ? ax * std::min({std::sqrt(2 * alpha * ang), ang / 1.5, tipLimit}) + unrot(s.q, s.aimRate) : V3{};
     if (helm && flywheel) tipLimit = std::clamp(((.84 - s.debt) * .75 + len(s.w)) / 2, tip, tipLimit);      // always keep enough credit to stop again
-    if (helm) {                                                                  // turn rates as seen with the galactic plane level, not in the ship's own roll
-        V3 b = s.bow(), z{0, 0, 1}, r = cross(b, z); r = len(r) > .05 ? norm(r) : rot(s.q, V3{0, -1, 0});
-        V3 rateW = (r * s.in.up + (len(cross(b, z)) > .05 ? z : rot(s.q, z)) * -s.in.right) * tipLimit;
+    if (helm) {
+        V3 rateW = helmRate(s.in, s.bow(), rot(s.q, V3{0, -1, 0})) * tipLimit;
         wd = s.blackout > 0 && !brake ? V3{} : unrot(s.q, rateW); s.aimRate = {};
         if (!s.in.up && !s.in.right && len(s.w) < 2e-4) s.in.manual = false;       // stopped: hold this heading
     }
     V3 gyro = cross(s.w, h.inertia * s.w);
-    V3 T = h.inertia * ((wd - s.w) * 2.5) + gyro - Teng;
+    V3 ask = h.inertia * ((wd - s.w) * 2.5), T = ask + gyro - Teng;
+    if (helm) {                                                                  // too much for the thrusters: turn slower, not somewhere else (each axis has its own limit, and the ship may be rolled)
+        V3 rest = gyro - Teng; double k = 1; for (int i = 0; i < 3; i++) if (std::abs(ask[i]) > 1e-9) k = std::min(k, ((ask[i] > 0 ? cap[i] : -cap[i]) - rest[i]) / ask[i]);
+        T = ask * std::max(k, .1 * std::min(1., len(cap) / (len(ask) + 1e-9))) + rest;
+    }
     for (int k = 0; k < 3; k++) T[k] = std::clamp(T[k], -cap[k], cap[k]);
     if (flywheel || brake) {                                                     // whatever the thrusters could not have done is borrowed
         V3 own = cap * (1 / boost), ex;
@@ -238,7 +262,11 @@ void World::fly(Ship& s) {
     s.w += h.invInertia * (T + Teng - gyro) * DT;
 
     V3 c0 = s.pos + rot(s.q, h.com);
-    s.acc = rot(s.q, F) * (1 / h.mass);
+    s.acc = rot(s.q, F) * (push / h.mass); s.retro = 0;
+    if (s.alive && s.in.brake && !s.busy) {                                                 // the forward nozzles: a little weaker than the main engines, whatever way the bow points
+        double v = len(s.vel), most = .8 * s.thrustMax() / h.mass * s.push; if (v < .5) { s.vel = {}; s.in.brake = false; }
+        else if (most > 0) { double a = std::min(most, v / DT); s.acc += s.vel * (-a / v); s.retro = a / most; }
+    }
     s.vel += s.acc * DT;
     c0 += s.vel * DT;
     double wl = len(s.w);
@@ -252,7 +280,7 @@ void World::gunnery(Ship& s) {
     const Hull& h = s.hull; const Design& D = *h.d;
     double cap = s.energyMax();
     const Spec& S = D.spec;
-    s.energy += s.power() * DT;
+    s.energy += s.power() * s.fit(FArc, .6) * DT;
     if (s.in.radar && s.blackout <= 0) s.draw(S.radar_w * (1 + .1 * std::max(0, int(s.locks.size()) - 1)));      // every further ship held costs power and heat
     s.blackout = std::max(0., s.blackout - DT);
 
@@ -297,7 +325,7 @@ void World::gunnery(Ship& s) {
         }
         az = el = 0; if (now) { sol = u.inArc = lay(*now); if (!sol) el = std::clamp(el, 0., S.el_max * M_PI / 180); }
         double da = std::remainder(az - u.az, 2 * M_PI);
-        double step = S.slew * M_PI / 180 * DT;
+        double step = S.slew * M_PI / 180 * DT * s.fit(FGun, .5);
         u.az = std::remainder(u.az + std::clamp(da, -step, step), 2 * M_PI); u.el = toward(u.el, el, step);
         if (!sol) continue;
         double tol = std::max(1e-4, .3 * now->t->sigma / std::max(1e3, len(now->t->pos - s.pos)));       // no point in waiting for more than the track is worth
@@ -319,7 +347,7 @@ void World::gunnery(Ship& s) {
     if (!heavy && s.field > .05 && s.in.weaponsFree && s.window <= 0 && s.windowT <= 0 && able && ready >= std::max(1, able * 2 / 3)) { s.window = 1.6; s.windowT = 7; }
     // spinal gun: dumps the whole capacitor along the bow
     if (s.spinalReq) {
-        s.spool -= DT;
+        s.spool -= DT * s.fit(FGun, .6);
         if (h.efficiency(Mod::Spinal) <= 0) { s.spinalReq = false; s.spool = 0; }
         else if (s.spool <= 0) {
             V3 d = norm(s.gunDir + rng.gauss3() * 4e-5);
@@ -349,7 +377,7 @@ void World::moveSlugs(const std::vector<std::pair<V3, Q4>>& before) {
         }
         if (best >= 0) {
             Ship& s = *ships[best];
-            DamageResult r = s.hull.penetrate(unrot(before[best].second, p0 - before[best].first), unrot(s.q, g.pos - s.pos), g.energy);
+            DamageResult r = s.hull.penetrate(unrot(before[best].second, p0 - before[best].first), unrot(s.q, g.pos - s.pos), g.spinal == 1 ? bite(g.owner, s, g.energy) : g.energy);
             if (r.hit) { applyDamage(s, r, g); return true; }
         }
         return g.age > 60;
@@ -371,6 +399,7 @@ void World::applyDamage(Ship& s, DamageResult& r, const Slug& g) {
         for (size_t k = 0; k < s.hull.mods.size(); k++) if (s.hull.d->modules[k].type == Mod::Magazine) { all++; live += s.hull.mods[k].eff > 0; }
         s.ammo = std::min(s.ammo, int(s.spec().ammo * live / all));
     }
+    fault(s, r.entry, r.exit, int(r.killed.size()));
     std::vector<int> gone = r.disabled; broken(s, gone, g.owner);
     kill(s, g.owner);
 }
@@ -401,7 +430,8 @@ void World::raid(Ship& s, const Track& t) {
     else if (s.botPhase == 0) {
         want = norm(rel + s.botJink * (R + 9e3)) * (1150 + 150 * (s.id % 5));        // different speeds, so the passes do not all come at once
         if (dist < R + 1.5e4 && t.level >= 2 && s.tReload <= 0) { fireTorpedoes(s.id); fireMissiles(s.id); s.botPhase = 1; }
-        else if (dist < R + 8e3) s.botPhase = 1;                                   // through; while still turning round it is far away and must not give up
+        else if (dist < R + 8e3) s.botPhase = 1;
+        else if (dist < R + 3.4e4 && dist > R + 1.8e4 && s.tReload <= 0 && s.h() < .5 && dot(s.bow(), s.in.aim) > .97 && len(want - v) > 250) dash(s);      // the last stretch, under fire                                   // through; while still turning round it is far away and must not give up
     } else {
         want = norm((len(v) > 300 ? norm(v) : s.botJink) - to * .5) * 1400;
         if (dist > R + 3.2e4 && s.tReload < 28) { s.botPhase = waiting ? 2 : 0; s.botJink = {}; }

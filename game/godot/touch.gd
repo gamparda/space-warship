@@ -1,6 +1,6 @@
 class_name TouchUI extends HudBase
 ## The screen for fingers: a stick on the left, the guns under the right thumb, special gear along the bottom. Every finger is followed by itself, so one can steer, aim and shoot at once.
-const NAMES := {spinal = "주포", missile = "미사일", torp = "어뢰", free = "포탑\n사격", field = "왜곡장", inertia = "관성\n저장", nano = "나노\n재건", phantom = "허상", oracle = "예측핵", warp = "워프", jam = "전파\n방해", radar = "레이더", gun = "기수\n추적", aim = "시선\n으로", match = "속도\n맞춤", threat = "위협\n지정", xo = "부함장", eject = "원자로\n분리"}
+const NAMES := {spinal = "주포", missile = "미사일", torp = "어뢰", free = "포탑\n사격", field = "왜곡장", inertia = "관성\n저장", nano = "나노\n재건", phantom = "허상", oracle = "예측핵", warp = "워프", jam = "전파\n방해", dash = "돌진", radar = "레이더", gun = "기수\n추적", aim = "시선\n으로", match = "속도\n맞춤", threat = "위협\n지정", xo = "부함장", eject = "원자로\n분리", brake = "제동"}
 const LIT := {warn = OR, ready = GR}
 var hud: Hud; var edge := [0., 0., 0., 0.]; var K := 1.; var phone := false; var B: Array = []; var stick := Vector2.ZERO; var sR := 62.; var knob := Vector2.ZERO; var bar_ := Rect2(); var tv := Rect2(); var parts_on := false; var low := 0.
 var f := {}; var pinch := 0.                          # finger -> [what it holds, where it came down, when, how far it went]
@@ -11,7 +11,7 @@ static func scale_for(w: Window) -> float:           ## one unit is about 1/160 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
-func active() -> bool: return main.started and main.st.size() > 0 and hud.nav.mode == "" and not hud.dock.visible and not hud.sheet.visible and not hud.helpp.visible
+func active() -> bool: return main.started and main.st.size() > 0 and hud.nav.mode == "" and not (main.inside.on and main.inside.map.on) and not hud.dock.visible and not hud.sheet.visible and not hud.helpp.visible
 
 # ------------------------------------------------------------------ where everything is
 func lay(s: Vector2) -> float:                       ## returns how wide the target view is
@@ -31,21 +31,26 @@ func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> v
 	B.clear(); if main.st.is_empty(): return
 	var m: Dictionary = main.st.me; var in_: bool = main.inside.on; var x := tv.position.x - 34; var u := 24.; var gap := 54.
 	if in_: x = r - u - 4
-	_add("menu", Vector2(x, t + u), u, "메뉴"); _add("inside", Vector2(x, t + u + gap), u, "밖으로" if in_ else "함교"); if main.st.has("nav"): _add("map", Vector2(x, t + u + gap * 2), u, "지도")
+	_add("menu", Vector2(x, t + u), u, "메뉴"); _add("inside", Vector2(x, t + u + gap), u, "밖으로" if in_ else "함교"); if main.st.has("nav") or in_ and not main.inside.seated: _add("map", Vector2(x, t + u + gap * 2), u, "지도")
+	if main.st.has("nav"): if int(main.st.nav.md) in [0, 2]: _add("roam", Vector2(x, t + u + gap * 3), u, "항행", int(main.st.nav.md) == 2)
 	if m.get("fuse", 0) > 0: _of("eject", Vector2(hud.cx, s.y * .46), 38 * k)
 	var h: String = hud.nav.said[2] if main.st.has("nav") and hud.nav.said.size() else ""; low = b
 	if hud.nav.asked.size(): _add("yes", Vector2(hud.cx + hud.cw / 2 - 36, t + 116), 30, "함께\n가기", false, 1, Color(GR, .9))
 	if h: _add("nav", Vector2(hud.cx + hud.cw / 2 - 30, t + 32), 26, h.get_slice(" ", 1), false, 1, Color(CY, .9))
 	if in_:
 		if main.inside.seated or main.inside.near_chair(): _add("seat", Vector2(r - 40 * k, b - 40 * k), 34 * k, "일어\n서기" if main.inside.seated else "앉기")
+		elif main.inside.text(): _add("seat", Vector2(r - 40 * k, b - 40 * k), 34 * k, main.inside.text().substr(2).replace(" ", "\n"))
+		if main.inside.made and main.inside.decks.lifts.has(main.inside.decks.place):                   # the five buttons of the lift
+			var at: int = main.inside.decks.lifts[main.inside.decks.place].goal; for i in 5: _add("lift%d" % (4 - i), Vector2(r - (40 + (i % 3) * 58) * k, b - (190 + (i / 3) * 58) * k), 25 * k, "%d층" % (i + 1), at == 4 - i)
 		_of("xo", Vector2(r - 40 * k, b - 122 * k), 28 * k); return
+	_of("brake", Vector2(bar_.end.x + 14 + 21 * k, bar_.position.y + 16 * k), 21 * k)
 	# guns, under the right thumb
 	var c := Vector2(r - 54 * k, b - 54 * k); _of("spinal", c, 42 * k); var L := ["missile", "torp", "free"].filter(func(i): return hud.btn[i].visible)
 	for i in L.size(): _of(L[i], c + Vector2.from_angle(PI + (.02 + i * .74) * (1. if L.size() > 2 else 1.25)) * 90 * k, 29 * k)
 	# how the ship flies and looks, above the stick
 	var y := stick.y - sR - (48. if phone else 60.); var q := ["gun", "aim", "match", "radar", "threat", "xo"]; var g := 25. * (1. if phone else 1.15); for i in q.size(): _of(q[i], Vector2(l + g + 2 + (i % 3) * (g * 2 + 8), y - (1 - i / 3) * (g * 2 + 6)), g)
 	# special gear
-	var G := ["field", "inertia", "nano", "phantom", "oracle", "warp", "jam"].filter(func(i): return hud.btn[i].visible); var x0 := bar_.end.x + 14; var x1 := c.x - 90 * k - 29 * k - 10; var e := minf(27 * k, (x1 - x0) / maxf(1, G.size()) / 2 - 3); var mx := (x0 + x1) / 2
+	var G := ["field", "inertia", "nano", "phantom", "oracle", "warp", "jam", "dash"].filter(func(i): return hud.btn[i].visible); var x0 := bar_.end.x + 14; var x1 := c.x - 90 * k - 29 * k - 10; var e := minf(27 * k, (x1 - x0) / maxf(1, G.size()) / 2 - 3); var mx := (x0 + x1) / 2
 	for i in G.size(): _of(G[i], Vector2(mx + (i - (G.size() - 1) / 2.) * (e * 2 + 6), b - e), e)
 	low = b - (e * 2 + 8 if G.size() else 0.)
 	if tv.size.x and main.target().size(): _add("next", Vector2(tv.end.x - 20, tv.end.y + 27), 22, "다음"); if main.target().has("mods"): _add("parts", Vector2(tv.end.x - 68, tv.end.y + 27), 22, "부위", parts_on)
@@ -117,10 +122,13 @@ func _press(id: String) -> void:
 	if OS.has_feature("mobile"): Input.vibrate_handheld(12)
 	match id:
 		"menu": release(); hud.pause(true)
-		"map": release(); hud.nav.open("sys")
+		"photo", "chase": pass
+		"map": release(); (main.inside.map.open() if main.inside.on and not main.inside.seated else hud.nav.open("sys"))
 		"nav": hud.nav.press()
+		"roam": hud.nav.roam()
 		"yes": hud.nav.follow()
 		"seat": main.inside.seat()
+		"lift0", "lift1", "lift2", "lift3", "lift4": main.inside.decks.ride(int(id.substr(4)))
 		"next": main.act("target")
 		"parts": parts_on = not parts_on
 		_: main.act(id)
@@ -147,10 +155,11 @@ func _button(b: Dictionary) -> void:
 	var held := f.values().any(func(q): return q[0] == b.id); var p: Vector2 = b.p; var r: float = b.r; var c: Color = b.c
 	draw_circle(p, r, Color(.10, .30, .39, .85) if b.on else Color(.03, .05, .07, .62), true, -1, true); if c.a > 0: draw_circle(p, r, Color(c, c.a * .22), true, -1, true)
 	if held: draw_circle(p, r, Color(CY, .3), true, -1, true)
-	draw_arc(p, r - .5, 0, TAU, 56, Color(c, maxf(.5, c.a)) if c.a > 0 else CY if b.on else Color(LN.lightened(.2), .9), 2. if b.on or c.a > 0 else 1.2, true)
+	draw_arc(p, r - .5, 0, TAU, 56, Color(c, maxf(.5, c.a)) if c.a > 0 else CY if b.on else Color(TX, .22), 2. if b.on or c.a > 0 else 1.2, true)
 	if b.full < 1.: draw_arc(p, r - 3, -PI / 2, -PI / 2 + TAU * clampf(b.full, 0, 1), 48, Color(CY, .8), 2.5, true)
-	var L: PackedStringArray = b.t.split("\n"); var z := 15 if r > 36 else 13 if r > 27 else 12; for t in L: while z > 9 and font.get_string_size(t, 0, -1, z).x > r * 1.75: z -= 1
-	for i in L.size(): var w := font.get_string_size(L[i], 0, -1, z).x; draw_string(font, p + Vector2(-w / 2, z * .36 + (i - (L.size() - 1) / 2.) * (z + 2)), L[i], HORIZONTAL_ALIGNMENT_LEFT, -1, z, (TX if b.full >= 1. or b.on else TX.darkened(.25)))
+	var L := String(b.t).replace("\n", " ").replace("시선 으로", "시선으로").replace("일어 서기", "일어서기").strip_edges(); var tc := TX if b.full >= 1. or b.on else TX.darkened(.25); var ic: Color = Color(b.c, 1.) if b.c.a > 0 else CY if b.on else tc; Glyph.draw(self, b.id, p - Vector2(0, r * .17), r * .42, ic, 1.6 if r < 30 else 2.)
+	var z := 13 if r > 36 else 11 if r > 27 else 10; while z > 8 and font.get_string_size(L, 0, -1, z).x > r * 1.62: z -= 1
+	draw_string(font, p + Vector2(-font.get_string_size(L, 0, -1, z).x / 2, r * .62), L, HORIZONTAL_ALIGNMENT_LEFT, -1, z, Color(tc, .85))
 func _status(m: Dictionary) -> void:                 ## heat, charge and hull in one line over the gear
 	var tot := 0.; for x in m.mods: tot += x[0]
 	tot /= maxf(1, m.mods.size()); var x0 := bar_.end.x + 14; var x1: float = stick.x + size.x - edge[2] - stick.x - (54 + 90 + 29) * K - 10; var w := minf(x1 - x0, 460); var o := Vector2((x0 + x1 - w) / 2, low - 22); var q := (w - 20) / 3

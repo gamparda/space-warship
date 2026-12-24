@@ -29,7 +29,7 @@ void World::officer(Ship& s) {
         if (sw != want && s.xoWait[what] <= 0 && free(what, 30)) { sw = want; s.xoWait[what] = want ? 4 : 1.5; s.xoMine = want ? s.xoMine | 1 << what : s.xoMine & ~(1 << what); say(what, want); }
     };
     if (s.fuse > 0 && s.fuse < 1.5) s.in.eject = true;
-    if (s.blackout > 0) return;
+    if (s.blackout > 0 || s.fit(FServer, 0) == 0) return;                        // the computers are down
 
     if (!s.in.radar && free(Ship::XRadar, 1e8)) { s.in.radar = true; say(Ship::XRadar, 1); }
     if (free(Ship::XGuns, 1e8)) {                                                // cease fire rather than cook the ship
@@ -55,6 +55,7 @@ void World::officer(Ship& s) {
     if (t && !s.busy && !s.in.match && !s.in.gun && free(Ship::XHelm, 6)) { s.in.gun = true; s.in.manual = false; say(Ship::XHelm, 1); }
     double off = t && s.in.gun ? std::acos(std::clamp(dot(s.bow(), norm(t->level >= 2 ? t->pos - s.pos : t->bearing)), -1., 1.)) : 0;
 
+    if (slug < 5 && S.dash > 1 && s.dashCd <= 0 && !s.in.match && heat < .7 && free(Ship::XThrottle, 5) && dash(s)) say(Ship::XDash, 1);
     // a slug is already flying to where we would have been: change speed at the last moment that still counts
     if (slug < 20 && !s.busy && s.xoThr < 0 && !s.in.match && s.warpT <= 0 && free(Ship::XThrottle, 5)) { s.xoThr = s.in.throttle; s.in.throttle = s.in.throttle > .5 ? 0 : 1; say(Ship::XThrottle, 1); }
     else if (s.xoThr >= 0 && slug > 90) { s.in.throttle = s.xoThr; s.xoThr = -1; }

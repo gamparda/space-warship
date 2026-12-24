@@ -10,6 +10,19 @@ void World::rip(Ship& s, double dmg) {                                          
     events.push_back({Event::Tear, tick, s.id, s.id, -1, int(r.killed.size() + r.severed.size()), {}, {}, 0});
     broken(s, r.disabled, s.id);
 }
+void World::gash(Ship& s, double over) {                                         // too much heat or debt: a piece in proportion to the ship comes away in one place, and the further past the limit the bigger
+    DamageResult r; const Hull& h = s.hull; const Design& D = *h.d; int n = D.count(), all = 0; for (int i = 0; i < n; i++) all += D.type[i] != Mod::Empty;
+    int want = std::max(1, int(all / 3000. * (1 + 2.5 * std::clamp(over, 0., 3.)) * (.6 + .8 * rng.uni()) + .5)), at = -1;
+    for (int k = 0; k < 400 && at < 0; k++) { int i = int(rng.uni() * n) % n; if (h.alive(i) && D.type[i] != Mod::Core) at = i; }
+    if (at < 0) return;
+    std::vector<int> edge{at};
+    while (int(r.killed.size()) < want && !edge.empty()) {
+        size_t k = size_t(rng.uni() * edge.size()) % edge.size(); int i = edge[k]; edge[k] = edge.back(); edge.pop_back(); if (!h.alive(i)) continue;
+        s.hull.damageCell(i, 1e9, r); int c[3]; D.coords(i, c);
+        for (int a = 0; a < 3; a++) for (int b : {-1, 1}) { int e[3] = {c[0], c[1], c[2]}; e[a] += b; if (D.inside(e)) { int j = D.idx(e[0], e[1], e[2]); if (h.alive(j) && D.type[j] != Mod::Core) edge.push_back(j); } }
+    }
+    s.hull.refresh(r); events.push_back({Event::Tear, tick, s.id, s.id, -1, int(r.killed.size() + r.severed.size()), D.pos(at), {}, 0}); broken(s, r.disabled, s.id);
+}
 void World::shear(Ship& s, double share) {                                      // space let go unevenly: cells are torn out all over, but the core stays and nothing falls off with them
     DamageResult r; const Hull& h = s.hull; const Design& D = *h.d; int n = D.count(), all = 0; for (int i = 0; i < n; i++) all += D.type[i] != Mod::Empty;
     auto loose = [&](int i) {                                                    // would its neighbours still hold together without it, looking one cell around?
@@ -49,15 +62,17 @@ bool World::mend(Ship& s, int cells, double heal) {
 void World::systems(Ship& s) {
     const Spec& S = s.spec(); const Hull& h = s.hull;
     double hh = s.h();
-    s.heat += S.eng_heat * s.throttle * DT;
-    s.heat = std::max(0., s.heat - S.rad_w * (.08 + .92 * h.efficiency(Mod::Radiator)) * (.05 + 1.35 * hh) * DT);
+    s.heat += S.eng_heat * (s.dashT > 0 ? S.dash : 1) * std::max(s.throttle, .8 * s.retro) * DT;
+    s.dashT = s.alive && s.blackout <= 0 && !s.hot ? std::max(0., s.dashT - DT) : 0; s.dashCd = std::max(0., s.dashCd - DT);
+    s.heat = std::max(0., s.heat - S.rad_w * (.08 + .92 * h.efficiency(Mod::Radiator)) * s.fit(FPump, .6) * (.05 + 1.35 * hh) * DT);
     hh = s.h();
     if (!s.hot && hh > 1 && s.alive) { s.hot = true; events.push_back({Event::Overheat, tick, s.id, s.id, -1, 0, {}, {}, 0}); }
     if (s.hot && hh < .75) s.hot = false;
     if (!s.alive) { s.field = 0; s.queued = 0; s.beams.clear(); return; }
 
+    tend(s);
     s.tearT -= DT;
-    if (s.tearT <= 0 && (hh > 1.2 || s.debt > 1)) { s.tearT = .6; rip(s, 60); }
+    if (s.tearT <= 0 && (hh > 1.2 || s.debt > 1)) { s.tearT = .6; gash(s, std::max(hh - 1.2, s.debt - 1)); }
 
     bool power = s.blackout <= 0 && !s.hot;
     // inertia debt drains as heat, and only while nothing more is being borrowed
@@ -80,7 +95,7 @@ void World::systems(Ship& s) {
     // oracle
     if (s.in.oracle && (!power || h.efficiency(Mod::Oracle) <= 0 || !s.draw(.12 * S.power()))) s.in.oracle = false;
     if (s.in.jam && (!power || h.efficiency(Mod::Jammer) <= 0 || !s.draw(.1 * S.power()))) s.in.jam = false;
-    s.phantomCd = std::max(0., s.phantomCd - DT); s.tReload = std::max(0., s.tReload - DT); s.ventT = std::max(0., s.ventT - DT);
+    s.phantomCd = std::max(0., s.phantomCd - DT); s.tReload = std::max(0., s.tReload - DT * s.fit(FLoader, .3)); s.ventT = std::max(0., s.ventT - DT);
     if (s.fuse > 0) {                                                            // the second reactor is running away
         s.fuse -= DT; DamageResult r; const auto& cells = h.d->modules[s.fuseM].cells;
         if (s.in.eject || s.fuse <= 0) {
@@ -94,7 +109,7 @@ void World::systems(Ship& s) {
     grow(s);
 
     // missile ripple
-    s.mReload = std::max(0., s.mReload - DT); s.mRipple -= DT;
+    s.mReload = std::max(0., s.mReload - DT * s.fit(FLoader, .3)); s.mRipple -= DT;
     if (s.queued > 0 && s.mRipple <= 0 && s.missiles > 0) {
         std::vector<int> tubes; for (size_t k = 0; k < h.mods.size(); k++) if (h.d->modules[k].type == Mod::Launcher && h.mods[k].working()) tubes.push_back(int(k));
         std::vector<int> L; for (int i : s.locks) if (Ship* q = find(i); q && q->alive && s.tracks[i].level >= 2 && (i == s.in.target || len(q->pos - s.pos) < 1.5e5)) L.push_back(i);
@@ -120,7 +135,7 @@ void World::systems(Ship& s) {
 void World::blast(Ship& s, V3 at, double r, double dmg, int from) {
     DamageResult d; const Design& D = *s.hull.d;
     for (int i = 0; i < D.count(); i++) if (s.hull.alive(i)) { double q = len(D.pos(i) - at) / D.cell; if (q < r) s.hull.damageCell(i, dmg * D.spec.hp_k * (1 - q / r), d); }
-    s.hull.refresh(d);
+    s.hull.refresh(d); fault(s, at, at, int(d.killed.size()), r * D.cell);
     if (!d.severed.empty()) events.push_back({Event::Severed, tick, from, s.id, -1, int(d.severed.size()), {}, {}, 0});
     for (int m : d.disabled) events.push_back({Event::Disabled, tick, from, s.id, m, 0, {}, {}, 0});
     broken(s, d.disabled, from); kill(s, from);
@@ -219,7 +234,7 @@ void World::moveMissiles() {
                 if (len(off) > 14 + s.hull.d->cell * .5) continue;                 // proximity fuse
                 lb = m.off; la = lb + norm(la - lb) * (s.hull.d->cell * 2);
             } else { V3 dir = norm(lb - la); lb = at + dir * (s.hull.d->cell * 12); la = at - dir; }
-            DamageResult r = s.hull.penetrate(la, lb, m.dmg);
+            DamageResult r = s.hull.penetrate(la, lb, m.torp ? bite(m.owner, s, m.dmg) : m.dmg);
             if (r.hit) applyDamage(s, r, Slug{m.id, m.owner, m.pos, m.vel, m.dmg, 0, m.torp ? 4 : 2});
             if (m.torp) shock(m, m.pos, s.id);
             m.hp = 0; break;

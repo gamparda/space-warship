@@ -13,6 +13,9 @@ window/stretch/mode="disabled"
 window/handheld/orientation=4
 
 [rendering]
+
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)
+reflections/specular_occlusion/enabled=false
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
