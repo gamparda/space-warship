@@ -79,3 +79,4 @@ if K != 'android':
         with tarfile.open(out, 'w:gz') as z:
             for f in sorted(B.iterdir()): i = z.gettarinfo(f, 'SpaceWarship/' + f.name); i.mode = 0o755 if f.name in (exe.name, 'install.sh') else 0o644; i.uid = i.gid = 0; i.uname = i.gname = ''; z.addfile(i, open(f, 'rb'))
 print(out, '%.0f MB' % (out.stat().st_size / 1e6), 'shell', SHELL, '%.0f s' % (time.time() - t))
+if K != 'android': subprocess.run([sys.executable, L / ('setup.py' if K == 'windows' else 'deb.py'), R], check=True)          # the installers

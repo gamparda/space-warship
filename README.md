@@ -46,6 +46,7 @@ PC와 태블릿·휴대폰은 화면이 따로다. PC는 키와 버튼 줄(`hud.
 `python -I game/tools/launcher/build.py android|windows|linux 폴더 [--linux 서버파일]`
 
 - `폴더/launcher`: 사람들이 한 번 설치하는 작은 실행기. `폴더/data`: 릴리스 태그 `data`에 올리는 묶음 30여 개와 목록(`android.json` 등). 묶음을 먼저 올리고 **목록은 마지막에** 올린다.
+- 설치 파일도 함께 나온다. 윈도우 `SpaceWarship_Setup.exe`(`setup.py`, 관리자 권한 없이 사용자별 설치, 설정의 앱 목록에서 제거), 우분투 `SpaceWarship_Ubuntu.deb`(`deb.py`, `sudo apt install ./SpaceWarship_Ubuntu.deb`로 설치, `sudo apt remove space-warship`으로 제거). 제거해도 여행 기록은 남는다.
 - 묶음 이름에 내용의 지문이 들어 있어서 바뀐 묶음만 새로 받는다. 받은 뒤 SHA-256이 맞아야 제 이름을 준다. 끊기면 받은 데부터 이어 받고, 깨졌으면 그 묶음만 처음부터 받는다.
 - 인터넷이 없으면 받아 둔 게임으로 시작한다. 여행 기록은 `user://save`에 있어서 업데이트해도 남는다.
 - `project.godot`이나 Godot 버전이 바뀌면 실행기도 새로 받아야 한다(목록의 `shell` 값). 런처가 알려 준다.
