@@ -41,7 +41,6 @@ lights(R, [(q * 4.9, a, q * 4.9, b) for q in (-1, 1) for a, b in ((.9, 3.6), (12
 E_ = [e for e in eyes_of(-X + .4, X - .4, .4, Z1 - .7, 56) if not (abs(e[0]) < g and abs(e[2] - CZ) < g) and not (abs(e[0]) > 4.8 and abs(e[2] - CZ) < 4.1)] + [(0, 1.6, .1), (0, 1.6, 1.2)] + [(q * (g - .05), h, CZ + z) for q in (-1, 1) for h in (1.2, 1.7) for z in (-1.8, 0, 1.8)] + [(x, h, CZ + q * (g - .05)) for q in (-1, 1) for h in (1.2, 1.7) for x in (-1.8, 0, 1.8)]
 A['core'] = [0, CY, CZ]; A['views'] = [[[-S, 1.66, .5], [0, 1.7, 8]], [[-4.4, 1.66, 13.6], [1.2, 1.6, 6.0]], [[4.2, 1.66, 4.6], [-1.0, 1.0, 9.6]]]
 # what the kit notes down in the room's own axes moves along (lamps already did)
-for q in A['screens'][MARK['screens']:]: q['p'][0] = round(q['p'][0] + S, 3)
 for k, I in (('blocks', (0, 1)), ('posts', (0,)), ('beacons', (0,)), ('vents', (0,))):
     for q in A[k][MARK[k]:]:
         for j in I: q[j] = round(q[j] + S, 3)

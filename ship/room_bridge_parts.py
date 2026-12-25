@@ -54,7 +54,7 @@ def station(R, x, z, seed, kinds, stick, lo, yaw=0., w=1.72, seat=(.10, .13, .13
     """a desk with screens, the one who works there looks along +z (turned by yaw)"""
     with Put(R, x, 0, z, yaw):
         bx(R, (0, .36, .12), (w, .60, .50), 'paint', lo, .014); bx(R, (0, .06, .12), (w - .1, .12, .42), 'paint', DARK, .004); bx(R, (0, .36, -.134), (w - .5, .44, .008), 'paint', tuple(q * 1.7 for q in lo), .004); r3 = Matrix.Rotation(-.22, 3, 'X'); bx(R, (0, .715, .06), (w + .04, .045, .66), 'paint', DARK, .014, r3); q_ = random.Random(seed); T = lambda a, b, c=0.: V((0, .7375, .06)) + r3 @ V((a, .002 + c, b)); N = len(kinds); f = w / N
-        for i, k in enumerate(kinds): m = (i - (N - 1) / 2) * (f - .02); bx(R, T(m, .16, .055), (min(.62, f - .06), .10, .29), 'plastic', DARK, .010, r3); nn = r3 @ V((0, .88, -.475)); uu = r3 @ V((0, .475, .88)); scr(R, T(m, .14, .125), nn, min(.52, f - .14), .235, k, uu)
+        for i, k in enumerate(kinds): m = (i - (N - 1) / 2) * (f - .02); bx(R, T(m, .16, .055), (min(.62, f - .06), .10, .29), 'plastic', DARK, .010, r3); nn = r3 @ V((0, .88, -.475)); uu = r3 @ V((0, .475, .88)); R.box(T(m, .14, .165) - nn.normalized() * .075, (min(.57, f - .09), .285, .09), 'plastic', DARK, .008, Matrix((r3 @ V((1, 0, 0)), uu.normalized(), nn.normalized())).transposed()); scr(R, T(m, .14, .165), nn, min(.52, f - .14), .235, k, uu)
         for i in range(int((w - .8) / .043)):
             for j in range(2):
                 h = int((w - .8) / .086)

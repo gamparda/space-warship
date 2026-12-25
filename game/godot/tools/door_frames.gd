@@ -1,6 +1,6 @@
 extends SceneTree
 ## Cuts the door surrounds out of the room models, so that they can stay when the room behind a shut door is not drawn.
-## Run again after exporting the interior:   godot --headless --path game/godot -s tools/door_frames.gd
+## Run again after exporting the interior and importing it (it reads the imported models):   godot --headless --path game/godot -s tools/door_frames.gd
 func _init() -> void:
 	for r in ["bridge", "reactor"]:
 		var x: Array = JSON.parse_string(FileAccess.get_file_as_string("res://models/interior_%s.json" % r)).doors

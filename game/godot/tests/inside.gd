@@ -54,10 +54,10 @@ func _process(dt: float) -> void:
 			if t > .3: slow.append(dt)
 			if t > 1.05: slow.sort(); print("INSIDE      %s: %.1f ms a frame" % [s[0], slow[slow.size() / 2] * 1000]); slow = []; var here: String = "bridge" if s[1].x > -.9 else "deck" if s[1].x > -39.2 else "reactor"; check(I.room() == here and (not I.decks.lit.is_empty() if here == "deck" else I.room_m[here].visible), "%s: stands in the %s and sees it" % [s[0], here]); snap(s[0]); shots.pop_front(); t = 0
 		7: if t > .5: I.force = {}; pose(I.chair + Vector3(-1.3, 0, 0), 0, 0); tap(KEY_E); go()
-		8: if t > .5: check(I.seated, "E sits down again"); tap(KEY_ESCAPE); go()
+		8: if t > .5: check(I.seated, "E sits down again"); tap(KEY_TAB); go()
 		9:
 			if t > .8:
-				check(not I.on and main.hud.bar.visible and not get_viewport().disable_3d and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Esc goes out, not to the menu"); ft.sort(); var s := 0.; for f in ft: s += f
+				check(not I.on and main.hud.bar.visible and not get_viewport().disable_3d and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Tab goes out"); ft.sort(); var s := 0.; for f in ft: s += f
 				print("INSIDE      %.0f fps mean, %.0f fps in the slowest 1%%, worst frame %.0f ms" % [ft.size() / s, 1. / ft[int(ft.size() * .99)], worst * 1000]); check(ft.size() / s > 60, "fluent"); print("INSIDE      reports: ", said); check(said.size() >= 3 and fired > 0, "it fought by itself: %d shots of ours seen" % fired); check(int(main.net.last().me.xo) == 0, "outside again: the captain has the ship"); print("INSIDE DONE ", "PASSED" if ok else "FAILED"); main.net.quit_server(); get_tree().quit()
 func _list() -> Array:
 	var calm := {hot = 0, dark = 0., dgr = [], spool = 0., e = .9, heat = .3, hurt = 0.}; var dark := calm.merged({dark = 4., e = .02}, true); var hot := calm.merged({hot = 1, heat = .97}, true)

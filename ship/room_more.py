@@ -27,7 +27,7 @@ def bin_open(R, c, s, tint, fill=None, face=1):
     for p, q in (((x, y + t / 2, z), (w, t, d)), ((x - w / 2 + t / 2, y + h / 2, z), (t, h, d)), ((x + w / 2 - t / 2, y + h / 2, z), (t, h, d)), ((x, y + h / 2, z - face * (d / 2 - t / 2)), (w, h, t)), ((x, y + h * .28, z + face * (d / 2 - t / 2)), (w, h * .56, t))): box0(R, p, q, 'plastic', tint)
     box0(R, (x, y + h * .28, z + face * (d / 2 + .001)), (w * .6, h * .26, .002), 'cloth', CREAM)
     if fill: box0(R, (x, y + h * .34, z), (w - .03, h * .3, d - .04), fill[0], fill[1])
-def screen_on(R, c, n, w, h, kind='sys'): c, n = V(c), V(n).normalized(); t = Y.cross(n); R.box(c - n * .022, (w + .05, h + .05, .04), 'plastic', DARK, .008, Matrix((t, Y, n)).transposed()); R.screen(c + n * .001, n, w, h, kind)
+def screen_on(R, c, n, w, h, kind='sys'): c, n = V(c), V(n).normalized(); t = Y.cross(n); R.box(c - n * .022, (w + .05, h + .05, .04), 'plastic', DARK, .008, Matrix((t, n.cross(t), n)).transposed()); R.screen(c + n * .001, n, w, h, kind)
 def stool(R, x, z, tint=(.10, .10, .11), h=.62):
     R.lathe((x, 0, z), Y, [(.19, 0), (.19, .012), (.05, .035), (.026, .05), (.026, h - .05), (.06, h - .04)], 'steel', n=22); R.lathe((x, h - .04, z), Y, [(.16, 0), (.18, .012), (.18, .045), (.16, .06), (0, .058)], 'cloth', tint, 26); R.pipe([(x + math.cos(t) * .15, .22, z + math.sin(t) * .15) for t in (i * pi / 9 for i in range(19))], .008, 'steel', n=8, bend=.01, k=1); R.A['posts'].append([x, z, .2])
 def table(R, x, z, w, d, h=.9, top='steel', tint=WHITE, legs=GREY, yaw=0., shelf=True):

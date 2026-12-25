@@ -220,6 +220,11 @@ def overhead(c, k, L):
         R.sign('deck%d' % D_, (0, y, -.0262), (0, 0, -1), w=min(w * .9, 1.3))
 
 # ------------------------------------------------------------------ walls
+def passed(yaw, p):
+    """where the pipes and the cables of the main way go through the beam over the great doors: a collar round each"""
+    k = round(math.sin(math.radians(yaw)))               # the way runs along x: which side is which, seen from here
+    for off, r, t in ((-1.12, .050, FR), (-.98, .030, FR), (1.02, .040, FR)): R.lathe((-off * k, H - .12 - r, .158), (0, 0, 1), [(r + .034, 0), (r + .034, .010), (r + .004, .024), (r - .004, .024)], 'paint', tuple(min(.8, q * 1.7) for q in FR), n=20, caps=(False, False))
+    R.box((-.72 * k, H - .15, .166), (.36, .13, .020), 'rubber', (1.4, 1.4, 1.4), .006)
 mapped = set(); BUSY = collections.defaultdict(list)
 def bay(a, b, n, c):
     piece(c); L = math.hypot(b[0] - a[0], b[1] - a[1]); hole = hole_of(a, b, n); holes = [(hole[0], hole[1], 0, hole[2])] if hole else []; d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L); spine = SPINE(c)
@@ -228,7 +233,7 @@ def bay(a, b, n, c):
         if not hole: return
     elif hole: R.wall(a, b, 0, H, 'paint', FR, holes, cut=99)
     else:
-        bands = [(.12, 1.00, S_['low'], 'paint'), (1.12, min(H - .22, 2.36), S_['high'], 'walltile' if D_ == 1 else 'paint')]; lining(a, b, bands); strip_(a, b, 1.06, .10, LINE); strip_(a, b, .06, .12, WHITE, 'steel'); strip_(a, b, H - .11, .20, FR)
+        bands = [(.12, 1.00, S_['low'], 'paint'), (1.12, H - .22, S_['high'], 'walltile' if D_ == 1 else 'paint')]; lining(a, b, bands); strip_(a, b, 1.06, .10, LINE); strip_(a, b, .06, .12, WHITE, 'steel'); strip_(a, b, H - .11, .20, FR)
     yaw = math.degrees(math.atan2(n[0], n[1])); P = lambda u: (a[0] + d[0] * u, a[1] + d[1] * u)
     if hole and not isinstance(hole[3], str):            # the frame of a door, its outer leaf, name and number
         D = hole[3]; u = (hole[0] + hole[1]) / 2; w = D['dw']; p = P(u); s = D['slug']
@@ -248,7 +253,7 @@ def bay(a, b, n, c):
         u = (hole[0] + hole[1]) / 2; p = P(u)
         with put(R, at(p[0], 0, p[1], yaw)):
             for q in (-1, 1): R.box((q * 1.28, 1.36, -.10), (.18, 2.72, .52), 'paint', FR, .012); R.box((q * 1.20, 1.28, .10), (.05, 2.5, .10), 'paint', LINE, .006); [bolt(R, (q * 1.29, y, .162), (0, 0, 1), .013) for y in (.2, .9, 1.6, 2.3)]
-            R.box((0, 2.66, -.10), (2.74, .18, .52), 'paint', FR, .012); R.box((0, 2.58, .10), (2.4, .05, .10), 'paint', LINE, .006); s = NAME(hole[3]); R.box((0, 2.68, .172), (SIGNS[s][4] * 1.15 + .12, .19, .012), 'paint', (.035, .038, .042), .004); R.sign(s, (0, 2.68, .179), (0, 0, 1), w=SIGNS[s][4] * 1.15); R.box((0, -.01, -.1), (2.4, .03, .56), 'steel', r=.003)
+            R.box((0, (2.57 + H) / 2, -.10), (2.74, H - 2.57, .52), 'paint', FR, .006); passed(yaw, p); R.box((0, 2.58, .10), (2.4, .05, .10), 'paint', LINE, .006); s = NAME(hole[3]); R.box((0, 2.68, .172), (SIGNS[s][4] * 1.15 + .12, .19, .012), 'paint', (.035, .038, .042), .004); R.sign(s, (0, 2.68, .179), (0, 0, 1), w=SIGNS[s][4] * 1.15); R.box((0, -.01, -.1), (2.4, .03, .56), 'steel', r=.003)
         return
     if L > 2.0: q0, q1 = P(.25), P(L - .25); R.lamp((q0[0] + n[0] * .02, .155, q0[1] + n[1] * .02), (q1[0] + n[0] * .02, .155, q1[1] + n[1] * .02), (n[0], 0, n[1]), .016, 'red', False, on=False)
     rec = [e for e in SEG if e[2] == c and False]; u = .30
@@ -312,7 +317,9 @@ for c in CELLS:
             R.lamp(Q(m - l / 2, y, off), Q(m + l / 2, y, off), (0, -1, 0), w, frame=False); s = (l + .16, .05, w + .12) if ax == 'x' else (w + .12, .05, l + .16); R.box(Q(m, y + .034, off), s, 'paint', FR, 0)
             if D_ > 2: [R.cyl(Q(m + g * l * .4, y + .05, off), Q(m + g * l * .4, H, off), .007, 'steel', n=6) for g in (-1, 1)]
             if SPINE(c): [R.lamp(Q(m - l / 2, H - .05, g * 1.32), Q(m + l / 2, H - .05, g * 1.32), (0, -.8, g * .6) if ax == 'x' else (g * .6, -.8, 0), .05) for g in (-1, 1)]
-        if D_ == 2 and not DD and ax == 'x' and c in ((14, 5), (7, 5)): g = -1 if c[0] == 14 else 1; R.lamp(Q(g * 4.6 - .5, H - .035, 0), Q(g * 4.6 + .5, H - .035, 0), (0, -1, 0), .15, frame=False); R.box(Q(g * 4.6, H - .001, 0), (1.16, .05, .27), 'paint', FR, 0)          # before the doors of the reactor hall
+        if D_ == 2 and not DD and ax == 'x' and c in ((14, 5), (7, 5)): g = -1 if c[0] == 14 else 1; R.lamp(Q(g * 4.0 - .5, H - .035, 0), Q(g * 4.0 + .5, H - .035, 0), (0, -1, 0), .15, frame=False); R.box(Q(g * 4.0, H - .001, 0), (1.16, .05, .27), 'paint', FR, 0)          # before the doors of the reactor hall
+        if D_ == 2 and not DD and ax == 'x' and c == (14, 5): t0 = -38.1 + .16 - mx          # on to the beam over the doors of the reactor hall
+        if D_ == 2 and not DD and ax == 'x' and c == (7, 5): t1 = -69.9 - .16 - mx
         # pipes and trays
         if D_ != 1:
             P_ = {0: [(-.98, .045, (.10, .18, .32)), (-.86, .028, GREY), (.94, .035, (.42, .42, .40))], 2: [(-1.12, .050, (.30, .31, .32)), (-.98, .030, (.55, .22, .05)), (1.02, .040, (.30, .31, .32))], 3: [(-1.18, .075, (.30, .30, .26)), (-1.00, .045, (.10, .30, .17)), (-.88, .030, RED), (1.12, .085, (.36, .34, .28))], 4: [(-.98, .10, (.20, .22, .27)), (-.74, .055, (.36, .26, .08)), (.95, .13, (.17, .18, .22)), (.66, .04, (.10, .28, .32))]}[D_]
@@ -337,7 +344,7 @@ for c in CELLS:
             if L: overhead(c, k, L)
     if len(ln) == 1:                                      # the end of a passage: a closed ladder to the deck above
         k = {'l': 'r', 'r': 'l', 'u': 'd', 'd': 'u'}[next(iter(ln))]; o = OUT[k]; p = (mx + o[0] * (hw - .02), mz + o[1] * (hw - .02))
-        if not any(d['cell'] == c and d['side'] == k for d in DOORS) and not any(math.hypot(e[0][0] - p[0], e[0][1] - p[1]) < 1.1 for e in BUSY[c]) and not SPINE(c): ladder(R, (p[0], 0, p[1]), H, (-o[0], 0, -o[1])); R.box((p[0] - o[0] * .42, H - .02, p[1] - o[1] * .42), (.72, .05, .72), 'paint', YEL, .02); R.lathe((p[0] - o[0] * .42, H - .045, p[1] - o[1] * .42), (0, -1, 0), [(.12, 0), (.12, .03), (.03, .035), (.03, .06)], 'steel', n=20)
+        if not any(d['cell'] == c and d['side'] == k for d in DOORS) and not any(math.hypot(e[0][0] - p[0], e[0][1] - p[1]) < 1.1 for e in BUSY[c]) and not SPINE(c) and not (D_ == 2 and not DD and c == (7, 5)): ladder(R, (p[0], 0, p[1]), H, (-o[0], 0, -o[1])); R.box((p[0] - o[0] * .42, H - .02, p[1] - o[1] * .42), (.72, .05, .72), 'paint', YEL, .02); R.lathe((p[0] - o[0] * .42, H - .045, p[1] - o[1] * .42), (0, -1, 0), [(.12, 0), (.12, .03), (.03, .035), (.03, .06)], 'steel', n=20)
     if len(ln) != 2 or c[0] % 3 == 0: beacon(R, (mx + (.55 if len(ln) > 2 else .0), H - .02, mz + .45)); A['beacons'].append([round(mx + (.55 if len(ln) > 2 else 0), 3), H - .1, round(mz + .45, 3)])
 R.piece = ''
 # ------------------------------------------------------------------ eyes, views, bake

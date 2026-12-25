@@ -12,8 +12,7 @@ class Mach(Room):
     def __init__(s, seed): super().__init__(seed); s.q = random.Random(seed); s.A.update(moves=[], wish=[], views=[]); s.lit = 0
     def frame(s, n, up=Y): n = V(n).normalized(); r = V(up).cross(n).normalized(); return Matrix((r, n.cross(r), n)).transposed()
     def screen(s, p, n, w, h, kind, up=(0, 1, 0)):
-        super().screen(p, n, w, h, kind, up); d = s.A['screens'][-1]; d['p'] = [round(q, 3) for q in s.M @ V(d['p'])]
-        for k in 'nu': d[k] = [round(q, 3) for q in s.M.to_3x3() @ V(d[k])]
+        super().screen(p, n, w, h, kind, up)
         if os.environ.get('LOOK'):                       # stands in for the live picture on photographs
             f = s.frame(n, up); p = V(p) + V(n).normalized() * .0068
             for i in range(5): s.box(p + f @ V((-w * .08 * (i % 3), h * (.36 - i * .17), 0)), (w * (.8 - .16 * (i % 3)), .006, .001), 'glow', r=0, rot=f)

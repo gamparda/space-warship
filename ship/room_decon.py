@@ -33,7 +33,7 @@ def lining(a, b, rows, tints, holes=(), pitch=1.2, back=2.8, mat='paint', rail=N
     if rail:
         for s0, s1 in cuts(0, L, rail[0]): R.box(a + d * (s0 + s1) / 2 + V((0, rail[0], 0)) + n * .018, (s1 - s0, .10, .03), 'paint', rail[1], .006, rot=rot, seg=1)
 def doorway(w=1., h=2.1, tint=IVORY, band=ORANGE):       # the way in, at the origin, with its leaf shut
-    for q in (-1, 1): bx(q * (w / 2 + .035), h / 2, -.08, .07, h, .30, 'steel', r=.006); bx(q * (w / 2 + .13), 1.12, .03, .05, .7, .012, 'paint', band, .002)
+    for q in (-1, 1): bx(q * (w / 2 + .035), h / 2, -.08, .07, h, .30, 'steel', r=.006); bx(q * (w / 2 + .095), h / 2 + .035, .022, .05, h + .07, .046, 'paint', band, .003)
     bx(0, h + .035, -.08, w + .14, .07, .30, 'steel', r=.006); bx(0, -.012, -.08, w, .03, .30, 'steel', r=.003); bx(0, h + .16, .035, .5, .11, .05, 'paint', DARK); bx(0, h + .16, .062, .36, .035, .006, 'glow', r=.001)
     R.piece = 'Slide'; A['pieces']['Slide'] = [0, 0, -.10]; A['moves'].append('Slide: x +%.2f m, opens for whoever comes near' % (w + .02)); bx(0, h / 2, -.10, w + .05, h - .012, .05, 'paint', tint, .008)
     for q in (-1, 1): bx(0, .16, -.10 + q * .027, w - .06, .24, .004, 'steel', r=.001); bx(0, 1.45, -.10 + q * .027, .34, .5, .006, 'steel', r=.002); bx(0, 1.45, -.10 + q * .029, .29, .45, .006, 'plastic', (.05, .07, .09), .002); bx(-w * .36, 1.05, -.10 + q * .036, .05, .22, .022, 'steel'); bx(0, .98, -.10 + q * .0262, w + .04, .10, .0015, 'paint', band, 0)
@@ -168,7 +168,7 @@ for k, x in enumerate(AR):
     for z in (-.55, 0, .55): p = V((x, 2.42, LZ + z)); d = V((0, -1, 0)); R.lathe(p + d * .036, d, [(.020, 0), (.020, .02), (.012, .026), (.012, .05), (.045, .085), (.045, .095), (.030, .093), (0, .090)], 'steel', CHROME, 16)
     R.cyl((x, 2.44, LZ), (x, H, LZ), .012, 'steel', n=10); R.pipe([(x, 2.44, LZ - .75), (x, 2.72, LZ - .75), (x, 2.72, LZ - 1.55)], .024, 'steel', CHROME, n=12, bend=.08); turned((x, 2.58, LZ - .80), [(.030, 0), (.034, -.03), (.02, -.05)][::-1], 'steel', n=14, ax=(0, 0, 1))
     if k % 2 == 0: bx(x + .8 if k < 6 else x - .8, 2.60, LZ, .9, .06, .24, 'steel', r=.01, seg=2); xx = x + .8 if k < 6 else x - .8; R.lamp((xx - .40, 2.567, LZ), (xx + .40, 2.567, LZ), (0, -1, 0), .16); [R.cyl((xx + q * .3, 2.63, LZ), (xx + q * .3, H, LZ), .006, 'steel', n=6) for q in (-1, 1)]
-rail_pipe((LX0 - .3, 2.72, LZ - 1.58), (LX1 + 2.0, 2.72, LZ - 1.58), .046, 'paint', GRN, (0, .28, 0), 1.8); rail_pipe((LX0 - .3, 2.84, LZ - 1.75), (LX1 + 2.0, 2.84, LZ - 1.75), .030, 'paint', HAZ, (0, .16, 0), 1.8); R.sign('pipe1', (-1.6, 2.72, LZ - 1.628), (0, 0, -1), w=.26); R.sign('pipe2', (3.0, 2.72, LZ - 1.628), (0, 0, -1), w=.26)
+rail_pipe((X0, 2.72, LZ - 1.58), (X1, 2.72, LZ - 1.58), .046, 'paint', GRN, (0, .28, 0), 1.8); rail_pipe((X0, 2.84, LZ - 1.75), (X1, 2.84, LZ - 1.75), .030, 'paint', HAZ, (0, .16, 0), 1.8); R.sign('pipe1', (-1.6, 2.72, LZ - 1.628), (0, 0, -1), w=.26); R.sign('pipe2', (3.0, 2.72, LZ - 1.628), (0, 0, -1), w=.26)
 q_ = random.Random(3)
 def thread(p, d, l, r0):                                  # one jet of water, seen as a thin bright thread that breaks up
     n = 7; P = [p + d * l * (i / n) - V((0, 1, 0)) * (l * i / n) ** 2 * .22 * (1 - abs(d.y)) for i in range(n + 1)]; R.pipe(P, r0, 'water', (1.3, 1.4, 1.4), n=5, bend=.001, k=1); c = P[-1]
@@ -182,7 +182,7 @@ for k in (2, 3):                                          # two arches were left
             for i in range(5): thread(V((x, y, LZ + s * (LW - .10))), V(((i - 2) * .16, q_.uniform(.02, .12), -s)).normalized(), q_.uniform(.5, .85), .0014)
     R.piece = ''
 for i in range(26):                                       # puddles and drops on the tiles by the way out
-    x, z, r = U(LX0 - 1.2, LX1 + 1.8), LZ + RN.choice((-1, 1)) * U(1.4, 2.3), U(.02, .16); ph = U(0, 6); P = [V((x + math.cos(t) * r * (1 + .25 * math.sin(3 * t + ph)) * 1.4, .0022, z + math.sin(t) * r * (1 + .2 * math.sin(2 * t + ph)))) for t in (-j * 2 * pi / 18 for j in range(18))]; R.add(P, [list(range(18))], 'water', (.9, 1., 1.), smooth=False)
+    x, z, r = U(LX0 - 1.2, LX1 + 1.8), LZ + RN.choice((-1, 1)) * U(1.4, 2.3), U(.02, .16); ph = U(0, 6); P = [V((x + math.cos(t) * r * (1 + .25 * math.sin(3 * t + ph)) * 1.4, .0022, z + math.sin(t) * r * (1 + .2 * math.sin(2 * t + ph)))) for t in (-j * 2 * pi / 18 for j in range(18))]; R.add(P, [list(range(18))], 'water', (.13, .15, .15), smooth=False)
 hatch(LX0 - .75, LX0 - .45, LZ - 1.2, LZ + 1.2, 'z'); hatch(LX1 + .45, LX1 + .75, LZ - 1.2, LZ + 1.2, 'z')
 # gates at both ends: a frame that measures, with its light
 for x, c, t in ((LX0 - .25, 'red', HAZ), (LX1 + .25, 'glow', GRN)):
@@ -265,7 +265,7 @@ R.block(X1 - .52, X1, 8.0, 11.1)
 for i in range(3):                                        # warm air posts
     x = 7.6 + i * 1.0
     with at(x, 0, .03): bx(0, 1.15, .13, .46, 1.9, .24, 'plastic', TILE, .03, 3); bx(0, .10, .11, .40, .2, .18, 'steel'); [bx(0, .45 + j * .10, .252, .32, .035, .008, 'rubber', BLACK, .002) for j in range(13)]; [R.box((0, .455 + j * .10, .258), (.32, .004, .02), 'steel', r=0, rot=Matrix.Rotation(.5, 3, 'X')) for j in range(13)]; bx(0, 1.93, .254, .20, .06, .005, ('glow', 'red', 'glow')[i], r=.001); R.pipe([(0, 2.08, .13), (0, 2.55, .13)], .07, 'steel', n=20)
-rail_pipe((7.2, 2.62, .16), (10.0, 2.62, .16), .10, 'steel', WHITE, (0, .37, 0), 1.0); R.block(7.3, 9.9, 0, .32); R.sign('drip2', (6.6, 1.72, .001), (0, 0, 1), w=.38)
+rail_pipe((7.55, 2.62, .16), (X1, 2.62, .16), .10, 'steel', WHITE, (0, .37, 0), 1.0); R.pipe([(7.56, 2.62, .16), (7.2, 2.62, .16), (7.2, H, .16)], .10, 'steel', WHITE, n=20, bend=.20, caps=False); R.block(7.3, 9.9, 0, .32); R.sign('drip2', (6.6, 1.72, .001), (0, 0, 1), w=.38)
 with at(4.6, 0, .03):                                     # basins and the eye wash
     for q in (-1, 1): turned((q * .42, .80, .30), [(.05, 0), (.20, .05), (.235, .13), (.24, .15), (.225, .15), (.18, .06), (0, .04)], 'steel', CHROME, 36); R.cyl((q * .42, 0, .30), (q * .42, .82, .30), .032, 'steel', n=16); turned((q * .42, 0, .30), [(.09, 0), (.09, .012), (.04, .02)], 'steel', n=20); [R.pipe([(q * .42 + e * .20, .90, .30), (q * .42 + e * .12, 1.02, .30), (q * .42 + e * .06, 1.0, .30)], .010, 'steel', CHROME, n=8, bend=.03) for e in (-1, 1)]; [turned((q * .42 + e * .055, .99, .30), [(.022, 0), (.028, .02), (.020, .035), (0, .036)], 'plastic', HAZ, 14) for e in (-1, 1)]; bx(q * .42 + .30, .90, .30, .14, .10, .012, 'paint', HAZ, .004)
     R.sign('wash', (0, 1.72, 0), (0, 0, 1), w=.36); R.pipe([(-.42, .5, .27), (-.42, .5, .04), (.42, .5, .04), (.42, .5, .27)], .016, 'steel', CHROME, n=10, bend=.05)

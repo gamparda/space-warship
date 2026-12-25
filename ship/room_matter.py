@@ -77,13 +77,13 @@ class Hull:
         s.names = [m for m, _, _ in S]; s.A = [np.concatenate([A[k] for _, A, _ in S]) for k in range(5)]; nn = s.A[1][s.I[:, 0]]; s.n *= np.sign((s.n * nn).sum(1) + 1e-9)[:, None]; s.lo, s.hi = s.T.min(1), s.T.max(1)
     def top(s, c, n):                                # the upper edge of the panel at c
         k = ((s.lo[:, (0, 2)] - .001 <= c[[0, 2]]).all(1)) & (s.hi[:, (0, 2)] + .001 >= c[[0, 2]]).all(1) & (s.lo[:, 1] <= c[1]) & (s.hi[:, 1] >= c[1]) & (s.n @ n > .985); return s.hi[k, 1].max() if k.any() else c[1]
-    def free(s, o, d, l):                            # nothing within l of any of the points o along d
+    def free(s, o, d, l, near=.004):                            # nothing within l of any of the points o along d
         a = np.minimum(o.min(0), (o + d * l).min(0)) - .01; b = np.maximum(o.max(0), (o + d * l).max(0)) + .01; k = np.where(((s.hi >= a) & (s.lo <= b)).all(1))[0]
         if not len(k): return True
         e1, e2, v0 = s.e1[k], s.e2[k], s.T[k, 0]; h = np.cross(d, e2); det = (e1 * h).sum(1); ok = np.abs(det) > 1e-9; inv = 1 / np.where(ok, det, 1)
         for p in o:
             t = p - v0; u = (t * h).sum(1) * inv; q = np.cross(t, e1); v = (d * q).sum(1) * inv; w = (e2 * q).sum(1) * inv
-            if (ok & (u >= -1e-4) & (v >= -1e-4) & (u + v <= 1.0001) & (w > .004) & (w < l)).any(): return False
+            if (ok & (u >= -1e-4) & (v >= -1e-4) & (u + v <= 1.0001) & (w > near) & (w < l)).any(): return False
         return True
     def lay(s, c, n, up, w, h, uv, full=.93, lift=.0022, tint=(1, 1, 1)):  # a picture w by h on the surface at c -> vertices with the light of what lies below, or None
         r = np.cross(up, n); r /= np.linalg.norm(r); up = np.cross(n, r); R = np.abs(r) * w / 2 + np.abs(up) * h / 2 + np.abs(n) * .012; k = np.where(((s.hi >= c - R) & (s.lo <= c + R)).all(1) & (s.n @ n > .985))[0]; V = []; area = 0.
@@ -135,6 +135,7 @@ def traces(s, S, floor=0., cell=None, stand=()):
             if row == 0 and not 1.2 < c[1] - floor < 3.4: continue
             o = np.array([c + rr * w * x + up * h * z for x in (-.42, 0, .42) for z in (-.42, 0, .42)]) + nn * .006
             if not Hq.free(o, nn, clear): continue
+            if kind == 'note' and not Hq.free(np.array([c + rr * w * x + up * h * z for x in np.linspace(-.5, .5, 17) for z in np.linspace(-.5, .5, 13)]) + nn * .0021, nn, .06, 1e-5): continue          # nor over slots, slats and screw heads
             q = Hq.lay(c, nn, up, w, h, uv or mk(row), full, .0030 if kind == 'note' else .0022, tint)
             if q is None: continue
             OUT[kind].append(q); used.append((c, w, kind)); got += 1

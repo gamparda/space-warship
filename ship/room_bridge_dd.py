@@ -65,7 +65,7 @@ for i in range(6): t = i * pi / 3 + .3; R.box((.625 * math.cos(t), .565, 5.12 + 
 def station(x, z, seed, kinds, stick):
     with Put(R, x, 0, z):
         w = 1.72; bx((0, .36, .12), (w, .60, .50), 'paint', LO, .014); bx((0, .06, .12), (w - .1, .12, .42), 'paint', DARK, .004); bx((0, .36, -.134), (w - .5, .44, .008), 'paint', tuple(q * 1.7 for q in LO), .004); r3 = Matrix.Rotation(-.22, 3, 'X'); bx((0, .715, .06), (w + .04, .045, .66), 'paint', DARK, .014, r3); q_ = random.Random(seed); T = lambda a, b, c=0.: V((0, .7375, .06)) + r3 @ V((a, .002 + c, b))
-        for i, k in enumerate(kinds): m = (i - 1) * .55; bx(T(m, .16, .055), (.50, .10, .29), 'plastic', DARK, .010, r3); nn = r3 @ V((0, .88, -.475)); uu = r3 @ V((0, .475, .88)); scr(R, T(m, .14, .125), nn, .42, .235, k, uu)
+        for i, k in enumerate(kinds): m = (i - 1) * .55; bx(T(m, .16, .055), (.50, .10, .29), 'plastic', DARK, .010, r3); nn = r3 @ V((0, .88, -.475)); uu = r3 @ V((0, .475, .88)); R.box(T(m, .14, .165) - nn.normalized() * .075, (.47, .285, .09), 'plastic', DARK, .008, Matrix((r3 @ V((1, 0, 0)), uu.normalized(), nn.normalized())).transposed()); scr(R, T(m, .14, .165), nn, .42, .235, k, uu)
         for i in range(17):
             for j in range(2):
                 if q_.random() < .8: R.box(T(-.44 - i * .043 if i < 8 else .44 + (i - 8) * .043, -.10 - j * .055, .010), (.030, .018, .034), 'glow' if q_.random() < .12 else 'plastic', q_.choice(((.75, .74, .68), (.75, .74, .68), (.12, .13, .14), (.62, .24, .03), (.10, .30, .5))), .003, r3, 1)

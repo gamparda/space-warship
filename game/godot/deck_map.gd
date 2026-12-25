@@ -31,9 +31,9 @@ func shape(s: String) -> Rect2:                                         ## where
 	if s == "reactor": return Rect2(-68.7, -14.6, 29.4, 29.2)
 	var b: Array = K.R[s].rect; var c: float = K.D.cell; return Rect2(K.D.x0 + b[0] * c, K.D.z0 + b[1] * c, (b[2] - b[0]) * c, (b[3] - b[1]) * c).grow(-.8)
 
-func open() -> void: on = true; visible = true; deck = K.deck; main.grab(false); main.sfx.play("click"); queue_redraw()
+func open() -> void: on = true; visible = true; deck = K.deck; main.mouse(); main.sfx.play("click"); queue_redraw()
 func close() -> void:
-	if on: on = false; visible = false; main.sfx.play("click"); if inside.on: main.grab(true)
+	if on: on = false; visible = false; main.sfx.play("click"); main.mouse()
 func choose(s: String) -> void:
 	dest = "" if dest == s else s; tick = 0.; main.sfx.play("click"); if dest: close(); inside.say("%s 가는 길을 바닥에 비춥니다" % title(dest)) if officer() else inside.say("부함장이 꺼져 있어 길을 비출 수 없습니다")
 func officer() -> bool: return not K.faults().any(func(f): return int(f[0]) == 7) and bool(main.st.me.get("xo", 0)) and not main.st.me.dark > 0

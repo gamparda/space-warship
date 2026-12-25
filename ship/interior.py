@@ -119,12 +119,14 @@ def rail(pts, z, h=1.0):
 
 def frame(x, w=2.3, h=2.55, d=1.):
     """Door surround through a bulkhead, centred on x."""
+    d += .03                                             # proud of the plates on the wall beside it
     for s in (-1, 1): K.loft(S, 'armor2', [[(x_, s * w / 2, 0), (x_, s * (w / 2 + .45), 0), (x_, s * (w / 2 + .45), h + .4), (x_, s * (w / 2 - .35), h + .4), (x_, s * (w / 2 - .35), h), (x_, s * w / 2, h - .4)] for x_ in (x - d, x + d)])
-    K.box(S, 'armor2', (x, 0, h + .2), (2 * d, w, .4)); K.box(S, 'deck', (x, 0, -.06), (2 * d, w + .8, .12))
+    K.box(S, 'armor2', (x, 0, h + .2), (2 * d, w - .7, .4));          # between the two side pieces, which reach round the corner
+    K.box(S, 'deck', (x, 0, -.06), (2 * d, w + .8, .12))
     for e in (-1, 1):
         for s in (-1, 1): K.box(S, 'hazard', (x + e * (d + .01), s * (w / 2 + .1), 1.2), (.02, .14, 2.2)); strip((x + e * (d - .3), s * (w / 2 - .005), .3), (x + e * (d - .3), s * (w / 2 - .005), 2.0), (0, -s, 0), .05)
         K.box(S, 'red', (x + e * (d + .03), 0, h + .28), (.05, .5, .07), fine=True)
-    A['doors'].append([round(x, 3), w, h]); A['floors'].append([x - d - .4, x + d + .4, -w / 2, w / 2, 0, 0])
+    A['doors'].append([round(x, 3), w, h]); A['floors'].append([x - d - .37, x + d + .37, -w / 2, w / 2, 0, 0])
 
 
 def beacon(p, n=(0, 0, -1)):
@@ -182,7 +184,7 @@ def bridge():
     for y in (-3.4, 0, 3.4): strip((12.6, y, H - .06), (15.6, y * .8, H - .06), (0, 0, -1), .16)
     # after bulkhead with the door
     for s in (-1, 1): wall([(0, s * 1.6, 0), (0, s * 9, 0), (0, s * 8.6, 3.75), (0, s * 1.6, 3.75)], (-3, s * 4, 2), 'armor', (.9, 1.8), ('armor2', .4)); wall([(0, s * 1.6, 3.75), (0, s * 8.6, 3.75), (0, s * 6.6, H), (0, s * 1.6, H)], (-3, s * 4, 4), 'armor2'); locker(.02, s * 3.3); locker(.02, s * 4.5)
-    wall([(0, -1.6, 2.9), (0, 1.6, 2.9), (0, 1.6, H), (0, -1.6, H)], (-3, 0, 3), 'armor2'); screen((.12, 0, 3.75), (1, 0, -.15), (0, 0, 1), 2.8, .8, 'banner')
+    wall([(0, -1.6, 2.95), (0, 1.6, 2.95), (0, 1.6, H), (0, -1.6, H)], (-3, 0, 3), 'armor2'); screen((.12, 0, 3.75), (1, 0, -.15), (0, 0, 1), 2.8, .8, 'banner')
     # upper deck, its edge, two stairs to the pit
     K.box(S, 'hull', (4.5, 0, -.14), (9, 18, .2))
     wall([(0, -9, -.02), (9, -9, -.02), (9, 9, -.02), (0, 9, -.02)], (4, 0, -3), 'deck', (1.2, 2.4), ('grille', .16), False, .02); wall([(9, -9, -1.02), (20, -5, -1.02), (20, 5, -1.02), (9, 9, -1.02)], (12, 0, -4), 'deck', (1.2, 2.4), ('grille', .22), True, .02)

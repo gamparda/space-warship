@@ -1,4 +1,4 @@
-"""The small launcher and the packs it fetches.  python -I game/tools/launcher/build.py android|windows|linux OUT [--linux SERVER] [--url URL]
+"""The small launcher and the packs it fetches.  python -I game/tools/launcher/build.py android|windows|linux OUT [--linux SERVER] [--url URL] [--launcher-only]
 OUT/launcher: what people install once. OUT/data: what is put on the release `data`; a pack's name holds its checksum, so only what changed is new, and the list (PLATFORM.json) goes up last.
 The launcher can only start packs made with the same project settings and Godot version (`shell`); when those change people have to fetch a new launcher."""
 import gzip, hashlib, json, os, shutil, subprocess, sys, tarfile, time, zipfile
@@ -15,38 +15,39 @@ def run(*c, **k):
     return p.stdout
 W = T / ('launch-' + K); W.mkdir(parents=True, exist_ok=True); full = W / 'full.zip'; full.unlink(missing_ok=True)
 SHELL = hashlib.sha256((G / 'project.godot').read_bytes().replace(b'\r', b'') + run(godot, '--version').strip().encode() + bytes([CONTRACT])).hexdigest()[:12]
-print(run(sys.executable, '-I', L.parent / ('android' if K == 'android' else 'windows') / 'build.py', *(['--linux', opt('--linux')] if K == 'linux' else []), env=dict(os.environ, PACK=str(full))).strip()); print('exported %.0f s' % (time.time() - t))
+if '--launcher-only' not in sys.argv:
+    print(run(sys.executable, '-I', L.parent / ('android' if K == 'android' else 'windows') / 'build.py', *(['--linux', opt('--linux')] if K == 'linux' else []), env=dict(os.environ, PACK=str(full))).strip()); print('exported %.0f s' % (time.time() - t))
 
-# ---- which file goes into which pack: always the same one, so that a change touches few of them
-def group(n):
-    b = n.rsplit('/', 1)[-1]; h = int(hashlib.md5(b.split('-')[0].split('.')[0].encode()).hexdigest(), 16)
-    if b.startswith('interior_') and n.startswith('.godot/imported/'): return 'rooms%02d' % (h % 24)
-    if n.startswith('models/lod/') or n.startswith('.godot/imported/') and '.glb-' in b: return 'ships'
-    if n.startswith('.godot/imported/') and b.split('.')[0] in PLANETS: return 'sky'
-    if n.startswith('.godot/imported/') and '.ctex' in b: return 'surfaces%d' % (h % 4)
-    return 'core'
-PLANETS = {p.name.split('.')[0] for p in (G / 'textures/planets').rglob('*') if p.suffix in ('.jpg', '.png')}
-X = W / 'files'; wipe(X); X.mkdir(); D = OUT / 'data'; D.mkdir(parents=True, exist_ok=True); plan = {}
-with zipfile.ZipFile(full) as z:
-    for i in z.infolist():
-        if i.is_dir() or i.filename == 'project.binary': continue          # the launcher's own
-        plan.setdefault(group(i.filename), []).append(i.filename); z.extract(i, X)
-full.unlink(); order = sorted(plan, key=lambda g: g == 'core')          # core last
-(W / 'plan.json').write_text(json.dumps([dict(out=(W / (g + '.pck')).as_posix(), files=[[n, (X / n).as_posix()] for n in sorted(plan[g])]) for g in order]), 'utf8')
-if 'PACKED' not in (log := run(godot, '--headless', '--script', L / 'pack.gd', '--', W / 'plan.json', cwd=W)): sys.exit(log[-2000:])
-if K != 'android':
-    V = T / ('linux' if K == 'linux' else 'win') / 'SpaceWarship/server'
-    with zipfile.ZipFile(W / 'server.zip', 'w', zipfile.ZIP_DEFLATED) as z:
-        for f in sorted(V.rglob('*')):
-            if f.is_file(): z.writestr(zipfile.ZipInfo(f.relative_to(V).as_posix()), f.read_bytes(), zipfile.ZIP_DEFLATED)          # no dates: the same files give the same pack
-    order.append('server')
-def ship(g):
-    f = W / (g + ('.zip' if g == 'server' else '.pck')); b = f.read_bytes(); s = hashlib.sha256(b).hexdigest(); name = f'{g}-{s[:12]}{f.suffix}'; o = D / (name + '.gz')
-    if not o.exists(): o.with_suffix('.tmp').write_bytes(gzip.compress(b, 6, mtime=0)); o.with_suffix('.tmp').rename(o)
-    f.unlink(); return dict(file=name, sha=s, size=len(b), gz=o.stat().st_size)
-with ThreadPoolExecutor(4) as e: packs = list(e.map(ship, order))
-(D / (K + '.json')).write_text(json.dumps(dict(name=time.strftime('%Y.%m.%d %H:%M'), shell=SHELL, packs=packs), indent=1), 'utf8'); wipe(X)
-print('packs %d, %.0f MB on the disk, %.0f MB to fetch, %.0f s' % (len(packs), sum(p['size'] for p in packs) / 1e6, sum(p['gz'] for p in packs) / 1e6, time.time() - t))
+    # ---- which file goes into which pack: always the same one, so that a change touches few of them
+    def group(n):
+        b = n.rsplit('/', 1)[-1]; h = int(hashlib.md5(b.split('-')[0].split('.')[0].encode()).hexdigest(), 16)
+        if b.startswith('interior_') and n.startswith('.godot/imported/'): return 'rooms%02d' % (h % 24)
+        if n.startswith('models/lod/') or n.startswith('.godot/imported/') and '.glb-' in b: return 'ships'
+        if n.startswith('.godot/imported/') and b.split('.')[0] in PLANETS: return 'sky'
+        if n.startswith('.godot/imported/') and '.ctex' in b: return 'surfaces%d' % (h % 4)
+        return 'core'
+    PLANETS = {p.name.split('.')[0] for p in (G / 'textures/planets').rglob('*') if p.suffix in ('.jpg', '.png')}
+    X = W / 'files'; wipe(X); X.mkdir(); D = OUT / 'data'; D.mkdir(parents=True, exist_ok=True); plan = {}
+    with zipfile.ZipFile(full) as z:
+        for i in z.infolist():
+            if i.is_dir() or i.filename == 'project.binary': continue          # the launcher's own
+            plan.setdefault(group(i.filename), []).append(i.filename); z.extract(i, X)
+    full.unlink(); order = sorted(plan, key=lambda g: g == 'core')          # core last
+    (W / 'plan.json').write_text(json.dumps([dict(out=(W / (g + '.pck')).as_posix(), files=[[n, (X / n).as_posix()] for n in sorted(plan[g])]) for g in order]), 'utf8')
+    if 'PACKED' not in (log := run(godot, '--headless', '--script', L / 'pack.gd', '--', W / 'plan.json', cwd=W)): sys.exit(log[-2000:])
+    if K != 'android':
+        V = T / ('linux' if K == 'linux' else 'win') / 'SpaceWarship/server'
+        with zipfile.ZipFile(W / 'server.zip', 'w', zipfile.ZIP_DEFLATED) as z:
+            for f in sorted(V.rglob('*')):
+                if f.is_file(): z.writestr(zipfile.ZipInfo(f.relative_to(V).as_posix()), f.read_bytes(), zipfile.ZIP_DEFLATED)          # no dates: the same files give the same pack
+        order.append('server')
+    def ship(g):
+        f = W / (g + ('.zip' if g == 'server' else '.pck')); b = f.read_bytes(); s = hashlib.sha256(b).hexdigest(); name = f'{g}-{s[:12]}{f.suffix}'; o = D / (name + '.gz')
+        if not o.exists(): o.with_suffix('.tmp').write_bytes(gzip.compress(b, 6, mtime=0)); o.with_suffix('.tmp').rename(o)
+        f.unlink(); return dict(file=name, sha=s, size=len(b), gz=o.stat().st_size)
+    with ThreadPoolExecutor(4) as e: packs = list(e.map(ship, order))
+    (D / (K + '.json')).write_text(json.dumps(dict(name=time.strftime('%Y.%m.%d %H:%M'), shell=SHELL, packs=packs), indent=1), 'utf8'); wipe(X)
+    print('packs %d, %.0f MB on the disk, %.0f MB to fetch, %.0f s' % (len(packs), sum(p['size'] for p in packs) / 1e6, sum(p['gz'] for p in packs) / 1e6, time.time() - t))
 
 # ---- the launcher itself: a tiny project with the game's settings
 P = W / 'shell'; wipe(P); P.mkdir(); H = L.parent / K; A = L.parent / 'android'

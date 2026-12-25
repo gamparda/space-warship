@@ -1,1 +1,1 @@
-{"screens": [], "lamps": [], "floors": [], "blocks": [], "posts": [], "beacons": [], "vents": [], "pieces": {"Torso": [0, 0.96, 0], "LegL": [0, 0.9, -0.095], "ArmL": [-0.01, 1.4, -0.205], "LegR": [0, 0.9, 0.095], "ArmR": [-0.01, 1.4, 0.205]}}
+{"screens": [], "lamps": [], "floors": [], "blocks": [], "posts": [], "beacons": [], "vents": [], "pieces": {"Torso": [0, 0.96, 0], "LegL": [0, 0.9, -0.095], "ArmL": [-0.01, 1.4, -0.205], "LegR": [0, 0.9, 0.095], "ArmR": [-0.01, 1.4, 0.205]}, "gain": 5.0}

@@ -89,7 +89,13 @@ func _make(scene: PackedScene, light: Texture2D) -> void:
 			else: if not L.has(q): L[q] = mat(q, light, lamps)
 			if x == null: x = L[q]
 			n.set_surface_override_material(i, x)
-	remove_child(s); s.free(); if by_cell: _done(); return
+	remove_child(s); s.free()
+	if by_cell:                                                        # a screen in the passages hangs on its own stretch, and is hidden with it
+		for q in A.screens:
+			var at := v3_(q.p); var best: MeshInstance3D = null
+			for k in P: if k.begins_with("c_") and (best == null or P[k].position.distance_squared_to(at) < best.position.distance_squared_to(at)): best = P[k]
+			if best: var n: MeshInstance3D = inside.screen(q, best); n.position -= best.position; n.layers = LAY; screens.append(n)
+		_done(); return
 	if _late(): await step; since = Time.get_ticks_usec()
 	if A.has("step"):                                                   # a round platform, as strips to stand on
 		var o: Array = A.step

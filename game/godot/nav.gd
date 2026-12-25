@@ -23,11 +23,10 @@ func nav() -> Dictionary: return main.st.get("nav", {})
 func sys() -> Dictionary: return Space.systems[int(nav().get("sy", 0))]
 func typing() -> bool: return mode == "star" and find.has_focus()
 func _show() -> void:
-	var on := mode != ""; box.visible = on; side.visible = on; find.visible = mode == "star"; cats.visible = mode == "star"; power.visible = mode == "star"; mouse_filter = MOUSE_FILTER_STOP if on else MOUSE_FILTER_IGNORE; if hud.get_parent() is CanvasLayer: hud.get_parent().layer = 3 if on else 1          # over the bridge too
+	var on := mode != ""; box.visible = on; side.visible = on; find.visible = mode == "star"; cats.visible = mode == "star"; power.visible = mode == "star"; mouse_filter = MOUSE_FILTER_STOP if on else MOUSE_FILTER_IGNORE; if hud.get_parent() is CanvasLayer: hud.get_parent().layer = 4 if main.started and main.menu_open() else 3 if on else 1          # over the bridge too
 	queue_redraw()
 func open(m: String) -> void:
 	if nav().is_empty(): return
-	if mode == "" and main.inside.on: main.grab(false)
 	mode = m; main.sfx.play("click"); swap.text = ("별 지도" if m == "sys" else "항성계 지도") + ("" if Gfx.touch else "  K" if m == "sys" else "  L")
 	if m == "sys": focus = ["t", 0]; zoom = 0.; sel = [nav().d, int(nav().di)] if nav().d in ["p", "n", "t"] else ["", -1]
 	else: star = route[0] if route.size() else star if star >= 0 and star != sys().id else -1; find.text = ""; kind(Space.systems[star].cat if star >= 0 else cat, true)
@@ -38,7 +37,7 @@ func kind(c: int, quiet := false) -> void:           ## which sort of place the 
 	eye = sys().at if c == 0 else Vector3.ZERO; reach = 26.
 	if c: reach = 3.; for s in Space.systems: if s.cat == c: reach = maxf(reach, log(1. + sys().at.distance_to(s.at)) / log(10.) * 1.12)
 	if not quiet: main.sfx.play("click"); star = -1; _fill()
-func close() -> void: if mode: mode = ""; find.release_focus(); _show(); if main.inside.on: main.grab(true)
+func close() -> void: if mode: mode = ""; find.release_focus(); _show(); main.mouse()
 func input(e: InputEvent) -> bool:                                   ## keys, before anybody else sees them
 	if not e is InputEventKey or not e.pressed or e.echo or nav().is_empty(): return false
 	var k: int = e.physical_keycode

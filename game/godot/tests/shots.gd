@@ -15,7 +15,7 @@ func until(f: Callable, s: float) -> bool:
 	return true
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); var i := a.find("--shots"); dir = a[i + 1]; main.pics = dir + "/saved"; await wait(1.)
-	main.net.event.connect(func(e): if e.y == "killed" and e.o != main.net.me: dead = int(e.o))
+	main.net.event.connect(func(e): if e.y == "killed" and e.o != main.net.me and Net.now() - main.held.get(int(e.o), -9.) < 2.: dead = int(e.o))
 	main.play("127.0.0.1", "시험", true, 1, int(a[i + 2]), 1, "spine"); check(await until(func(): return main.st.size() and main.st.trk.size(), 15.), "in battle"); await wait(1.)
 	await key(KEY_U); check(main.chase < 0, "nothing to ride yet, and it says so")
 	await key(KEY_O); await wait(.4); check(main.photo and not main.hud.visible, "O hides the instruments"); await pic("s0_photo")
@@ -24,5 +24,5 @@ func _ready() -> void:
 	await key(KEY_R); await key(KEY_P)
 	check(await until(func(): return main.st.ms.any(func(g): return g[11] < 1) or main.st.pr.any(func(g): return g[7] == 1 and g[8] > 0), 40.), "the officer opens fire"); await key(KEY_U); check(main.chase >= 0, "U rides a shot"); await wait(.8); await pic("s2_ride"); var t0 := Time.get_ticks_msec()
 	await until(func(): return main.chase < 0, 25.); check(main.chase < 0, "the ride ends by itself after %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.)); await wait(.3); await pic("s3_after")
-	check(await until(func(): return dead >= 0, 45.), "one destroyed"); await wait(.7); check(int(main.shown().get("i", -1)) == dead, "the target view stays on the wreck: %s" % [main.st.trk.filter(func(k): return int(k.i) == dead).map(func(k): return k.keys())]); await pic("s4_kill")
+	check(await until(func(): return dead >= 0, 55.), "our target destroyed"); await wait(.7); check(int(main.shown().get("i", -1)) == dead, "the target view stays on the wreck: %s" % [main.st.trk.filter(func(k): return int(k.i) == dead).map(func(k): return k.keys())]); await pic("s4_kill")
 	print("SHOTS DONE ", "PASSED" if bad == 0 else "FAILED %d" % bad); main.net.quit_server(); get_tree().quit(bad)

@@ -28,7 +28,7 @@ for i, y in ((i, 10 - 5 * i) for i in DK):
     for z0, z1, h, on in ((0, L0, y, True), (L1, D, y + 2.5, not first)):
         if not on: continue
         if h == Y0: R.deck(-W, W, 0, D, h, 'rubber', tint=(1.4, 1.4, 1.4), cut=99); continue
-        R.box((0, h - .06, (z0 + z1) / 2), (2 * W, .12, z1 - z0), 'rubber', (1.4, 1.4, 1.4), .006); R.box((0, h - .13, z1 - .05 if z0 == 0 else z0 + .05), (2 * W, .22, .10), 'paint', FR, .006); hazard(R, (-W + .1, z1 - .035 if z0 == 0 else z0 + .035), (W - .1, z1 - .035 if z0 == 0 else z0 + .035), h + .001)
+        R.box((0, h - .06, (z0 + z1) / 2), (2 * W, .12, z1 - z0), 'rubber', (1.4, 1.4, 1.4), .006); R.box((0, h - .13, z1 - .05 if z0 == 0 else z0 + .05), (2 * W, .22, .10), 'paint', FR, .006); hazard(R, (-W + .1, z1 - .085 if z0 == 0 else z0 + .085), (W - .1, z1 - .085 if z0 == 0 else z0 + .085), h + .001)
         for x in (-1.4, 0, 1.4): R.box((x, h - .17, (z0 + z1) / 2), (.08, .10, z1 - z0), 'paint', FR, 0)
     # flights: right side up from the door, left side up from half way back to the next door
     if not first:

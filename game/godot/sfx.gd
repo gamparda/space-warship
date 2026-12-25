@@ -3,7 +3,7 @@ class_name Sfx extends Node
 var bank := {}; var pool: Array[AudioStreamPlayer] = []
 const R := 22050
 func _ready() -> void:
-	for i in 14: var p := AudioStreamPlayer.new(); add_child(p); pool.append(p)
+	for i in 14: var p := AudioStreamPlayer.new(); p.bus = "Fx"; add_child(p); pool.append(p)
 	bank.gun = make(.5, func(t, n): return (sin(TAU * (34 * t + 9 * exp(-t * 26))) * exp(-t * 11) * .9 + n * exp(-t * 34) * .35), .5)
 	bank.hit = make(.9, func(t, n): return sin(TAU * (47 * t + 5 * exp(-t * 18))) * exp(-t * 6) * .8 + n * exp(-t * 13) * .6 + sin(TAU * 311 * t) * exp(-t * 9) * .07, .35)
 	bank.boom = make(2.6, func(t, n): return sin(TAU * (27 * t + 8 * exp(-t * 7))) * exp(-t * 1.9) + n * exp(-t * 2.6) * .7, .12)

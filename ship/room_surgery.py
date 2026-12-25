@@ -33,7 +33,7 @@ def lining(a, b, rows, tints, holes=(), pitch=1.2, back=2.8, mat='paint', rail=N
     if rail:
         for s0, s1 in cuts(0, L, rail[0]): R.box(a + d * (s0 + s1) / 2 + V((0, rail[0], 0)) + n * .018, (s1 - s0, .10, .03), 'paint', rail[1], .006, rot=rot, seg=1)
 def doorway(w=1., h=2.1, tint=IVORY, band=ORANGE):       # the way in, at the origin, with its leaf shut
-    for q in (-1, 1): bx(q * (w / 2 + .035), h / 2, -.08, .07, h, .30, 'steel', r=.006); bx(q * (w / 2 + .13), 1.12, .03, .05, .7, .012, 'paint', band, .002)
+    for q in (-1, 1): bx(q * (w / 2 + .035), h / 2, -.08, .07, h, .30, 'steel', r=.006); bx(q * (w / 2 + .095), h / 2 + .035, .022, .05, h + .07, .046, 'paint', band, .003)
     bx(0, h + .035, -.08, w + .14, .07, .30, 'steel', r=.006); bx(0, -.012, -.08, w, .03, .30, 'steel', r=.003); bx(0, h + .16, .035, .5, .11, .05, 'paint', DARK); bx(0, h + .16, .062, .36, .035, .006, 'glow', r=.001)
     R.piece = 'Slide'; A['pieces']['Slide'] = [0, 0, -.10]; A['moves'].append('Slide: x +%.2f m, opens for whoever comes near' % (w + .02)); bx(0, h / 2, -.10, w + .05, h - .012, .05, 'paint', tint, .008)
     for q in (-1, 1): bx(0, .16, -.10 + q * .027, w - .06, .24, .004, 'steel', r=.001); bx(0, 1.45, -.10 + q * .027, .34, .5, .006, 'steel', r=.002); bx(0, 1.45, -.10 + q * .029, .29, .45, .006, 'plastic', (.05, .07, .09), .002); bx(-w * .36, 1.05, -.10 + q * .036, .05, .22, .022, 'steel'); bx(0, .98, -.10 + q * .0262, w + .04, .10, .0015, 'paint', band, 0)
@@ -183,7 +183,7 @@ with at(TX, 0, TZ):
     for q in (-1, 1):
         with at(q * .30, .885, -.52, q * 72): bx(0, 0, .30, .13, .018, .62, 'steel'); R.box((0, .032, .32), (.14, .045, .58), 'rubber', (1.3, 1.5, 1.7), .018, seg=3); bx(0, .058, .36, .16, .006, .035, 'cloth', STEELB, .002)
     ring((0, .945, -.88), (0, 1, 0), .085, .032, 'rubber', (1.3, 1.5, 1.7), 24, 10)
-    with at(0, .945, .50): drape(.56, .84, .012, .34, GREEN, 5)
+    with at(0, .978, .50): drape(.64, .84, .012, .34, GREEN, 5)
     with at(.31, .72, .05): bx(0, 0, .03, .05, .15, .09, 'plastic', DARK, .01, 2); R.pipe([(0, -.07, .03), (.05, -.35, .1), (.02, -.6, .15), (-.1, -.68, .2)], .005, 'rubber', WHITE, n=6, bend=.08)
 R.block(TX - .33, TX + .33, TZ - 1.0, TZ + 1.10)
 # ------------------------------------------------------------------ the machine: a ring on the ceiling, four arms folded over the table

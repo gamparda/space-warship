@@ -170,7 +170,7 @@ func pics(I: Interior, K: Decks, only: Array) -> void:          ## two photograp
 	I.over.visible = false; main.hud.visible = false
 	for r in K.D.rooms:
 		var s: String = r.slug; if s == "wc" or not Room.exists(s) or only.size() and not (str(r.deck) in only or s in only): continue
-		K._deck(r.deck); K._new(s, r.T).poll(true); await until(func(): return K.passage[r.deck] == null or K.passage[r.deck].ready_, 15.); var A: Dictionary = K.rooms[s].A; var c := Vector3.ZERO; var far := 0.
+		K._deck(r.deck); await until(func(): return K.passage[r.deck] == null or K.passage[r.deck].ready_, 15.); K._new(s, r.T).poll(true); var A: Dictionary = K.rooms[s].A; var c := Vector3.ZERO; var far := 0.
 		for f in A.floors: for u in [.12, .5, .88]: for v in [.12, .5, .88]:
 			var p: Vector3 = r.T * Vector3(lerpf(f[0], f[1], u), f[4], lerpf(f[2], f[3], v)); var q: Vector3 = r.I * p; var e := Vector2(q.x, q.z - 1.).length() + absf(q.x) * .3
 			if e > far: pose(p, 0.); I.pos = p; K.place = s; K._zones(p); if not K.stops(p, p.y): far = e; c = p
@@ -213,3 +213,16 @@ func guide(I: Interior, K: Decks, only: Array) -> void:          ## the map, and
 			if OS.has_environment("DBG"): print("DBG %s at %s to %s of %d, %s" % [K.place, I.pos, a, L.size(), M.says()])
 			ok = await go(Vector3(a.x, I.pos.y, a.z), 9.); await wait(.05)
 		await wait(.4); check(ok and I.room() == s and M.dest == "", "the light leads to %s (%s, %s)" % [s, I.room(), I.pos])
+
+func eyes(I: Interior, K: Decks, only: Array) -> void:          ## from places inside a room, in its own measure:   eyes ROOM (its own views) or ROOM:x,y,z,X,Y,Z (from, to) ...
+	I.over.visible = false; main.hud.visible = false
+	for q: String in only:
+		var s := q.get_slice(":", 0); var r: Dictionary = K.R[s]; K._deck(r.deck); K._new(s, r.T).poll(true); await until(func(): return K.passage[r.deck] == null or K.passage[r.deck].ready_, 15.); var L: Array = []; var n := 0
+		if ":" in q:
+			var f := q.get_slice(":", 1).split_floats(","); L = [[[f[0], f[1], f[2]], [f[3], f[4], f[5]]]]; n = 90 + only.find(q)
+		else: L = K.rooms[s].A.views
+		for v in L:
+			var a: Vector3 = r.T * Vector3(v[0][0], v[0][1], v[0][2]); var d: Vector3 = r.T.basis * (Vector3(v[1][0], v[1][1], v[1][2]) - Vector3(v[0][0], v[0][1], v[0][2])); var foot := a - Vector3(0, I.EYE if "EYE" in I else 1.66, 0)
+			for z in 2: pose(foot, aim(d), atan2(d.y, Vector2(d.x, d.z).length())); I.pos = foot; K.place = s; await wait(1. if z == 0 else .15)
+			await snap("e_%s_%d" % [s, n]); n += 1
+		print("DECKS eyes ", s)

@@ -18,11 +18,11 @@
 ## 화면과 화질
 PC와 태블릿·휴대폰은 화면이 따로다. PC는 키와 버튼 줄(`hud.gd`), 터치는 조종간과 둥근 버튼(`touch.gd`)을 쓴다. PC에서 터치 화면을 보려면 `godot --path game/godot -- --touch 800`(태블릿), `--touch 430`(휴대폰)으로 켠다.
 
-화질은 시작 화면과 게임 중 Esc 메뉴에서 바꾼다(`gfx.gd`).
+화질은 시작 화면과 게임 중 Esc 메뉴의 설정에서 바꾼다(`gfx.gd`). 감도, 시야각, 해상도 배율, 주포 키, 소리 등은 `opt.gd`와 `settings.gd`에 있다. 마우스를 가둘지는 `main.gd`의 `mouse()` 한 곳에서만 정한다.
 
 | | 단계 |
 |---|---|
-| PC | 높음(1.5배로 그려 줄임, MSAA 4x, SMAA), 보통(MSAA 2x, FXAA), 성능(밖은 FSR2, 안은 75%. 내장 그래픽에서는 FSR2 없이) |
+| PC | 높음(1.5배로 그려 줄임, MSAA 4x, SMAA), 보통(MSAA 2x, FXAA), 성능(밖은 FSR2, 안은 원래 크기. 내장 그래픽에서는 FSR2 없이) |
 | 터치 | 선명하게, 보통, 가볍게(갤탭 S9 FE급), 절전(30fps). 기기가 느려지면 해상도를 조금씩 낮춘다 |
 
 해상도를 낮춰도 빨라지지 않으면 원래대로 되돌리고 40초 동안 다시 낮추지 않는다. 대신 번짐 효과를 끄고 초당 장수를 줄인다. 함교 안은 정한 값의 75% 아래로 낮추지 않는다. 태블릿에서 허상과 함교 홀로그램은 간략한 모양(`game/tools/ghost_mesh.gd`로 만든 `models/lod/*_far.res`)으로 그린다. 측정: `tests/load.gd`(`--load 포트 titan inside rooms`).
@@ -33,7 +33,7 @@ PC와 태블릿·휴대폰은 화면이 따로다. PC는 키와 버튼 줄(`hud.
 
 태블릿에는 서버 프로그램이 없어서 개조한 배의 성능은 접속할 서버에 `show 조합번호`로 물어본다.
 
-시험: `tests/touch.gd`(`--hands`), `tests/screens.gd`(`--screens`), `game/tests/test_show.mjs`.
+시험: `tests/keys.gd`(`--keys`, Esc·Tab·Space·마우스·설정), `tests/touch.gd`(`--hands`), `tests/screens.gd`(`--screens`), `game/tests/test_show.mjs`.
 
 ## 안드로이드 앱
 `python -I game/tools/android/build.py SpaceWarship_Android.apk`

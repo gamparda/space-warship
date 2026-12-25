@@ -2,9 +2,9 @@ class_name Gfx extends RefCounted
 ## Picture quality. The window outside and the rooms inside are set apart: inside, the window only shows what is beyond the glass.
 ## Each level: [MSAA, screen-space AA, scaling mode, scale] outside, then inside.
 const LEVEL := {
-	high = [[Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_SMAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.5], [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_SMAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.]],
-	normal = [[Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.], [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.]],
-	fast = [[Viewport.MSAA_DISABLED, Viewport.SCREEN_SPACE_AA_DISABLED, Viewport.SCALING_3D_MODE_FSR2, .67], [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .75]],          # FSR2 loses the glass (transparency) of the rooms
+	high = [[Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_SMAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.5], [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_SMAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.25]],
+	normal = [[Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.], [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_SMAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.]],
+	fast = [[Viewport.MSAA_DISABLED, Viewport.SCREEN_SPACE_AA_DISABLED, Viewport.SCALING_3D_MODE_FSR2, .67], [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_SMAA, Viewport.SCALING_3D_MODE_BILINEAR, 1.]],          # FSR2 loses the glass (transparency) of the rooms
 	fine = [[Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .85], [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .75]],
 	mobile = [[Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .7], [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .6]],
 	light = [[Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .6], [Viewport.MSAA_4X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .6]],
@@ -51,15 +51,21 @@ static var trim := 0; static var t_ := 0.; static var n_ := 0; static var sum_ :
 static func size_k(v: Viewport, k: float) -> float:
 	var s := Vector2(v.size) if not v is Window else Vector2((v as Window).size); return minf(k, sqrt(PIXELS.get(level, 1e9) / maxf(1., s.x * s.y))) if lean else k
 static func rate() -> int:                            ## a whole part of what the screen shows in a second, so that every picture stays up equally long
+	if Opt.v.cap: return Opt.v.cap
 	if not lean: return 0
 	var hz := DisplayServer.screen_get_refresh_rate(); hz = 60. if hz < 30. else hz; var want: float = {saver = 30., light = 45.}.get(level, 60.) if touch else 60.; var d := maxi(1, roundi(hz / want)) + (1 if touch and trim > 1 and hz / want > .7 else 0)
 	return maxi(24, roundi(hz / d))
+static func weak() -> bool: return RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU
 static func _put(v: Viewport, q: Array, k := 1.) -> void:
-	if q[2] == Viewport.SCALING_3D_MODE_FSR2 and RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU: q = [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, q[3]]          # there FSR2 alone takes 11 ms, more than it saves
-	v.msaa_3d = q[0] if touch or not light() else mini(q[0], Viewport.MSAA_2X); v.screen_space_aa = q[1]; v.scaling_3d_mode = q[2]; v.scaling_3d_scale = clampf(size_k(v, q[3]) * k, .3, 1.) if lean else q[3]
-	v.anisotropic_filtering_level = Viewport.ANISOTROPY_2X if light() else Viewport.ANISOTROPY_4X
+	if level == "fast" and weak() and q[2] != Viewport.SCALING_3D_MODE_FSR2: q = [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, .75]          # there the full size costs 4 ms more
+	q = Opt.aa(q)
+	if q[2] == Viewport.SCALING_3D_MODE_FSR2 and weak(): q = [Viewport.MSAA_2X, Viewport.SCREEN_SPACE_AA_FXAA, Viewport.SCALING_3D_MODE_BILINEAR, q[3]]          # there FSR2 alone takes 11 ms, more than it saves
+	v.msaa_3d = q[0] if touch or not light() or Opt.v.aa else mini(q[0], Viewport.MSAA_2X); v.screen_space_aa = q[1]; v.scaling_3d_mode = q[2]; v.scaling_3d_scale = clampf(size_k(v, q[3]) * k, .3, 1.) if lean else q[3]
+	v.anisotropic_filtering_level = Viewport.ANISOTROPY_2X if light() else Viewport.ANISOTROPY_4X if lean or weak() else Viewport.ANISOTROPY_16X          # floors and ceilings are seen at a flat angle
+	if Opt.v.scale > 0. and not touch: v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if q[2] != Viewport.SCALING_3D_MODE_FSR2 or Opt.v.scale >= 1. else q[2]; v.scaling_3d_scale = Opt.v.scale
 static func room(s: Vector2i) -> Vector2i:            ## the rooms are drawn at their own size and stretched once, not blown up to the whole screen first
 	if not lean: return s
+	if Opt.v.scale > 0. and not touch: return Vector2i(Vector2(s) * Opt.v.scale)
 	var q: Array = LEVEL[level][1]; var k := clampf(minf(q[3], sqrt(PIXELS.get(level, 1e9) * 1.25 / maxf(1., float(s.x) * s.y))) * maxf(ease, .75), .3, 1.); return Vector2i(maxi(16, int(s.x * k)), maxi(16, int(s.y * k)))
 static func reach() -> float: return .5 if light() else 1.          ## how far shadows are drawn
 static func apply(main: Node3D) -> void:
@@ -73,17 +79,18 @@ static func apply(main: Node3D) -> void:
 	var e: Environment = main.env; e.ssao_enabled = not lean and level != "fast"; main.inside.env.ssao_enabled = not lean
 	e.glow_enabled = trim < 1; main.inside.env.glow_enabled = trim < 1; RenderingServer.directional_shadow_atlas_set_size((1024 if light() and in_ else 2048) if lean else 4096, true); root.mesh_lod_threshold = 4. if light() else 2. if lean else 1.
 	Engine.max_fps = rate()
-	if lean: for v in [root, main.inside.vp, main.zoom]: RenderingServer.viewport_set_measure_render_time(v.get_viewport_rid(), true)
+	if lean or show_speed: for v in [root, main.inside.vp, main.zoom]: RenderingServer.viewport_set_measure_render_time(v.get_viewport_rid(), true)
 static func watch(main: Node3D, dt: float) -> void:  ## twice a second: are the pictures late, and is it the drawing that is late?
-	if not lean: return
+	if not lean and not show_speed: return
 	t_ += dt; n_ += 1; sum_ += dt; hold_ = maxf(0, hold_ - dt)
 	for v in [main.get_viewport(), main.inside.vp, main.zoom]: if v is Window or v.render_target_update_mode != SubViewport.UPDATE_DISABLED: gpu_ += RenderingServer.viewport_get_measured_render_time_gpu(v.get_viewport_rid())
 	if t_ < .5: return
-	var ms := sum_ / n_ * 1000.; var g := gpu_ / n_; var goal := 1000. / maxf(1., Engine.max_fps); t_ = 0; n_ = 0; sum_ = 0; gpu_ = 0
+	var ms := sum_ / n_ * 1000.; var g := gpu_ / n_; var goal := 1000. / maxf(1., Engine.max_fps if Engine.max_fps else 60); t_ = 0; n_ = 0; sum_ = 0; gpu_ = 0
 	if show_speed:
 		var r := main.inside.vp if main.inside.on else main.get_viewport() as Viewport; var s := Vector2((r as Window).size if r is Window else r.size) * r.scaling_3d_scale
-		if main.inside.on: s = Vector2(main.inside.vp.size)
-		speed = "%d fps (목표 %d)   그림 %.1f ms   계산 %.1f ms   %d×%d   %s%s   %s" % [roundi(1000. / ms), Engine.max_fps, g, Performance.get_monitor(Performance.TIME_PROCESS) * 1000., s.x, s.y, HAND.filter(func(x): return x[0] == level)[0][1] if HAND.any(func(x): return x[0] == level) else level, "" if trim == 0 else " -%d" % trim, RenderingServer.get_video_adapter_name()]
+		if main.inside.on: s = Vector2(main.inside.vp.size) * main.inside.vp.scaling_3d_scale
+		speed = "%d fps%s   그림 %.1f ms   계산 %.1f ms   %d×%d   %s%s   %s" % [roundi(1000. / ms), " (목표 %d)" % Engine.max_fps if Engine.max_fps else "", g, Performance.get_monitor(Performance.TIME_PROCESS) * 1000., s.x, s.y, choices().filter(func(x): return x[0] == level)[0][1], "" if trim == 0 else " -%d" % trim, RenderingServer.get_video_adapter_name()]
+	if not lean or Opt.v.scale > 0. and not touch: return
 	if OS.get_cmdline_user_args().has("--fixed") or level == "fine": return
 	if futile(ms): apply(main)
 	last_ms = ms; var d := step(ms, g, goal); if d != 0: _change(main, d)

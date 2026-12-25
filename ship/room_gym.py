@@ -22,7 +22,7 @@ def rower(x, z, yaw=0):
 for i in range(5): treadmill(3.0 + i * 1.32, 1.75)            # they look at the door wall and its screens
 for i in range(5): bike(3.0 + i * 1.32, 4.75)
 for i in range(2): rower(10.3 + i * .95, 1.7)
-for i, x in enumerate((3.7, 6.3, 8.9)): R.screen((x, 2.2, .06), (0, 0, 1), 1.25, .7, ('eye', 'tac', 'sys')[i])
+for i, x in enumerate((3.7, 6.3, 8.9)): (R.box((x, 2.2, .075), (.7, .4, .11), 'steel', r=.006), R.screen((x, 2.2, .165), (0, 0, 1), 1.25, .7, ('eye', 'tac', 'sys')[i]))
 # mirrors along the starboard side
 for i in range(7): z = 6.9 + i * 1.26; R.b((X1 - .035, 1.42, z), (.012, 1.9, 1.24), 'mirror', WHITE, .001); [R.st((X1 - .032, 1.42 + a * .96, z + b * .45), (.022, .03, .05), .003) for a in (-1, 1) for b in (-1, 1)]
 R.lamp((X1 - .05, 2.46, 6.4), (X1 - .05, 2.46, 11), (-1, -.4, 0), .05, frame=True, on=False)

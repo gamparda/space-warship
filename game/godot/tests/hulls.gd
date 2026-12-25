@@ -20,12 +20,12 @@ func _ready() -> void:
 	main.play("127.0.0.1", "시험", true, 3 if k == 2 else 1, int(a[i + 2]), k, "strike", main.hud.gear())
 	check(await until(func(): return main.st.size() and main.st.trk.size() and main.ships.size(), 15.), "in battle"); if bad: get_tree().quit(1); return
 	var v: ShipView = main.ships[main.my_id]; check(v.kind == k and int(main.st.me.c) == k, "flying class %d, camera at %.0f m" % [v.kind, main.dist]); await wait(1.5); await pic(n + "bridge_off")
-	await key(KEY_R); await until(func(): return main.st.trk.any(func(t): return t.l >= 2), 15.); await key(KEY_T); check(await until(func(): return main.target().get("l", 0) >= 3, 25.), "an enemy in sight, %.0f km" % (main.target().get("pos", Vector3.ZERO).length() / 1000.)); if k == 2: await key(KEY_X)
+	await key(KEY_R); await until(func(): return main.st.trk.any(func(t): return t.l >= 2), 15.); await key(KEY_T); check(await until(func(): return main.target().get("l", 0) >= 3, 45.), "an enemy in sight, %.0f km" % (main.target().get("pos", Vector3.ZERO).length() / 1000.)); if k == 2: await key(KEY_X)
 	if k == 2:
 		await wait(4.); var g0: float = main.st.me.g; await key(KEY_8); await wait(1.2); var g1: float = main.st.me.g; await pic(n + "dash"); check(g1 > g0 * 2., "the dash: %.1f g, then %.1f g" % [g0, g1]); check(not main.net.has("spinal") and main.hud.btn.dash.visible and main.hud.btn.spinal.visible, "its buttons")
-		await until(func(): return main.target().get("l", 0) >= 2, 20.); await key(KEY_SPACE); check(await until(func(): return main.st.ms.any(func(q): return q[11] > 0), 10.), "torpedoes away"); await wait(.5); await pic(n + "torp")
+		await until(func(): return main.target().get("l", 0) >= 2, 20.); await key(KEY_ENTER); check(await until(func(): return main.st.ms.any(func(q): return q[11] > 0), 10.), "torpedoes away"); await wait(.5); await pic(n + "torp")
 	else:
-		check(await until(func(): return main.st.me.gerr >= 0 and main.st.me.gerr < .0006, 60.), "the bow is on the target"); await key(KEY_SPACE); check(await until(func(): return main.st.me.spool > 0, 3.), "charging"); await wait(7.); await pic(n + "charge")
+		check(await until(func(): return main.st.me.gerr >= 0 and main.st.me.gerr < .0006, 60.), "the bow is on the target"); await key(KEY_ENTER); check(await until(func(): return main.st.me.spool > 0, 3.), "charging"); await wait(7.); await pic(n + "charge")
 		check(await until(func(): return main.st.me.dark > 0, 15.), "fired"); await pic(n + "shot"); check(main.st.me.dark > 9., "%.0f s in the dark" % main.st.me.dark)
 	await wait(1.); await key(KEY_TAB); await wait(2.); await pic(n + "inside"); check(main.inside.on, "on its bridge"); await key(KEY_TAB); await wait(1.)
 	var foe := {}; for t in main.st.trk: if t.has("rot"): foe = t

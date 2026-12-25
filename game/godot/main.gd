@@ -10,7 +10,7 @@ var env: Environment; var sun := DirectionalLight3D.new(); var U := 1.; var my_i
 
 func _ready() -> void:
 	if OS.get_cmdline_user_args().size(): get_window().unfocusable = true          # a test run neither takes the keyboard from a game being played nor hears its keys
-	Gfx.start(); Interior.globals(); ShipView.load_parts(); add_child(net); add_child(sfx); fx = FX.new(); add_child(fx)
+	Gfx.start(); Opt.start(); Interior.globals(); ShipView.load_parts(); add_child(net); add_child(sfx); fx = FX.new(); add_child(fx)
 	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680); get_window().content_scale_factor = TouchUI.scale_for(get_window()) if Gfx.touch else 1.; if Gfx.touch: get_window().size_changed.connect(func(): Gfx.apply.call_deferred(self); get_window().content_scale_factor = TouchUI.scale_for(get_window())); Input.emulate_touch_from_mouse = not OS.has_feature("mobile")
 	sun.look_at_from_position(SUN * 10, Vector3.ZERO); sun.light_energy = 3.4; sun.light_color = Color(1, .95, .87); sun.light_angular_distance = .3; sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = .08; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .45; add_child(sun)
@@ -38,6 +38,8 @@ func _ready() -> void:
 	if a.has("--shots"): var dT: Node = load("res://tests/shots.gd").new(); dT.main = self; add_child(dT)
 	if a.has("--stairs"): var dS: Node = load("res://tests/stairs.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--view"): var dV: Node = load("res://tests/view.gd").new(); dV.main = self; add_child(dV)
+	if a.has("--keys"): var dK: Node = load("res://tests/keys.gd").new(); dK.main = self; add_child(dK)
+	if a.has("--crisp"): var dK2: Node = load("res://tests/crisp.gd").new(); dK2.main = self; add_child(dK2)
 	if a.has("--quit"): var dQ: Node = load("res://tests/quit.gd").new(); dQ.main = self; add_child(dQ)
 	if a.has("--sky"): var dS: Node = load("res://tests/sky.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())
@@ -121,7 +123,7 @@ func say(t: String, c := Color(.8, .88, .92)) -> void:
 	if logs.size() > 9: logs.pop_front()
 
 func _process(dt: float) -> void:
-	Gfx.watch(self, dt); frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
+	Gfx.watch(self, dt); mouse(); frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
 	st = net.state() if started else {}; _around(dt)
 	if st.is_empty():
 		title_k = lerpf(title_k, 1. if hud.page and hud.menu.visible else 0., 1 - exp(-dt * 3.)); title_c = lerpf(title_c, 1. if hud.page == "함선" and hud.menu.visible else 0., 1 - exp(-dt * 2.)); yaw = -.95 + sin(Net.now() * .05) * .25 - .28 * title_c; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * (lerpf(110., 235., title_k) - 60. * title_c) * U * 1.25; cam.look_at_from_position(-f0 * lerpf(400., 330., title_c) * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); cam.look_at_from_position(-f0 * 430 * (27. if U > 4 else U), Vector3(0, -22, 0) * U); for v in title: if v and v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
@@ -206,11 +208,15 @@ func officer(k: int, v: int) -> void:
 	if s: say("부함장: " + s, XOC)
 
 var pad := Vector2.ZERO                               # the stick on a touch screen
-func grab(v: bool) -> void: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if v and not Gfx.touch else Input.MOUSE_MODE_VISIBLE
+var loose := false                                    # the window lost the keyboard: the pointer stays free until the picture is clicked again
+func menu_open() -> bool: return hud.sheet.visible or hud.helpp.visible or hud.opts.visible
+func mouse() -> void:                                 ## the one place that decides whether the pointer is held: only while walking or sitting inside with nothing open
+	var v: bool = inside.on and Opt.v.hold and not Gfx.touch and not loose and not menu_open() and not hud.dock.visible and hud.nav.mode == "" and not inside.map.on and not Input.is_physical_key_pressed(KEY_ALT)
+	var w := Input.MOUSE_MODE_CAPTURED if v else Input.MOUSE_MODE_VISIBLE; if Input.mouse_mode != w: Input.mouse_mode = w
 func near_dist() -> float: return 150 * U * (.35 if U > 4 else 1.)
-func turn_view(d: Vector2) -> void: yaw -= d.x * .004; pitch = clampf(pitch - d.y * .004, -1.5, 1.5)
+func turn_view(d: Vector2) -> void: d *= .004 * Opt.v.look_out; yaw -= d.x; pitch = clampf(pitch - d.y * (-1. if Opt.v.invert else 1.), -1.5, 1.5)
 func quit_battle() -> void: net.quit_server(); get_tree().reload_current_scene()
-func key(k: int) -> bool: return Input.is_physical_key_pressed(k)
+func key(k: int) -> bool: return not menu_open() and Input.is_physical_key_pressed(k)
 var helm_t := 0.; var helm_eye := Vector3.ZERO; var helm_head := Vector3.UP
 func _helm(dt: float, m: Dictionary) -> void:
 	## held keys: WASD turn the ship, Shift and Ctrl move the throttle, which stays where it is left
@@ -492,21 +498,26 @@ func _overlook(b: Vector3) -> void:                   ## off round a planet: loo
 
 func _thr() -> void: thr_sent = want; net.send("thr %.3f" % want)
 
-const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_SPACE: "spinal", KEY_X: "full", KEY_Z: "brake", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_8: "dash", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo", KEY_O: "photo", KEY_U: "chase"}
-var esc_t := -9.; var spawned := -1.
+const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_X: "full", KEY_Z: "brake", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_8: "dash", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo", KEY_O: "photo", KEY_U: "chase"}
+var spawned := -1.
 func _unhandled_input(e: InputEvent) -> void:
+	if started and menu_open() and e is InputEventKey:          # a menu is open: Esc goes one step back, nothing else reaches the ship
+		if e.pressed and not e.echo and e.keycode == KEY_ESCAPE: hud.esc()
+		get_viewport().set_input_as_handled(); return
+	if not started and e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE and hud.esc(): return
+	if loose and inside.on and e is InputEventMouseButton and e.pressed: loose = false; mouse(); get_viewport().set_input_as_handled(); return
 	if hud.nav.input(e): get_viewport().set_input_as_handled(); return
 	if inside.input(e): get_viewport().set_input_as_handled(); return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_TAB and started: inside.toggle(); return
 	if e is InputEventKey and e.pressed and started:
 		if photo and not e.echo and e.keycode in [KEY_ESCAPE, KEY_O]: set_photo(false); return
 		if photo and not e.echo and e.keycode in [KEY_ENTER, KEY_KP_ENTER]: snap(); return
-		if e.keycode == KEY_ESCAPE and not e.echo:
-			if Net.now() - esc_t < 2.5 and hud.sheet.visible: quit_battle(); return
-			if hud.helpp.visible: hud.help(false); return
-			esc_t = Net.now(); hud.pause(not hud.sheet.visible); return
-		if e.keycode == KEY_F11: get_window().mode = Window.MODE_WINDOWED if get_window().mode == Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
+		if e.keycode == KEY_ESCAPE and not e.echo: hud.pause(true); return
+		if e.keycode == KEY_F11 and not e.echo: Opt.put("full", not Opt.v.full); Opt.window()
 		var k: String = KEYS.get(e.physical_keycode, "")
+		if Opt.fires(e.physical_keycode): k = "spinal"
+		elif e.physical_keycode == KEY_SPACE and not e.echo and not inside.on and not told: told = true; say("주포는 %s 키입니다. Esc 메뉴의 설정에서 바꿀 수 있습니다" % Opt.fire()[1])
+		if k in ["spinal", "torp", "missile"] and inside.on and not inside.seated: return          # on foot nobody fires by mistake
 		if k and not e.echo: act(k)
 	elif e is InputEventMouseMotion and e.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT): turn_view(e.relative)
 	elif e is InputEventMouseButton and e.pressed:
@@ -517,8 +528,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_WHEEL_UP: dist = maxf(near_dist(), dist * .88)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: dist = minf(4000 * U, dist * 1.13)
 
+var told := false
 func back() -> void:                                 ## the back gesture of a phone: out of whatever is open
-	if hud.helpp.visible: hud.help(false)
+	if hud.opts.visible: hud.opts.close()
+	elif hud.helpp.visible: hud.help(false)
 	elif hud.credit.visible: hud.credit.visible = false
 	elif hud.dock.visible: hud.dock.back.emit()
 	elif hud.nav.mode: hud.nav.close()
@@ -529,4 +542,5 @@ func _exit_tree() -> void:                           ## the packaged Windows eng
 	if OS.has_feature("template") and OS.has_feature("windows"): net.quit_server(); OS.kill(OS.get_process_id())
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_WM_GO_BACK_REQUEST: back()
+	elif w == NOTIFICATION_WM_WINDOW_FOCUS_OUT: if inside and inside.on and not Opt.quiet(): loose = true
 	elif w == NOTIFICATION_WM_CLOSE_REQUEST or w == NOTIFICATION_PREDELETE: if is_instance_valid(net): net.quit_server()

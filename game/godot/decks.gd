@@ -42,7 +42,7 @@ func read(plan: String) -> void:
 	for q in D.crawl: ways[q[0]] = q[1]; ways[q[1]] = q[0]
 func setup(i: Node) -> void:
 	inside = i; keep = 4 if Gfx.lite else 6 if Gfx.lean else 10
-	for p in [noise, rush]: add_child(p)
+	for p in [noise, rush]: p.bus = "Hum"; add_child(p)
 	add_child(glass); glass.setup(inside)
 	var L := {fan = func(q, n): return n * .5 + sin(TAU * 60 * q) * .10 + sin(TAU * 180 * q) * .04, pump = func(q, n): return (sin(TAU * 24 * q) * .5 + sin(TAU * 48 * q) * .22 + n * .3) * (.7 + .3 * sin(TAU * 6 * q)), elec = func(q, _n): return signf(sin(TAU * 100 * q)) * .10 + sin(TAU * 200 * q) * .16 + sin(TAU * 50 * q) * .2, water = func(q, n): return n * (.4 + .25 * sin(TAU * 3 * q) * sin(TAU * 5 * q))}
 	for k in L: loops[k] = inside._loop(L[k], {fan = .12, pump = .15, elec = .5, water = .3}[k])

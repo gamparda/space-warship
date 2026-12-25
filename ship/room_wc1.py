@@ -56,7 +56,7 @@ for i in range(5):
         with put(R, at(c - .10, .006, CZ - .75, 205)): pan_ = None
         toolbox(R, (c + .52, .006, CZ - .30), 20, (.60, .10, .03), True); [spanner(R, (c - .30 + j * .10, .010, CZ - .20 - j * .03), 70 + j * 14, .26 - j * .04) for j in range(3)]
         for y in (.75, 1.45): R.box((c, y, CZ - .03), (.92, .055, .004), 'plastic', YEL, 0, Matrix.Rotation(.06 if y < 1 else -.05, 3, 'Z')); 
-        R.sign('closed', (c, 1.12, CZ - .034), -Z, w=.50, turn=-3)
+        R.sign('closed', (c, 1.45, CZ - .036), -Z, w=.50, turn=-3)
     else:
         pan(c); paper(b - .015, 5.35, (-1, 0, 0)); R.lathe((a + .16, 0, D - .18), Y, [(.045, 0), (.05, .004), (.046, .24), (.04, .25), (.012, .252)], 'plastic', (.10, .11, .12), 18); R.cyl((a + .16, .25, D - .18), (a + .16, .42, D - .18), .006, 'plastic', (.8, .8, .75), n=8)
         R.piece = 'Stall%d' % i; A['pieces'][R.piece] = [round(d0 + .016, 3), 0, CZ]; R.box((c, 1.06, CZ), (.70, 1.96, .026), 'paint', DR, .003)

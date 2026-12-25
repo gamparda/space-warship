@@ -17,17 +17,19 @@ B = lambda p: V((p[0], -p[2], p[1]))                       # game -> Blender
 LEAN = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'room_lean.json'))).get(next((os.path.basename(a)[5:-3] for a in sys.argv if os.path.basename(a).startswith('room_') and a.endswith('.py')), ''), 0)
 def _sides(n, r): return n if not LEAN or n <= 6 else max(6, min(n, round((7 + r * 200) if LEAN == 1 else (6 + r * 110))))
 GAIN0 = .044
+AUDIT = None
+if os.environ.get('AUDIT'): import room_audit as AUDIT
 class Room:
-    def __init__(s, seed=1): s.v, s.f, s.m, s.c, s.u, s.p, s.sm = [], [], [], [], [], [], []; s.piece = ''; s.M = Matrix.Identity(4); s.A = dict(screens=[], lamps=[], floors=[], blocks=[], posts=[], beacons=[], vents=[], pieces={}); s.r = np.random.default_rng(seed)
+    def __init__(s, seed=1): s.v, s.f, s.m, s.c, s.u, s.p, s.sm = [], [], [], [], [], [], []; s.piece = ''; s.M = Matrix.Identity(4); s.A = dict(screens=[], lamps=[], floors=[], blocks=[], posts=[], beacons=[], vents=[], pieces={}); s.r = np.random.default_rng(seed); s.obj, s.who, s.sw, s.so, s.ends, s.no = [], [], [], [], [], 0
     def add(s, vs, fs, mat, tint=WHITE, uvs=None, jig=True, smooth=True):
         n = len(s.v); vs = [s.M @ V(p) for p in vs]; s.v += vs; off = s.r.random(2) * 3 if jig and mat not in ('walltile', 'floortile', 'panel', 'rubber') else (0, 0)
-        fine = []
+        fine = []; s.no += 1; w_ = AUDIT and AUDIT.line()
         for i, f in enumerate(fs):                       # corners that fall together are one; a face without area hangs Blender's normals
             g = [k for j, k in enumerate(f) if (vs[k] - vs[f[j - 1]]).length_squared > 1e-12]
             if len(g) == len(f) and len(set(f)) == len(f): fine.append((i, f))
             elif len(set(g)) == len(g) > 2 and not uvs: fine.append((i, g))
         for i, f in fine:
-            s.f.append([n + k for k in f]); s.m.append(MATS.index(mat)); s.c.append(tint); s.p.append(s.piece); s.sm.append(smooth)
+            s.obj.append(s.no); s.who.append(w_); s.f.append([n + k for k in f]); s.m.append(MATS.index(mat)); s.c.append(tint); s.p.append(s.piece); s.sm.append(smooth)
             if uvs: s.u.append(uvs[i]); continue
             P = [vs[k] for k in f]; nn = V((0, 0, 0))
             for a, b in zip(P, P[1:] + P[:1]): nn += a.cross(b)
@@ -60,13 +62,15 @@ class Room:
         n = _sides(n, max(p[0] for p in prof))
         ax = V(ax).normalized(); u = ax.orthogonal().normalized() if abs(ax.y) < .9 else V((1, 0, 0)); w = ax.cross(u); s.loft([[V(o) + ax * h + (u * math.cos(t) * sx + w * math.sin(t)) * r for t in (-i * 2 * pi / n for i in range(n))][::-1] for r, h in prof], mat, tint, caps)
     def cyl(s, a, b, r, mat, tint=WHITE, n=20, e=.003, r1=None):
-        a, b = V(a), V(b); L = (b - a).length; r1 = r1 or r; e = min(e, r * .4, L * .4)
+        a, b = V(a), V(b); L = (b - a).length; r1 = r1 or r; e = min(e, r * .4, L * .4); s.end((b, b - a), (a, a - b), r, L)
         if LEAN and L < .012 and r < .013: s.lathe(a, b - a, [(r, 0), (r1 * .8, L)], mat, tint, 6, caps=(False, True)); return
         s.lathe(a, b - a, [(r - e, 0), (r, e), (r1, L - e), (r1 - e, L)], mat, tint, n)
+    def end(s, a, b, r, L):
+        for p, d in (a, b): s.ends.append((s.M @ p, (s.M.to_3x3() @ d).normalized(), r, L, s.no + 1, AUDIT and AUDIT.line(), s.piece))
     def pipe(s, pts, r, mat, tint=WHITE, n=14, bend=None, k=6, caps=True):
         """round bends of radius `bend` at the inner points"""
         n = _sides(n, r); k = k if not LEAN or r > .05 else max(1, k // (LEAN + 1))
-        P = [V(p) for p in pts]; bend = bend or r * 3; Q = [P[0]]
+        P = [V(p) for p in pts]; bend = bend or r * 3; Q = [P[0]]; s.end((P[-1], P[-1] - P[-2]), (P[0], P[0] - P[1]), r, sum((q - p).length for p, q in zip(P, P[1:])))
         for a, p, c in zip(P, P[1:], P[2:]):
             d0, d1 = (a - p), (c - p); q = min(bend, d0.length * .49, d1.length * .49); x, y = p + d0.normalized() * q, p + d1.normalized() * q; Q += [x * (1 - t) ** 2 + p * 2 * t * (1 - t) + y * t * t for t in (i / k for i in range(k + 1))]
         Q.append(P[-1]); R = []; d = (Q[1] - Q[0]).normalized(); u = d.orthogonal().normalized()
@@ -97,14 +101,17 @@ class Room:
         s.box(c, (L, .016, w), mat, r=.004, rot=rot)
         if mat == 'lamp' and on: q = s.M; s.A['lamps'].append([*[round(x, 3) for x in q @ (a + n * .012)], *[round(x, 3) for x in q @ (b + n * .012)], round(w / 2, 3), *[round(x, 3) for x in q.to_3x3() @ n]])
     def screen(s, p, n, w, h, kind, up=(0, 1, 0)):
-        p, n, up = V(p), V(n).normalized(), V(up); r = up.cross(n).normalized(); u = n.cross(r); rot = Matrix((r, u, n)).transposed(); s.box(p - n * .02, (w + .07, h + .07, .05), 'plastic', BLACK, .008, rot); s.A['screens'].append(dict(p=[round(q, 3) for q in p + n * .0065], n=[round(q, 3) for q in n], u=[round(q, 3) for q in u], w=w, h=h, k=kind))
+        p, n, up = V(p), V(n).normalized(), V(up); r = up.cross(n).normalized(); u = n.cross(r); rot = Matrix((r, u, n)).transposed(); s.box(p - n * .02, (w + .07, h + .07, .05), 'plastic', BLACK, .008, rot); T = s.M.to_3x3(); s.sw.append(AUDIT and AUDIT.line()); s.so.append(s.no); s.A['screens'].append(dict(p=[round(q, 3) for q in s.M @ (p + n * .0065)], n=[round(q, 3) for q in T @ n], u=[round(q, 3) for q in T @ u], w=w, h=h, k=kind))          # the live picture goes where its housing went
     def floor(s, x0, x1, z0, z1, y=0.): s.A['floors'].append([x0, x1, z0, z1, y, y])
     def block(s, x0, x1, z0, z1, ease=0.): s.A['blocks'].append([round(q, 3) for q in (x0 + ease, x1 - ease, z0 + ease, z1 - ease)])
 
 
 def bake(R, name, out, eyes, sharp=32., light=True):
     """One mesh for the light, then one per piece. Light map: red what the white lamps give, green the red ones, blue the screens."""
-    import room_dress; R.M = Matrix.Identity(4); room_dress.dress(R, name)
+    import room_dress; R.M = Matrix.Identity(4); R.rule = len(R.f); room_dress.dress(R, name); from room_settle import settle; settle(R, name, eyes, MATS) if not os.environ.get('RAWSHAPE') else None
+    if AUDIT:
+        if os.environ.get('FACTS'): json.dump(R.A, open(os.path.join(os.environ['FACTS'], name + '.json'), 'w'))
+        AUDIT.audit(R, name, eyes, MATS); return
     t0 = time.time(); bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(); sc = bpy.context.scene; me = bpy.data.meshes.new(name); me.from_pydata([B(p) for p in R.v], [], R.f); ob = bpy.data.objects.new(name, me); sc.collection.objects.link(ob); nf = len(R.f); nl = np.array([len(f) for f in R.f])
     fl = me.uv_layers.new(name='UVMap'); fl.data.foreach_set('uv', np.array([[q[0], 1 - q[1]] for f in R.u for q in f], np.float32).ravel()); lm = me.uv_layers.new(name='Light')
     col = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER'); col.data.foreach_set('color', np.repeat(np.array([[*c, 1] for c in R.c], np.float32), nl, 0).ravel()); me.color_attributes.active_color = col
@@ -160,11 +167,21 @@ def _light(R, name, out, eyes, ob, me, names, mid, n, t0):
     for i in np.nonzero(ar > .05)[0]:
         for k in range(3): side.setdefault(tuple(sorted(tuple(np.round(P3[i][q], 3)) for q in (k, (k + 1) % 3))), []).append(i)
     more = [q for L_ in side.values() for q in L_ if not seen[q] and any(seen[z] and nn[z] @ nn[q] > .999 for z in L_)]; seen[more] = True; print('HALVES', len(set(more)))
+    cl = np.isin(mid, [MATS.index('cloth')]) & (ar < .02); fold = {}          # a fold of a curtain that no test sees is still part of the curtain: without it one looks through a slit
+    for i in np.nonzero(cl)[0]:
+        for k in range(3): fold.setdefault(tuple(sorted((int(vi[i][k]), int(vi[i][(k + 1) % 3])))), []).append(i)
+    for _ in range(40):
+        more = {q for L_ in fold.values() if any(seen[z] for z in L_) for q in L_ if not seen[q]}; seen[list(more)] = True
+        if not more: break
     void = ~seen & (ar > .3) & ((E @ nn.T).max(0) - (ce * nn).sum(1) > .01); seen |= void; mid[void] = MATS.index('void'); me.polygons.foreach_set('material_index', mid); print('VOID', int(void.sum()))          # large faces turned to the room that no test sees may still show as a black line through a joint
     b = bmesh.new(); b.from_mesh(me); b.faces.ensure_lookup_table(); bmesh.ops.delete(b, geom=[b.faces[i] for i in np.nonzero(~seen)[0]], context='FACES')
     b.to_mesh(me); b.free(); n = len(me.polygons); mid = np.zeros(n, np.int32); me.polygons.foreach_get('material_index', mid); print('SEEN', n, '%.0f s' % (time.time() - t0))
     void = mid == MATS.index('void'); uv = np.zeros(len(me.loops) * 2, np.float32); me.uv_layers['Light'].data.foreach_set('uv', uv); me.polygons.foreach_set('hide', void)
-    me.uv_layers.active = me.uv_layers['Light']; bpy.context.tool_settings.mesh_select_mode = (False, False, True); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.0004, margin_method='FRACTION'); bpy.ops.uv.pack_islands(shape_method='CONCAVE', margin=1.6 / int(os.environ.get('LM', 2048)), margin_method='FRACTION', rotate=True, scale=True); bpy.ops.object.mode_set(mode='OBJECT'); me.polygons.foreach_set('hide', np.zeros(n, bool)); print('PACKED %.0f s' % (time.time() - t0))
+    me.uv_layers.active = me.uv_layers['Light']; bpy.context.tool_settings.mesh_select_mode = (False, False, True); cl = mid == MATS.index('cloth')
+    for k, deg in ((cl, 88), (~cl, 62)):                 # a sheet keeps one piece of the light map for all its folds: cut up fold by fold, slivers of it would have a light of their own
+        if not (k & ~void).any(): continue
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT'); me.polygons.foreach_set('select', k & ~void); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.uv.smart_project(angle_limit=math.radians(deg), island_margin=.0004, margin_method='FRACTION'); bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.average_islands_scale(); bpy.ops.uv.pack_islands(shape_method='CONCAVE', margin=1.6 / int(os.environ.get('LM', 2048)), margin_method='FRACTION', rotate=True, scale=True); bpy.ops.object.mode_set(mode='OBJECT'); me.polygons.foreach_set('hide', np.zeros(n, bool)); print('PACKED %.0f s' % (time.time() - t0))
     N = int(os.environ.get('LM', 2048)); im = bpy.data.images.new('LM', N, N, float_buffer=True); im.colorspace_settings.name = 'Non-Color'; EM = {}
     for i, m in enumerate(MATS):
         mt = me.materials[i]; mt.use_nodes = True; nt = mt.node_tree; nt.nodes.clear(); mo = nt.nodes.new('ShaderNodeOutputMaterial'); ti = nt.nodes.new('ShaderNodeTexImage'); ti.image = im; nt.nodes.active = ti
@@ -183,6 +200,7 @@ def _light(R, name, out, eyes, ob, me, names, mid, n, t0):
     sc.cycles.max_bounces = sc.cycles.diffuse_bounces = 7; sc.cycles.sample_clamp_indirect = 8; bk = sc.render.bake; bk.use_pass_direct = bk.use_pass_indirect = True; bk.use_pass_color = False; buf = np.zeros(N * N * 4, np.float32); aux = {}; sc.cycles.samples = 1; sc.cycles.use_denoising = False
     for ty in ('POSITION', 'NORMAL'): bpy.ops.object.bake(type=ty, use_clear=True, margin=0, normal_space='OBJECT'); im.pixels.foreach_get(buf); aux[ty] = buf.reshape(N, N, 4)[::-1].copy()
     PO, NO, OK = aux['POSITION'][..., :3], aux['NORMAL'][..., :3] * 2 - 1, aux['NORMAL'][..., :3].sum(-1) > 0; print('light map filled %.0f%%' % (OK.mean() * 100)); sc.cycles.samples = int(os.environ.get('SPP', 1024)); sc.cycles.use_denoising = True
+    _lost(me, n, N, PO, NO, OK)
     smooth = smoother(PO, NO, OK)
     def bleed(a):
         ok = OK.copy(); a = np.where(ok, a, 0)
@@ -200,6 +218,22 @@ def _light(R, name, out, eyes, ob, me, names, mid, n, t0):
     if os.environ.get('RAW'): np.save(os.path.join(os.environ['RAW'], name + '.npy'), lay.astype(np.float16))
     if not name.startswith('deck'): lay += (np.random.default_rng(1).random(lay.shape, np.float32) - .5) / 127 * np.sqrt(np.maximum(lay, 0) * np.array(hi, np.float32))          # half a step of noise: no bands in the dark
     R.A['scale'] = [round(h, 4) for h in hi]; o8 = np.ones((N, N, 4), np.float32); o8[..., :3] = np.sqrt(np.clip(lay / np.array(hi, np.float32), 0, 1)); img = bpy.data.images.new('LM8', N, N); img.colorspace_settings.name = 'Non-Color'; img.pixels.foreach_set(o8[::-1].ravel()); img.filepath_raw = os.path.join(out, f'../textures/interior_{name}.png'); img.file_format = 'PNG'; img.save()
+
+
+def _lost(me, n, N, PO, NO, OK):
+    """a strip or a rim narrower than one point of the light map has no light of its own, and would come out black: it takes that of the nearest place that faces the same way"""
+    uv = np.zeros(len(me.loops) * 2, np.float32); me.uv_layers['Light'].data.foreach_get('uv', uv); uv = uv.reshape(-1, 3, 2); co = np.zeros(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); vi = np.zeros(n * 3, np.int32); me.polygons.foreach_get('vertices', vi); P = co.reshape(-1, 3)[vi.reshape(-1, 3)]; c = P.mean(1); nn = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); nn /= np.maximum(np.linalg.norm(nn, axis=1), 1e-12)[:, None]
+    m = uv.mean(1); x = np.clip((m[:, 0] * N).astype(int), 0, N - 1); y = np.clip(((1 - m[:, 1]) * N).astype(int), 0, N - 1); size = np.linalg.norm(P - c[:, None], axis=2).max(1); bad = np.ones(n, bool)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1): yy, xx = np.clip(y + dy, 0, N - 1), np.clip(x + dx, 0, N - 1); bad &= ~(OK[yy, xx] & (np.linalg.norm(PO[yy, xx] - c, axis=1) < size + .03) & ((NO[yy, xx] * nn).sum(1) > .3))          # its own light, or that which ran over from a neighbour of the same surface, is next to it
+    J = np.nonzero(bad)[0]
+    if not len(J): return
+    Y_, X_ = np.nonzero(OK); Y_, X_ = Y_[::3], X_[::3]; q = PO[Y_, X_]; w = NO[Y_, X_]; side = lambda v: np.abs(v).argmax(1) * 2 + (np.take_along_axis(v, np.abs(v).argmax(1)[:, None], 1)[:, 0] > 0); C = .06; key = lambda a, s: ((a[:, 0] + 400) * 20011 + (a[:, 1] + 400)) * 20011 * 7 + (a[:, 2] + 400) * 7 + s
+    g = np.floor(q / C).astype(np.int64); K, first = np.unique(key(g, side(w)), return_index=True); g = np.floor(c[J] / C).astype(np.int64); s = side(nn[J]); best = np.full(len(J), np.inf); at_ = np.full(len(J), -1)
+    for d in sorted(((i, j, k) for i in range(-4, 5) for j in range(-4, 5) for k in range(-4, 5)), key=lambda d: sum(v * v for v in d)):
+        if best.max() <= (max(abs(v) for v in d) - 1) * C: break
+        z = key(g + np.array(d), s); f = np.minimum(np.searchsorted(K, z), len(K) - 1); hit = K[f] == z; e = np.where(hit, np.linalg.norm(q[first[f]] - c[J], axis=1) + .08 * (1 - (w[first[f]] * nn[J]).sum(1)), np.inf); b = e < best; best[b] = e[b]; at_[b] = first[f][b]
+    ok = at_ >= 0; uv[J[ok]] = np.stack([(X_[at_[ok]] + .5) / N, 1 - (Y_[at_[ok]] + .5) / N], 1)[:, None]; me.uv_layers['Light'].data.foreach_set('uv', uv.ravel().astype(np.float32)); print('NO LIGHT OF THEIR OWN %d faces, %d helped' % (len(J), ok.sum()))
 
 
 def smoother(PO, NO, OK):

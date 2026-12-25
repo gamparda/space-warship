@@ -174,7 +174,7 @@ def crease(R, x0, x1, z0, z1, y, tint, amp=.018, seed=0, drop=0., mat='cloth', n
     for j in range(m + 1):
         r_ = []; s_ = (z1 - z0 + drop) * j / m
         for i in range(n + 1):
-            u = i / n; x = x0 + (x1 - x0) * u; z = z0 + min(s_, z1 - z0); h = sum(math.sin(a * x + b * s_ + p) ** 3 * k for a, b, p, k in W) / 3 * amp; f = min(1, min(u, 1 - u) * (x1 - x0) / edge, s_ / edge if drop else min(s_, z1 - z0 - s_) / edge); yy = y - (1 - math.sqrt(max(0, 1 - (1 - f) ** 2))) * edge * .8 + h * f; o = s_ - (z1 - z0)
+            u = i / n; x = x0 + (x1 - x0) * u; z = z0 + min(s_, z1 - z0); h = sum(math.sin(a * x + b * s_ + p) ** 3 * k for a, b, p, k in W) / 3 * amp; h = max(h, -amp * .25); f = min(1, min(u, 1 - u) * (x1 - x0) / edge, s_ / edge if drop else min(s_, z1 - z0 - s_) / edge); yy = y - (1 - math.sqrt(max(0, 1 - (1 - f) ** 2))) * edge * .5 + h * f; o = s_ - (z1 - z0)
             if o > 0: yy = y - .02 - o; z = z1 + .012 + abs(h) * .8
             r_.append((x, yy, z))
         Q.append(r_)

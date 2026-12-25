@@ -22,7 +22,7 @@ def blk(x0, x1, z0, z1, ease=0.):
     P = [R.M @ V((x, 0, z)) for x in (x0, x1) for z in (z0, z1)]; R.block(min(p.x for p in P), max(p.x for p in P), min(p.z for p in P), max(p.z for p in P), ease)
 def post(x, z, r): p = R.M @ V((x, 0, z)); R.A['posts'].append([round(p.x, 3), round(p.z, 3), r])
 def scr(p, n, w, h, kind, up=(0, 1, 0)):
-    R.screen(p, n, w, h, kind, up); s = R.A['screens'][-1]; T = R.M.to_3x3(); s['p'] = [round(q, 3) for q in R.M @ V(s['p'])]; s['n'] = [round(q, 3) for q in T @ V(s['n'])]; s['u'] = [round(q, 3) for q in T @ V(s['u'])]
+    R.screen(p, n, w, h, kind, up)
 def dim(t, k=None): k = k or RN.uniform(.93, 1.05); return tuple(q * k for q in t)
 def screw(p, n, r=.006): p, n = V(p), V(n); R.lathe(p, n, [(r, 0), (r, .0025), (r * .7, .0035)], 'steel', n=8, caps=(False, True))
 def bolt(p, n, r=.014, t=WHITE): p, n = V(p), V(n).normalized(); R.lathe(p, n, [(r * 1.5, 0), (r * 1.5, .003), (r, .0035), (r, r), (r * .8, r * 1.15)], 'steel', t, 6, caps=(False, True))

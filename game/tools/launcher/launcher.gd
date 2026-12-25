@@ -4,7 +4,7 @@ extends Control
 const DIR := "user://data"; const ASK := 60 << 20; const AT_ONCE := 3; const QUIET := 20000                         ## ask before fetching more than this
 var conf: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://launcher.json"))
 var title := Label.new(); var word := Label.new(); var bar := ProgressBar.new(); var go := Button.new(); var old := Button.new(); var page := false
-var total := 0.; var got := 0.; var live := {}; var queue: Array = []; var failed := ""; var began := 0
+var total := 0.; var got := 0.; var live := {}; var queue: Array = []; var failed := ""; var began := 0; var shown := 0.; var first := 0.          ## live: what has come of the packs not finished yet; shown never goes back
 signal pressed(which: String)
 static var stop := false; var work: Array = []                       ## packs being unzipped; they are waited for when the window is shut
 func _exit_tree() -> void:
@@ -81,7 +81,9 @@ static func _wipe(d: String) -> void:
 
 # ------------------------------------------------------------------ fetching
 func _fetch(need: Array) -> bool:
-	queue = need.duplicate(); got = 0.; failed = ""; live = {}; began = Time.get_ticks_msec(); DisplayServer.screen_set_keep_on(true); var left := [AT_ONCE]
+	queue = need.duplicate(); got = 0.; failed = ""; live = {}; shown = 0.; first = 0.; began = Time.get_ticks_msec(); DisplayServer.screen_set_keep_on(true); var left := [AT_ONCE]
+	for p in need:
+		var had := minf(_size(DIR + "/" + p.file + ".gz.part"), p.gz); if had > 0: live[p.file] = had; first += had
 	for i in AT_ONCE: _line(left)
 	while left[0] > 0: await get_tree().process_frame
 	DisplayServer.screen_set_keep_on(false); return failed == ""
@@ -92,14 +94,14 @@ func _line(left: Array) -> void:                                      ## one of 
 		while idle < 4:
 			var had := _size(DIR + "/" + p.file + ".gz.part"); good = await _one(p); if good: break
 			idle = 0 if _size(DIR + "/" + p.file + ".gz.part") > had else idle + 1; await get_tree().create_timer(1. + 1.5 * idle).timeout
-		if good: got += p.gz
+		live.erase(p.file); if good: got += p.gz
 		else: failed = p.file
 	left[0] -= 1
 static func _size(f: String) -> int:
 	var a := FileAccess.open(f, FileAccess.READ) if FileAccess.file_exists(f) else null; return a.get_length() if a else 0
 func _one(p: Dictionary) -> bool:                                     ## one try; what came stays in the .part file and the next try asks for the rest
 	var part: String = DIR + "/" + p.file + ".gz.part"; if _size(part) > p.gz: DirAccess.remove_absolute(part)
-	if _size(part) < p.gz: await _bring(base() + p.file + ".gz", part, int(p.gz), p.file); live.erase(p.file)
+	if _size(part) < p.gz: await _bring(base() + p.file + ".gz", part, int(p.gz), p.file); live[p.file] = _size(part)          # it still counts while it is being unpacked
 	if _size(part) != int(p.gz): return false
 	var th := Thread.new(); work.append(th); th.start(unpack.bind(part, DIR + "/" + p.file, p.sha, int(p.size)))
 	while th.is_alive(): await get_tree().process_frame
@@ -156,7 +158,8 @@ static func unpack(part: String, to: String, sha: String, size: int) -> bool:   
 func _process(_dt: float) -> void:
 	if live.is_empty(): return
 	var n := got; for q in live.values(): n += q
-	bar.value = n / maxf(total, 1.); var s := (Time.get_ticks_msec() - began) / 1000.; word.text = "내려받는 중  %s / %s" % [_mb(n), _mb(total)] + ("   약 %d분 남음" % ceili((total - n) / maxf(n / s, 1.) / 60.) if s > 4. else "")
+	shown = maxf(shown, n); bar.value = shown / maxf(total, 1.); var s := (Time.get_ticks_msec() - began) / 1000.
+	word.text = "압축을 푸는 중" if shown >= total else "내려받는 중  %s / %s" % [_mb(shown), _mb(total)] + ("   약 %d분 남음" % ceili((total - shown) / maxf((shown - first) / s, 1.) / 60.) if s > 4. else "")
 
 # ------------------------------------------------------------------ starting
 func _start(m: Dictionary) -> void:
