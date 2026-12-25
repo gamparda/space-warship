@@ -105,7 +105,7 @@ func _mark(q: Array) -> void:                            ## the buttons follow t
 	for i in pre.size(): pre[i].set_pressed_no_signal((BPRESET if kind == 1 else PRESET)[i][1] == q)
 
 func _process(_dt: float) -> void:
-	if visible: col.reset_size(); col.position = Vector2(48 if wide() else 26, maxf(4, (size.y - col.size.y) / 2)); queue_redraw()
+	if visible: col.reset_size(); col.position = Vector2(58 if wide() else 40, maxf(4, (size.y - col.size.y) / 2)); queue_redraw()
 
 func warnings() -> Array:
 	var w := []
@@ -121,18 +121,18 @@ func warnings() -> Array:
 	return w
 
 func _draw() -> void:
-	var H: Hud = main.hud; var s := size; draw_rect(Rect2(col.position.x - 20, 0, col.size.x + 40, s.y), Color(.01, .016, .024, .78))
+	var H: Hud = main.hud; var s := size; var lh := minf(s.y - 8., col.size.y + 76.); UiKit.plate(self, Rect2(col.position.x - 36, (s.y - lh) / 2., col.size.x + 72, lh), "panel")
 	if cur.is_empty():
 		if sorry: _para(H, Vector2(s.x - 400, base() + 20), sorry, Hud.OR, 372.)
 		return
-	var o := Vector2(s.x - 400, base()); var w := 372.; draw_rect(Rect2(o, Vector2(w, 300)), Hud.BG); draw_rect(Rect2(o, Vector2(w, 300)), Hud.LN, false, 1)
+	var o := Vector2(s.x - 400, base()); var w := 372.; UiKit.plate(self, Rect2(o - Vector2(20, 18), Vector2(w + 40, 336)), "box")
 	var bars := [["가속", "g", 4., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 2.6, ""], ["냉각", "ht", 3.2, ""], ["포탑 화력", "guns", 3200., "초당 %d"]] if kind == 1 else [["가속", "g", 16., "%.1f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 4., ""], ["냉각", "ht", 3.2, ""], ["포탑 화력", "guns", 260., "초당 %d"]] if kind > 1 else [["가속", "g", 3., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 1.2, ""], ["냉각", "ht", 2.6, ""], ["포탑 화력", "guns", 260., "초당 %d"]]; var y := 34.
 	for b in bars:
 		var v := []
 		for q in [cur, old]: v.append(0. if q.is_empty() else q.power / q.need if b[1] == "pw" else q.cool / q.heat if b[1] == "ht" else q[b[1]])
 		var f := func(x: float) -> float: return clampf(((200. - x) / 110. if kind == 1 else (50. - x) / 28.) if b[1] == "turn" else x / b[2], 0, 1)
 		var a: float = f.call(v[0]); var z: float = f.call(v[1]); var low: bool = b[1] in ["pw", "ht"] and v[0] < 1.; var c := Hud.OR if low else Hud.CY
-		H_txt(H, o + Vector2(14, y), b[0], Hud.DIM.lightened(.3)); var at := o + Vector2(96, y - 11); draw_rect(Rect2(at, Vector2(170, 11)), Color(.09, .13, .16))
+		H_txt(H, o + Vector2(14, y), b[0], Hud.DIM.lightened(.3)); var at := o + Vector2(96, y - 11); UiKit.plate(self, Rect2(at - Vector2(5, 5), Vector2(180, 21)), "trough")
 		if old.size(): draw_rect(Rect2(at, Vector2(170 * z, 11)), Color(1, 1, 1, .16))
 		draw_rect(Rect2(at + Vector2(0, 2), Vector2(170 * a, 7)), c)
 		if old.size() and absf(a - z) > .01: draw_rect(Rect2(at + Vector2(170 * minf(a, z), 2), Vector2(170 * absf(a - z), 7)), Hud.GR if a > z else Hud.RD)
@@ -142,7 +142,7 @@ func _draw() -> void:
 		var a0: Array = ["주포 한 발 %d" % cur.main] if bopt.is_empty() else (["주포"] if int(bopt[0]) == 0 else []) + (["공성 어뢰 4발"] if int(bopt[1]) == 3 else []); H_txt(H, o + Vector2(14, y + 4), "포탑 %d문   미사일 %d   레이저 %d문" % [cur.tur, cur.mis, cur.pd], Hud.TX); H_txt(H, o + Vector2(14, y + 28), "동시 락온 %d척   %s" % [cur.locks, "   ".join(a0)], Hud.TX); H_txt(H, o + Vector2(14, y + 52), "무게   %.2f억 t" % (cur.mass / 1e5) + "      흐린 막대: 변경 전", Hud.TX, 13)
 	elif kind > 1: H_txt(H, o + Vector2(14, y + 4), Fleet.ROLE[kind], Hud.TX); H_txt(H, o + Vector2(14, y + 28), "무게   %d,000 t" % cur.mass, Hud.TX); H_txt(H, o + Vector2(14, y + 52), "포탑 %d문   레이저 %d문   화물 %d t" % [cur.tur, cur.pd, cur.get("hold", 10)], Hud.TX)
 	else: H_txt(H, o + Vector2(14, y + 4), "주무장   " + (["한 발 %d", "4발, 발당 %d", "", "한 발 %d"][int(opt[0])] % (cur.main / (4. if int(opt[0]) == 1 else 1.)) if int(opt[0]) != 2 else "포탑 8문"), Hud.TX); H_txt(H, o + Vector2(14, y + 28), "무게   %d,000 t" % cur.mass, Hud.TX); H_txt(H, o + Vector2(14, y + 52), "흐린 막대: 변경 전", Hud.DIM, 12)
-	y = 322
+	y = 340
 	if kind > 1: y = _para(H, o + Vector2(0, y), Fleet.TIP[kind], Hud.TX, w) + 6
 	for t in warnings(): y = _para(H, o + Vector2(0, y), t, Hud.OR, w) + 6
 	# what the pointed-at choice (or each fitted one) means
@@ -150,7 +150,7 @@ func _draw() -> void:
 	var bw := minf(330., (s.x - 900.) / maxf(1, minf(2, L.size()))); if bw < 200: return
 	var bx := 490. + (s.x - 900. - bw * minf(2, L.size())) * .5; var by := s.y - (76. if L.size() == 1 else 152.) - 18.
 	for i in L.size():
-		var g: int = L[i][0]; var k: int = L[i][1]; var p := Vector2(bx + (i % 2) * bw, by + (i / 2) * 76.); draw_rect(Rect2(p, Vector2(bw - 6, 70)), Hud.BG); draw_rect(Rect2(p, Vector2(bw - 6, 70)), Hud.LN, false, 1)
+		var g: int = L[i][0]; var k: int = L[i][1]; var p := Vector2(bx + (i % 2) * bw, by + (i / 2) * 76.); UiKit.plate(self, Rect2(p - Vector2(4, 3), Vector2(bw - 1, 76)), "pane")
 		H_txt(H, p + Vector2(10, 20), (BNAME if kind == 1 else NAME)[g][k], Hud.TX, 14); H_txt(H, p + Vector2(10, 40), "+ " + (BGAIN if kind == 1 else GAIN)[g][k], Hud.GR, 12); H_txt(H, p + Vector2(10, 59), "− " + (BCOST if kind == 1 else COST)[g][k], Hud.OR, 12)
 
 func H_txt(H: Hud, p: Vector2, t: String, c: Color, sz := 14) -> void: draw_string_outline(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, .6)); draw_string(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)

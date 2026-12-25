@@ -85,7 +85,7 @@ const DRAWN := [[5, 0], [.17784, -6.5], [7.836, -.9], [2.0376, .3], [.95194, -7.
 const WHERE := {Wd = "위험도 4 이상 난파선을 끝까지 뒤질 것", Dg = "위험도 4 이상 해적 소굴을 소탕할 것"}
 const NO := {poor = "잔액 부족", far = "이어진 칸부터", loose = "정박하고 오세요", nowhere = "정박하고 오세요"}
 const GN := Color(.56, .86, .60); const S := Vector2(1600, 900); const Z := 42.
-var main: Node3D; var hud: HudBase; var data := {}; var node := NODE; var kind := -1; var tab := 0; var port := PortUI.new(); var tabs: Array = []; var tex := {}; var ship: Texture2D; var at := ""; var hover := false; var peek := {}; var pan := Vector2.ZERO; var k := 1.; var o := Vector2.ZERO; var hold := Vector2.INF; var moved := 0.; var but := Rect2(); var out := Rect2(); var part_a := {}; var line := ""; var line_t := 0.
+var main: Node3D; var hud: HudBase; var data := {}; var node := NODE; var kind := -1; var tab := 0; var port := PortUI.new(); var tabs: Array = []; var tex := {}; var ship: Texture2D; var at := ""; var hover := false; var peek := {}; var pan := Vector2.ZERO; var k := 1.; var o := Vector2.ZERO; var hold := Vector2.INF; var moved := 0.; var but := Rect2(); var out := Rect2(); var part_a := {}; var line := ""; var line_t := 0.; var wide := 900.
 
 func setup(m: Node3D, h: HudBase) -> void:
 	main = m; hud = h; visible = false; mouse_filter = MOUSE_FILTER_STOP; set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -168,36 +168,35 @@ func _process(dt: float) -> void:
 func T(p: Vector2, t: String, c: Color, sz: int, w := 400, al := 0) -> float:
 	var f := HudBase.letters(w); var l := f.get_string_size(t, 0, -1, sz).x; draw_string(f, p - Vector2(l * al * .5, 0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c); return l
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(.02, .035, .05)); if data.is_empty(): return
+	UiKit.wall(self, Rect2(Vector2.ZERO, size), .55); if data.is_empty(): return
 	if tab == 0: _tree()
 	_head()
 func _tree() -> void:
 	var CY := HudBase.CY; var OR := HudBase.OR
-	draw_set_transform(o, 0, Vector2(k, k))
-	for x in range(40, 1600, 78): draw_line(Vector2(x, 80), Vector2(x, 820), Color(CY, .05), 1.)
-	for y in range(106, 820, 78): draw_line(Vector2(0, y), Vector2(1600, y), Color(CY, .05), 1.)
+	draw_set_transform(o, 0, Vector2(k, k)); UiKit.plate(self, Rect2(16, 84, 1568, 742), "panel")
+	for x in range(118, 1560, 78): draw_line(Vector2(x, 110), Vector2(x, 800), Color(CY, .05), 1.)
+	for y in range(145, 790, 78): draw_line(Vector2(44, y), Vector2(1556, y), Color(CY, .05), 1.)
 	draw_texture_rect(ship, Rect2(50, 112, 1500, 675), false, Color(1, 1, 1, .72))
 	for p in part_a: if kind == 0 and part_a[p] > .02: draw_texture_rect(tex["p_" + p], Rect2(Vector2.ZERO, S), false, Color(OR, part_a[p]))
 	for l in data.L:
-		var a: Array = node[l[0]]; var b: Array = node[l[1]]; var x := int(n(l[0])[0] > 0) + int(n(l[1])[0] > 0); var c: Color = OR if x == 2 else Color(.34, .48, .55) if x == 1 else Color(.17, .26, .31)
-		var u := Vector2(a[0], a[1]); var v := Vector2(b[0], b[1]); var w := Vector2(u.x, v.y) if kind == 0 or l[0].length() > 1 else Vector2(v.x, u.y); draw_line(u, w, c, 2., true); draw_line(w, v, c, 2., true)
+		var a: Array = node[l[0]]; var b: Array = node[l[1]]; var x := int(n(l[0])[0] > 0) + int(n(l[1])[0] > 0); var c: Color = OR if x == 2 else Color(.34, .48, .55) if x == 1 else Color(0, 0, 0, 0)
+		var u := Vector2(a[0], a[1]); var v := Vector2(b[0], b[1]); var w := Vector2(u.x, v.y) if kind == 0 or l[0].length() > 1 else Vector2(v.x, u.y); UiKit.cable(self, PackedVector2Array([u, w, v]) if u != w and w != v else PackedVector2Array([u, v]), c)
 	for key in node:
-		var d: Array = node[key]; var q := n(key); var r := Rect2(d[0] - Z / 2, d[1] - Z / 2, Z, Z); var bg := Color(.04, .07, .095); var e := Color(.20, .31, .37); var i := Color(.30, .42, .48)
-		if q[0] and fitted(key) and q[0] == q[1]: bg = OR; e = OR; i = Color(.09, .05, .02)
-		elif q[0]: bg = Color(.14, .09, .05); e = OR; i = OR
-		elif q[4] and q[3] >= 0 and q[3] <= data.cr: bg = Color(.05, .12, .10); e = GN; i = GN
-		elif q[4]: bg = Color(.05, .10, .13); e = CY; i = CY
-		draw_rect(r, bg); draw_rect(r, e, false, 1.5); draw_texture_rect(tex[d[2]], Rect2(d[0] - 13.5, d[1] - 13.5, 27, 27), false, i)
-		if q[7] & 1 and not q[0]: for z in [r.position, r.position + Vector2(Z, 0), r.end, r.end - Vector2(Z, 0)]: draw_circle(z, 3., e)
-		if q[1] > 1: for z in q[1]: draw_rect(Rect2(r.position.x + 8 + z * 9, r.end.y + 3, 7, 3), OR if z < q[0] else Color(.20, .31, .37))
-		if key == at: draw_rect(r.grow(5), Color(1, 1, 1), false, 2.)
+		var d: Array = node[key]; var q := n(key); var r := Rect2(d[0] - Z / 2, d[1] - Z / 2, Z, Z); var st := "_relic" if q[7] & 1 else "_off"; var i := Color(.40, .47, .52)
+		if q[0] and fitted(key) and q[0] == q[1]: st = "_on"; i = Color(1, .95, .86)
+		elif q[0]: st = "_relic" if q[7] & 1 else ""; i = OR
+		elif q[4] and q[3] >= 0 and q[3] <= data.cr: st = "_can"; i = Color(.75, 1, .78)
+		elif q[4]: st = "_relic" if q[7] & 1 else ""; i = CY
+		UiKit.node(self, r.get_center(), 54., st); draw_texture_rect(tex[d[2]], Rect2(d[0] - 12.5, d[1] - 12.5, 25, 25), false, i)
+		if q[1] > 1: for z in q[1]: var led := Rect2(d[0] - q[1] * 4.5 + z * 9, r.end.y + 7, 7, 4); draw_rect(led.grow(1.), Color(0, 0, 0, .8)); draw_rect(led, OR if z < q[0] else Color(.16, .20, .23))
+		if key == at: for z in 4: var a := Vector2(1, 1).rotated(z * PI / 2).round(); var c := r.get_center() + a * 33.; draw_polyline(PackedVector2Array([c - Vector2(a.x * 12, 0), c, c - Vector2(0, a.y * 12)]), Color.WHITE, 2.5, true)
 	draw_set_transform(Vector2.ZERO)
 func _head() -> void:
 	var DM := HudBase.DIM; var TX := HudBase.TX
 	var m := clampf(size.x / 1600., .62, 1.6); var e := 40. * m
-	if tab == 0 and k * S.y > size.y + 1.: draw_rect(Rect2(0, 0, size.x, 58 * m), Color(.02, .035, .05, .86)); draw_rect(Rect2(0, size.y - 74 * m, size.x, 74 * m), Color(.02, .035, .05, .86))
+	UiKit.at(self, Rect2(0, 0, size.x, 80 * m), "head", m, Color(.72, .74, .78)); if tab == 0: UiKit.at(self, Rect2(e - 22 * m, size.y - 82 * m, minf(size.x - 2 * e + 44 * m, wide + 44 * m), 72 * m), "pane", m)
 	var a := T(Vector2(e, 50 * m), Fleet.NAME[kind], TX, int(26 * m), 700); T(Vector2(e + a + 16 * m, 50 * m), "%s · %s" % [Fleet.YARD[kind], Fleet.size(kind)], DM.lightened(.15), int(15 * m))
-	var cl := int(17 * m); out = Rect2(size.x - e - 88 * m, 20 * m, 88 * m, 40 * m); draw_rect(out, Color(1, 1, 1, .07)); T(out.get_center() + Vector2(0, cl * .36), "닫기", TX, cl, 500, 1)
+	var cl := int(17 * m); out = Rect2(size.x - e - 88 * m, 20 * m, 88 * m, 40 * m); UiKit.at(self, out, "key", m); T(out.get_center() + Vector2(0, cl * .36), "닫기", TX, cl, 500, 1)
 	var cx := out.position.x - 24 * m; T(Vector2(cx, 50 * m), "cr", DM.lightened(.15), int(15 * m), 400, 2); T(Vector2(cx - 26 * m, 50 * m), NavUI.comma(data.cr), TX, int(27 * m), 600, 2)
 	if tab == 0: _stats(e, m); _card(m)
 	if line and Net.now() - line_t < 2.: T(Vector2(size.x - e, size.y - 34 * m), line, HudBase.RD.lightened(.2), int(17 * m), 600, 2)
@@ -207,31 +206,32 @@ func _stats(e: float, m: float) -> void:
 	var L := [["어뢰 재장전" if gun == 1 else "주포 충전", "cyc", "%.2f초" if gun != 1 else "%.1f초", true], ["포탑 화력", "guns", "%d", false], ["가속", "g", "%.2f g", false], ["선회 90°", "turn", "%.1f초", true], ["제동", "brake", "%.2f g", false], ["전력", "pw", "%d%%", false], ["냉각", "ht", "%d%%", false], ["락온", "locks", "%d척", false], ["무게", "mass", "%d천 t", true]]
 	if not data.N.has("W"): L.pop_front(); if data.N.has("T"): L.push_front(["어뢰 재장전", "cyc", "%.1f초", true])
 	if data.N.has("H"): L[-1] = ["화물", "hold", "%d t", false]
+	wide = 0.
 	for l in L:
 		var v := _of(s, l[1]); var w := _of(peek, l[1]) if peek.size() else v; T(Vector2(x, size.y - 56 * m), l[0], HudBase.DIM.lightened(.15), int(13 * m))
 		var f := func(z: float) -> String: return "없음" if l[1] == "cyc" and z <= 0 else l[2] % z
 		var t: String = f.call(v); var u: String = f.call(w); var a := T(Vector2(x, size.y - 32 * m), t, HudBase.TX, int(19 * m), 500); if u != t: a += 7 * m + T(Vector2(x + a + 7 * m, size.y - 32 * m), u, HudBase.TX if l[1] == "cyc" and (v <= 0 or w <= 0) else GN if (w < v) == l[3] else HudBase.RD.lightened(.12), int(15 * m), 600)
-		x += maxf(a, HudBase.letters(400).get_string_size(l[0], 0, -1, int(13 * m)).x) + 30 * m
+		x += maxf(a, HudBase.letters(400).get_string_size(l[0], 0, -1, int(13 * m)).x) + 30 * m; wide = x - e - 30 * m
 func _of(s: Dictionary, key: String) -> float: return 100. * s.power / s.need if key == "pw" else 100. * s.cool / s.heat if key == "ht" else float(s[key])
 
 func _card(m: float) -> void:
 	but = Rect2(); if at == "" or data.is_empty(): return
 	var d: Array = node[at]; var q := n(at); var w := 286. * m; var p := 16. * m; var b := HudBase.letters(400); var z := int(15 * m); var y := 34. * m; var H := func(t: String) -> float: return b.get_multiline_string_size(t, 0, w - 2 * p, z).y + 5 * m if t else 0.
-	var txt := ""; var bg := Color(.10, .165, .20); var c := HudBase.DIM.lightened(.3); var on := false; var right := ""
+	var txt := ""; var bg := "key_dead"; var c := HudBase.DIM.lightened(.3); var on := false; var right := ""
 	if q[5] >= 0 and q[0]:
 		on = not fitted(at); txt = "장착" if on else "장착 중"
-		if on: bg = HudBase.OR; c = Color(.09, .05, .02)
+		if on: bg = "key_go"; c = Color.WHITE
 	elif q[3] >= 0:
-		right = NavUI.comma(q[3]); on = (q[4] or q[0]) and q[3] <= data.cr; txt = "구입" if on else "연결 안 됨" if not q[4] and not q[0] else "%s 부족" % NavUI.comma(q[3] - data.cr); if on: bg = GN; c = Color(.03, .07, .04)
+		right = NavUI.comma(q[3]); on = (q[4] or q[0]) and q[3] <= data.cr; txt = "구입" if on else "연결 안 됨" if not q[4] and not q[0] else "%s 부족" % NavUI.comma(q[3] - data.cr); if on: bg = "key_go"; c = Color.WHITE
 	elif q[7] & 1 and not q[0]: txt = WHERE[at]
-	elif q[7] & 2: on = true; txt = "켜기" if q[2] else "끄기"; c = HudBase.TX
+	elif q[7] & 2: on = true; txt = "켜기" if q[2] else "끄기"; c = HudBase.TX; bg = "key"
 	var bh := 42. * m if txt else 0.; var h: float = 48. * m + H.call(d[4]) + H.call(d[5]) + (bh + 14 * m if txt else 0.) + 2 * m
-	var u: Vector2 = o + Vector2(d[0], d[1]) * k; var x: float = u.x + 32 * k; if x + w > size.x - 12: x = u.x - 32 * k - w
-	var r := Rect2(clampf(x, 8, size.x - w - 8), clampf(u.y - 21 * k, 66 * m, maxf(66 * m, size.y - 78 * m - h)), w, h); draw_rect(r, Color(.035, .07, .095, .97)); draw_rect(r, Color(.24, .36, .42), false, 1)
+	var u: Vector2 = o + Vector2(d[0], d[1]) * k; var x: float = u.x + 50 * k; if x + w > size.x - 22 * m: x = u.x - 50 * k - w
+	var r := Rect2(clampf(x, 22 * m, size.x - w - 22 * m), clampf(u.y - 21 * k, 66 * m, maxf(66 * m, size.y - 78 * m - h)), w, h); UiKit.at(self, r.grow(12 * m), "box", m)
 	var a := T(r.position + Vector2(p, y - 5 * m), d[3], HudBase.TX, int(18 * m), 700); if q[1] > 1: T(r.position + Vector2(p + a + 8 * m, y - 5 * m), "%d / %d" % [q[0], q[1]], HudBase.DIM.lightened(.2), int(13 * m))
 	y += 9 * m
 	for t in [[d[4], HudBase.TX], [d[5], Color(1, .62, .56)]]: if t[0]: draw_multiline_string(b, r.position + Vector2(p, y + z * .95), t[0], HORIZONTAL_ALIGNMENT_LEFT, w - 2 * p, z, -1, t[1]); y += H.call(t[0])
 	if txt:
-		var g := Rect2(r.position + Vector2(p, h - bh - 14 * m), Vector2(w - 2 * p, bh)); draw_rect(g, bg); var sz := z; while sz > 9 and HudBase.letters(600).get_string_size(txt, 0, -1, sz).x > g.size.x - 20 * m - (60 * m if right else 0.): sz -= 1
+		var g := Rect2(r.position + Vector2(p, h - bh - 14 * m), Vector2(w - 2 * p, bh)); UiKit.at(self, g, bg, m); var sz := z; while sz > 9 and HudBase.letters(600).get_string_size(txt, 0, -1, sz).x > g.size.x - 20 * m - (60 * m if right else 0.): sz -= 1
 		T(g.position + Vector2(12 * m, bh / 2 + sz * .36), txt, c, sz, 600); if right: T(Vector2(g.end.x - 12 * m, g.get_center().y + z * .36), right, c, z, 600, 2)
 		if on: but = g

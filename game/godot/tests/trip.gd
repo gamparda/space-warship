@@ -9,6 +9,7 @@ func _process(dt: float) -> void:
 	if total > (1100 if big or what == "oneside" else 700): check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
 func fin() -> void: print("TRIP DONE %s %s" % [what, "PASSED" if bad == 0 else "FAILED"]); main.net.quit_server(); get_tree().quit(bad)
 func snap(n: String) -> void:
+	if OS.has_environment("SHIP_GAUGE"): await price(n)
 	if DisplayServer.get_name() == "headless" or OS.has_environment("SHIP_NOSNAP"): return          # saving a picture costs a tenth of a second
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, n])
 func fps(n: String) -> void:
@@ -246,3 +247,12 @@ func run() -> void:
 			main.look(Space.off(Space.systems[0].sites[0].p, nav().at) + Vector3(0, -2500, 0)); main.dist = 700 * main.U; await wait(1.5); await snap("harbour"); fps("harbour"); await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.berthb.visible, 3.), "made fast"); await wait(.3); main.hud.berthb.pressed.emit(); check(main.hud.dock.visible, "the yard opens"); main.hud.dock.choose([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]); await wait(.5); await snap("yard"); main.hud.dock.launch.emit()
 			check(await until(func(): return main.net.design.opt.map(func(x): return int(x)) == ([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]), 4.), "refitted"); await wait(1.5); await snap("refitted"); check(main.ships.has(main.my_id), "our new ship is drawn")
 	fin()
+
+func price(n: String) -> void:                      ## what the drawn screens cost: the same view with and without them
+	var v := get_viewport().get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(v, true); var out := []
+	for on in [true, false]:
+		main.hud.visible = on; for i in 8: await get_tree().process_frame
+		var g := []; var c := []
+		for i in 40: await get_tree().process_frame; g.append(RenderingServer.viewport_get_measured_render_time_gpu(v)); c.append(RenderingServer.viewport_get_measured_render_time_cpu(v))
+		g.sort(); c.sort(); out.append_array([g[20], c[20]])
+	main.hud.visible = true; print("PRICE %-10s gpu %.2f / %.2f   draw cpu %.2f / %.2f ms (with / without)" % [n, out[0], out[2], out[1], out[3]])

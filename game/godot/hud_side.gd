@@ -50,15 +50,15 @@ func status(m: Dictionary, t: Dictionary) -> void:
 	if ks.size() > 5: put(font, Vector2(o.x, o.y - 8 - 5 * 17), "그 밖에 %d가지" % (ks.size() - 5), Color(TX, .5), 12)
 	for n in ks: if k < 5: put(font, Vector2(o.x, o.y - 8 - k * 17), n + (" ×%d" % bad[n] if bad[n] > 1 else ""), RD if "파괴" in n else OR, 12); k += 1
 	# hull, heat, charge: a number and a hairline
-	var y := size.y - 60.; var L := [["함체", tot, RD if tot < .4 else OR if tot < .7 else TX], ["열", m.heat, RD if m.heat > .8 else OR if m.heat > .5 else TX], ["전력", m.e, RD if m.dark > 0 else CY]]
-	for i in 3: var p := Vector2(o.x + i * 74, y); put(font, p - Vector2(0, 20), L[i][0], Color(TX, .5), 11); var w := put(num, p, "%d" % roundi(L[i][1] * 100), L[i][2], 22); put(num, p + Vector2(w + 2, 0), "%", Color(TX, .45), 12); gauge(p + Vector2(0, 7), 60, L[i][1], L[i][2])
+	var y := size.y - 66.; var L := [["함체", tot, RD if tot < .4 else OR if tot < .7 else TX], ["열", m.heat, RD if m.heat > .8 else OR if m.heat > .5 else TX], ["전력", m.e, RD if m.dark > 0 else CY]]
+	for i in 3: var p := Vector2(o.x + i * 74, y); put(font, p - Vector2(0, 20), L[i][0], Color(TX, .5), 11); var w := put(num, p, "%d" % roundi(L[i][1] * 100), L[i][2], 22); put(num, p + Vector2(w + 2, 0), "%", Color(TX, .45), 12); UiKit.gauge(self, Rect2(p + Vector2(-2, 6), Vector2(68, 16)), L[i][1], L[i][2])
 	var nv: Dictionary = main.st.get("nav", {}); var ms: float = nv.sp if nv.get("md", 0) == 2 else m.vel.length(); var fast := ["%d" % ms, "m/s"] if ms < 1e4 else ["%.1f" % (ms / 1e3) if ms < 1e5 else "%d" % (ms / 1e3), "km/s"] if ms < 1e7 else ["%.2f" % (ms / 2.998e8), "광속"]
 	var p2 := Vector2(o.x + W, y); var sp := put(num, p2, fast[0], TX, 30, 2); put(font, p2 - Vector2(sp + 6, 0), fast[1], Color(TX, .45), 11, 2)
 	# throttle: where it is, and where we want it
-	var ty := size.y - 34.; gauge(Vector2(o.x, ty), W, m.thr, TX, 3.); if not m.match: var tx: float = o.x + W * main.want; draw_colored_polygon(PackedVector2Array([Vector2(tx, ty + 5), Vector2(tx - 5, ty + 12), Vector2(tx + 5, ty + 12)]), CY)
-	put(font, Vector2(o.x, ty + 25), "역추진   %.1f g" % m.g if m.get("ret", 0.) > .05 else "제동" if m.get("brk", 0) else "속력 조절 %d%%" % (m.thr * 100) if nv.get("md", 0) == 2 else "추력 %d%%   %.1f g" % [m.thr * 100, m.g], Color(TX, .6), 11); var tail := "격침 %d" % m.kills if m.kills else ""
+	var ty := size.y - 36.; UiKit.gauge(self, Rect2(o.x - 2, ty - 4, W + 4, 16), m.thr, TX); if not m.match: var tx: float = o.x + 3 + (W - 6) * main.want; draw_colored_polygon(PackedVector2Array([Vector2(tx, ty + 9), Vector2(tx - 5, ty + 16), Vector2(tx + 5, ty + 16)]), CY)
+	put(font, Vector2(o.x, ty + 30), "역추진   %.1f g" % m.g if m.get("ret", 0.) > .05 else "제동" if m.get("brk", 0) else "속력 조절 %d%%" % (m.thr * 100) if nv.get("md", 0) == 2 else "추력 %d%%   %.1f g" % [m.thr * 100, m.g], Color(TX, .6), 11); var tail := "격침 %d" % m.kills if m.kills else ""
 	if m.get("nc", 1) > 1: 
 		var ready := 0
 		for q in main.st.trk: ready += int(q.get("lk", 0) and q.l >= 3 and q.get("alive", 1) != 0)
 		if ready: tail += "   동시 락온 %d/%d" % [ready, m.nc]
-	put(font, Vector2(o.x + W, ty + 17), tail, Color(TX, .6), 11, 2)
+	put(font, Vector2(o.x + W, ty + 30), tail, Color(TX, .6), 11, 2)

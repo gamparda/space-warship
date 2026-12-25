@@ -125,17 +125,17 @@ func says() -> String: return "" if dest == "" else "안내 중단: 부함장 �
 func _at(x: float, z: float) -> Vector2: return from + Vector2(x, z) * scale_
 func _draw() -> void:
 	if not on: return
-	var big := 1.25 if Gfx.touch else 1.; draw_rect(Rect2(Vector2.ZERO, size), Color(.008, .014, .022, .94)); hits.clear(); tabs.clear()
+	var big := 1.25 if Gfx.touch else 1.; UiKit.wall(self, Rect2(Vector2.ZERO, size), .5); UiKit.plate(self, Rect2(size.x * .04 - 30, 106, size.x * .92 + 60, size.y - 106 - 14), "panel"); hits.clear(); tabs.clear()
 	var b := shape("bridge") if inside.halls else shape(K.D.bridge); for r in K.D.rooms: if r.deck == deck or not inside.halls: b = b.merge(shape(r.slug))
-	area = Rect2(size.x * .04, 118, size.x * .92, size.y - 118 - 78); var whole := Rect2(-122, -36, 146, 72).merge(b) if inside.halls else b.grow(4); scale_ = minf(area.size.x / whole.size.x, area.size.y / whole.size.y); from = area.get_center() - whole.get_center() * scale_
+	area = Rect2(size.x * .04, 140, size.x * .92, size.y - 140 - 86); var whole := Rect2(-122, -36, 146, 72).merge(b) if inside.halls else b.grow(4); scale_ = minf(area.size.x / whole.size.x, area.size.y / whole.size.y); from = area.get_center() - whole.get_center() * scale_
 	put(head, Vector2(area.position.x, 48), "층 지도", TX, 24); put(font, Vector2(area.position.x + 104, 47), "가 본 곳 %d / %d" % [been.size(), K.D.rooms.size() + inside.halls.size()], DIM.lightened(.2), 14)
 	var x := area.position.x
 	for i in [4, 3, 2, 1, 0].filter(K.has_deck):
 		var s: String = K.D.names[i]; var w := font.get_string_size(s, 0, -1, 15).x + 24; var r := Rect2(x, 66, w, 32 if not Gfx.touch else 38); tabs.append([i, r]); x += w + 8
-		if i == deck: draw_rect(r, Color(GO, .20)); draw_rect(Rect2(r.position.x, r.end.y - 2, w, 2), GO)
+		UiKit.plate(self, r, "key_on" if i == deck else "key")
 		put(font, r.position + Vector2(12, r.size.y / 2 + 5), s, TX if i == deck else DIM.lightened(.25), 15)
 		if i == K.deck: draw_circle(r.position + Vector2(w - 6, 6), 3, Color.WHITE)
-	shut = Rect2(area.end.x - 92, 28, 92, 36); put(font, shut.position + Vector2(92, 23), "닫기" if Gfx.touch else "닫기  M", DIM.lightened(.4), 15, 2)
+	shut = Rect2(area.end.x - 92, 28, 92, 36); UiKit.plate(self, shut, "key"); put(font, shut.position + Vector2(46, 23), "닫기" if Gfx.touch else "닫기  M", TX, 15, 1)
 	var c := scale_ * 1.5
 	for q in K.sees[deck]:
 		var m: Vector3 = K._mid(Vector3i(q.x, q.y, deck)); var p := _at(m.x, m.z)

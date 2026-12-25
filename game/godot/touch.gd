@@ -10,7 +10,7 @@ static func scale_for(w: Window) -> float:           ## one unit is about 1/160 
 	return clampf(DisplayServer.screen_get_dpi() / 160., h / 900., h / 400.)
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 func active() -> bool: return main.started and not main.ferry and main.st.size() > 0 and hud.nav.mode == "" and not (main.inside.on and main.inside.map.on) and not hud.at_yard() and not hud.sheet.visible and not hud.quests.visible and not hud.sw.visible and not hud.helpp.visible
 
 # ------------------------------------------------------------------ where everything is
@@ -18,7 +18,7 @@ func lay(s: Vector2) -> float:                       ## returns how wide the tar
 	phone = s.y < 560; K = 1. if phone else 1.25; var k := K; var saf := DisplayServer.get_display_safe_area() if OS.has_feature("mobile") else Rect2i(); var px := Vector2(get_window().size); var u := px.y / s.y
 	edge = [10., 8., 10., 10.] if saf.size.x < 10 else [maxf(10, saf.position.x / u), maxf(8, saf.position.y / u), maxf(10, (px.x - saf.end.x) / u), maxf(10, (px.y - saf.end.y) / u)]
 	var l: float = edge[0]; var t: float = edge[1]; var r: float = s.x - edge[2]; var b: float = s.y - edge[3]; sR = 58 * k; stick = Vector2(l + sR + 14, b - sR - 10); bar_ = Rect2(stick.x + sR + 22, b - 2 * sR - 10, 30 * k, 2 * sR)
-	var R := 50. if phone else 84.; hud.sR = R; hud.sco = Vector2(l + R + 6, t + R + 6); var w := 132. if phone else 250.; tv = Rect2(r - w, t, w, w); hud.tex.position = tv.position
+	var R := 50. if phone else 84.; hud.sR = R; hud.sco = Vector2(l + R + 20, t + R + 20); var w := 132. if phone else 250.; tv = Rect2(r - w, t, w, w); hud.tex.position = tv.position
 	var x0 := l + 2 * R + 26; var x1 := r - w - 66; hud.cw = minf(520, x1 - x0); hud.cx = clampf(s.x / 2, x0 + hud.cw / 2, x1 - hud.cw / 2)
 	_buttons(s, l, t, r, b, k); return w
 func parts_at(w: float) -> Vector2: hud.parts.size = Vector2(maxf(w, 260), 0); return Vector2(tv.position.x - 66 - hud.parts.size.x, tv.position.y) if phone else Vector2(tv.end.x - hud.parts.size.x, tv.end.y + 60)
@@ -148,8 +148,8 @@ func _draw() -> void:
 	var m: Dictionary = main.st.me; if not m.alive: return
 	if Gfx.show_speed and Gfx.speed: mid(Vector2(size.x / 2, size.y - 5), Gfx.speed, GR, 12)
 	for b in B: _button(b)
-	draw_circle(stick, sR, Color(BG, .5), true, -1, true); draw_arc(stick, sR, 0, TAU, 64, Color(LN.lightened(.15), .9), 1.5, true); for a in 4: var d := Vector2.from_angle(a * PI / 2); draw_line(stick + d * (sR - 11), stick + d * (sR - 5), DIM, 2, true)
-	var kp := stick + knob * sR * .72; draw_circle(kp, sR * .36, Color(CY, .30 if knob == Vector2.ZERO else .55), true, -1, true); draw_arc(kp, sR * .36, 0, TAU, 40, Color(CY, .8), 1.5, true)
+	draw_circle(stick, sR, Color(BG, .55), true, -1, true); var bz := sR * 2. * 256. / 236.; draw_texture_rect(UiKit.pic("bezel"), Rect2(stick - Vector2(bz, bz) / 2., Vector2(bz, bz)), false); for a in 4: var d := Vector2.from_angle(a * PI / 2); draw_line(stick + d * (sR - 11), stick + d * (sR - 5), DIM, 2, true)
+	var kp := stick + knob * sR * .72; UiKit.disc(self, kp, sR * .40, "" if knob == Vector2.ZERO else "_on")
 	if main.inside.on and not main.inside.seated: mid(stick - Vector2(0, sR + 8), "걷기", DIM.lightened(.3), 12); return
 	var r := bar_; draw_style_box(_round(Color(BG, .6), LN.lightened(.15), r.size.x / 2), r); var hgt := (r.size.y - 16) * float(main.want); var top := r.end.y - 8 - hgt; if hgt > 2: draw_style_box(_round(Color(GR, .28), Color(0, 0, 0, 0), minf(hgt / 2, r.size.x / 2 - 4)), Rect2(r.position.x + 4, top, r.size.x - 8, hgt))
 	draw_line(Vector2(r.position.x + 3, top), Vector2(r.end.x - 3, top), GR, 3, true); mid(Vector2(r.get_center().x, r.position.y - 6), "%d%%" % (main.want * 100), GR if main.want > 0 else DIM.lightened(.2), 12)
@@ -158,20 +158,19 @@ func _draw() -> void:
 func _round(c: Color, l: Color, r: float) -> StyleBoxFlat: var s := StyleBoxFlat.new(); s.bg_color = c; s.border_color = l; s.set_border_width_all(1 if l.a > 0 else 0); s.set_corner_radius_all(int(r)); s.anti_aliasing = true; return s
 func _button(b: Dictionary) -> void:
 	var held := f.values().any(func(q): return q[0] == b.id); var p: Vector2 = b.p; var r: float = b.r; var c: Color = b.c
-	draw_circle(p, r, Color(.10, .30, .39, .85) if b.on else Color(.03, .05, .07, .62), true, -1, true); if c.a > 0: draw_circle(p, r, Color(c, c.a * .22), true, -1, true)
-	if held: draw_circle(p, r, Color(CY, .3), true, -1, true)
-	draw_arc(p, r - .5, 0, TAU, 56, Color(c, maxf(.5, c.a)) if c.a > 0 else CY if b.on else Color(TX, .22), 2. if b.on or c.a > 0 else 1.2, true)
+	UiKit.disc(self, p, r + 2., "_go" if c.a > .6 and c.r > .6 else "_on" if b.on or held else "_dead" if b.full < 1. else "", Color(1, 1, 1, .94)); if c.a > 0: draw_circle(p, r * .8, Color(c, c.a * .2), true, -1, true)
 	if b.full < 1.: draw_arc(p, r - 3, -PI / 2, -PI / 2 + TAU * clampf(b.full, 0, 1), 48, Color(CY, .8), 2.5, true)
-	var L := String(b.t).replace("\n", " ").replace("시선 으로", "시선으로").replace("일어 서기", "일어서기").strip_edges(); var tc := TX if b.full >= 1. or b.on else TX.darkened(.25); var ic: Color = Color(b.c, 1.) if b.c.a > 0 else CY if b.on else tc; Glyph.draw(self, b.id, p - Vector2(0, r * .17), r * .42, ic, 1.6 if r < 30 else 2.)
+	var L := String(b.t).replace("\n", " ").replace("시선 으로", "시선으로").replace("일어 서기", "일어서기").strip_edges(); var tc := TX if b.full >= 1. or b.on else TX.darkened(.25); var ic: Color = Color.WHITE if b.c.a > .6 and b.c.r > .6 else Color(b.c, 1.) if b.c.a > 0 else CY if b.on else tc; Glyph.draw(self, b.id, p - Vector2(0, r * .17), r * .42, ic, 1.6 if r < 30 else 2.)
 	var z := 13 if r > 36 else 11 if r > 27 else 10; while z > 8 and font.get_string_size(L, 0, -1, z).x > r * 1.62: z -= 1
 	draw_string(font, p + Vector2(-font.get_string_size(L, 0, -1, z).x / 2, r * .62), L, HORIZONTAL_ALIGNMENT_LEFT, -1, z, Color(tc, .85))
+func gap(w: float) -> float: return B.filter(func(b): return b.id in ["match", "xo"]).map(func(b): return b.p.x + b.r + 8. + w / 2.).reduce(func(x, y): return maxf(x, y), 0.)          ## the middle of something so wide that keeps clear of the round keys on the left
 func _status(m: Dictionary) -> void:                 ## heat, charge and hull in one line over the gear
 	var tot := 0.; for x in m.mods: tot += x[0]
-	tot /= maxf(1, m.mods.size()); var x0 := bar_.end.x + 14; var x1: float = stick.x + size.x - edge[2] - stick.x - (54 + 90 + 29) * K - 10; var w := minf(x1 - x0, 460); var o := Vector2((x0 + x1 - w) / 2, low - 22); var q := (w - 20) / 3
+	tot /= maxf(1, m.mods.size()); var x0 := bar_.end.x + 14; var x1: float = stick.x + size.x - edge[2] - stick.x - (54 + 90 + 29) * K - 10; x0 += 56. * K if x1 - x0 < 560. else 0.; var w := minf(x1 - x0, 460); var o := Vector2((x0 + x1 - w) / 2, low - 22); var q := (w - 20) / 3
 	var L := [["열", m.heat, RD if m.heat > .8 else OR if m.heat > .55 else Color(.8, .72, .6)], ["전력", m.e, RD if m.dark > 0 else Color(.4, .66, 1)], ["함체", tot, GR if tot > .6 else OR if tot > .3 else RD]]
 	if m.debt > .05: L[0] = ["관성", m.debt, RD if m.debt > .7 else Color(.5, .75, 1)] if m.debt > m.heat else L[0]
-	draw_style_box(_round(Color(BG, .55), Color(0, 0, 0, 0), 8), Rect2(o - Vector2(12, 32), Vector2(w + 4, 48)))
-	for i in 3: var p := o + Vector2(i * (q + 10), 0); txt(p, L[i][0], DIM.lightened(.35), 11); var v := "%d%%" % (L[i][1] * 100); txt(p + Vector2(q - font.get_string_size(v, 0, -1, 11).x, 0), v, TX, 11); draw_rect(Rect2(p + Vector2(0, 5), Vector2(q, 5)), Color(.08, .12, .15, .85)); draw_rect(Rect2(p + Vector2(0, 5), Vector2(q * clampf(L[i][1], 0, 1), 5)), L[i][2])
+	UiKit.plate(self, Rect2(o - Vector2(18, 38), Vector2(w + 16, 66)))
+	for i in 3: var p := o + Vector2(i * (q + 10), 0); txt(p, L[i][0], DIM.lightened(.35), 11); var v := "%d%%" % (L[i][1] * 100); txt(p + Vector2(q - font.get_string_size(v, 0, -1, 11).x, 0), v, TX, 11); UiKit.gauge(self, Rect2(p + Vector2(-2, 4), Vector2(q + 4, 16)), L[i][1], L[i][2])
 	mid(o + Vector2(w / 2, -16), "%d m/s     미사일 %d     탄약 %d     격침 %d" % [m.vel.length(), m.mis, m.ammo, m.kills], TX.darkened(.1), 12)
 
 # ------------------------------------------------------------------ drawn by the other screen, placed here

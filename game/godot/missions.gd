@@ -1,6 +1,7 @@
 class_name MissionUI extends PanelContainer
 ## The board of a harbour and the work we have taken on. The server makes the missions (sim/mission.cpp) and says when one is done; here they are put into words.
 const NAME := ["배송", "탐사", "인양", "구조", "토벌", "방어", "현상금"]; const RANK := ["신참 함장", "정식 함장", "숙련 함장", "노련한 함장", "이름난 함장", "제독", "전설의 함장"]; const NEED := [60, 200, 450, 900, 1600, 3000]
+const ART := ["cargo_parcel", "ship_survey", "ship_tug", "ship_freighter", "ship_destroyer", "ship_frigate", "ship_interceptor"]          # what stands beside each kind of work
 enum {COURIER, SURVEY, SALVAGE, RESCUE, HUNT, SIEGE, BOUNTY}
 ## who asks, and what they say: the same ones for the same job, always
 const SAYS := [
@@ -68,8 +69,9 @@ func _fill() -> void:
 	if hb < 0: body.add_child(_label("새 임무는 항구에서", 14, HudBase.DIM.lightened(.25)))
 	else: for m in offers: _row(m, false)
 func _row(m: Array, mine: bool) -> void:
-	var done := mine and int(m[5]) == 1; var pc := PanelContainer.new(); var y := StyleBoxFlat.new(); y.bg_color = Color(HudBase.CY, .10) if mine else Color(1, 1, 1, .045); y.set_corner_radius_all(4); y.set_content_margin_all(10); pc.add_theme_stylebox_override("panel", y); pc.mouse_filter = MOUSE_FILTER_PASS; body.add_child(pc)
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); pc.add_child(h); var v := VBoxContainer.new(); v.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 1); h.add_child(v); var s: Dictionary = Space.systems[int(m[1])]; var d: float = main.hud.nav.sys().at.distance_to(s.at)
+	var done := mine and int(m[5]) == 1; var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UiKit.row("_mine" if done else "_on" if mine else "")); pc.mouse_filter = MOUSE_FILTER_PASS; body.add_child(pc)
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); pc.add_child(h); if main.hud.size.x > 760: h.add_child(UiKit.picture(UiKit.pic(ART[int(m[0])]), Vector2(104, 62)))
+	var v := VBoxContainer.new(); v.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 1); h.add_child(v); var s: Dictionary = Space.systems[int(m[1])]; var d: float = main.hud.nav.sys().at.distance_to(s.at)
 	v.add_child(_label(what(m), 16, HudBase.TX, true)); v.add_child(_label("완료. 아무 항구에서나 보수 수령" if done else says(m), 13, HudBase.GR if done else HudBase.DIM.lightened(.35))); if not done: v.add_child(_label(how(m), 13, HudBase.TX))
 	v.add_child(_label("%s%s   공훈 %d   예비 부품 %d%s" % ["%s cr   " % NavUI.comma(m[3] * 14) if hud.yard.ours() else "", "이 항성계" if d < .001 else "%s, %s" % [s.name, NavUI.ly(d)], m[3], m[4], "   위험 %d" % s.danger if int(m[0]) in [RESCUE, HUNT, SIEGE, BOUNTY] else ""], 13, HudBase.CY)); var id := "%d %d %d" % [m[0], m[1], m[2]]
 	if mine:

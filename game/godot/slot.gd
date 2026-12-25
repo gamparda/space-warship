@@ -9,11 +9,8 @@ func show_(w: String, f := 1., c := Color(0, 0, 0, 0), n := "") -> void:
 	if w != word or absf(f - full) > .004 or c != warn or n != tally: word = w; full = f; warn = c; tally = n; queue_redraw()
 func _draw() -> void:
 	var r := 16. if small else 23.; var p := Vector2(size.x / 2, r + 3); var on := button_pressed and toggle_mode; var ok := full >= 1.
-	var c := warn if warn.a > 0 else HudBase.CY if on else HudBase.TX if ok else HudBase.TX.darkened(.45); draw_circle(p, r, Color(.01, .02, .03, .42), true, -1, true)
-	if on: draw_circle(p, r, Color(HudBase.CY, .20), true, -1, true)
+	var c := Color.WHITE if warn.a > .6 and warn.r > .6 else warn if warn.a > 0 else HudBase.CY if on else HudBase.TX if ok else HudBase.TX.darkened(.45); UiKit.disc(self, p, r + 1.5, "_go" if warn.a > .6 and warn.r > .6 else "_on" if on else "_dead" if not ok else "_hot" if over else "")
 	if warn.a > 0: draw_circle(p, r, Color(warn, warn.a * .22), true, -1, true)
-	if over: draw_circle(p, r, Color(1, 1, 1, .09), true, -1, true)
-	draw_arc(p, r - .5, 0, TAU, 48, Color(c, .85 if on or warn.a > 0 else .16), 1.6 if on or warn.a > 0 else 1., true)
 	if not ok: draw_arc(p, r - .5, -PI / 2, -PI / 2 + TAU * clampf(full, 0, 1), 48, Color(HudBase.CY, .85), 2., true)
 	Glyph.draw(self, name, p, r * .52, Color(c, 1. if c.a > .6 else .6 + .4 * c.a), 1.5 if small else 1.8)
 	if tally: var tw := num.get_string_size(tally, 0, -1, 12).x; draw_string_outline(num, p + Vector2(r * .62, -r * .55), tally, 0, -1, 12, 4, Color(0, 0, 0, .8)); draw_string(num, p + Vector2(r * .62, -r * .55), tally, 0, -1, 12, HudBase.TX); if tw < 0: pass

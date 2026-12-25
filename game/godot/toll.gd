@@ -5,7 +5,7 @@ var main: Node3D; var hud: Hud; var said := Label.new(); var who := Label.new();
 func setup(m: Node3D, h: Hud, plate: StyleBox) -> void:
 	main = m; hud = h; visible = false; add_theme_stylebox_override("panel", plate); var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 8); add_child(v)
 	who.add_theme_color_override("font_color", HudBase.OR); who.add_theme_font_override("font", HudBase.letters(600)); v.add_child(who); said.add_theme_font_size_override("font_size", 20); v.add_child(said)
-	left.show_percentage = false; left.custom_minimum_size = Vector2(300, 3); left.max_value = 45.; var a := StyleBoxFlat.new(); a.bg_color = HudBase.OR; left.add_theme_stylebox_override("fill", a); var b := StyleBoxFlat.new(); b.bg_color = Color(1, 1, 1, .1); left.add_theme_stylebox_override("background", b); v.add_child(left)
+	left.show_percentage = false; left.custom_minimum_size = Vector2(272 if Gfx.touch else 340, 18); left.max_value = 45.; var a := StyleBoxFlat.new(); a.bg_color = HudBase.OR; a.set_expand_margin_all(-6); left.add_theme_stylebox_override("fill", a); left.add_theme_stylebox_override("background", UiKit.box("trough", Vector4.ZERO)); v.add_child(left)
 	var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 8); v.add_child(r); for q in [[pay, 1], [no, 0]]: q[0].focus_mode = FOCUS_NONE; q[0].size_flags_horizontal = SIZE_EXPAND_FILL; q[0].add_theme_font_size_override("font_size", 17); q[0].custom_minimum_size.y = 42; q[0].pressed.connect(answer.bind(q[1])); r.add_child(q[0])
 func answer(v: int) -> void: main.net.send("answer %d" % v); main.sfx.play("click")
 func input(k: int) -> bool:
@@ -21,4 +21,4 @@ func _process(_dt: float) -> void:
 		if foe == "": for t in main.st.trk: if main.net.names.has(t.i) and not t.has("fr"): foe = main.net.names[t.i]; break
 		who.text = foe if foe else "해적"; said.text = "「%s」" % line; pay.text = "%s cr 내기%s" % [NavUI.comma(sum), "" if Gfx.touch else "   Y"]; no.text = "거절" + ("" if Gfx.touch else "   N")
 		pay.disabled = hud.yard.ours() and int(hud.yard.data.cr) < sum
-	reset_size(); position = Vector2((hud.cx if Gfx.touch else hud.size.x / 2.) - size.x / 2., hud.size.y * (.16 if hud.size.y > 560 else .2))
+	reset_size(); position = Vector2((maxf(hud.cx, hud.tui.gap(size.x)) if hud.tui else hud.size.x / 2.) - size.x / 2., hud.size.y * (.16 if hud.size.y > 560 else .2))

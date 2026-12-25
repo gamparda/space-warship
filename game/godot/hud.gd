@@ -9,14 +9,14 @@ const BTN := [[["target", "다음 표적", "T", ""], ["threat", "위협 지정",
 const TOG := ["radar", "free", "gun", "match", "field", "inertia", "nano", "oracle", "jam", "xo", "brake"]
 var dock := RefitUI.new(); var fit := Label.new(); var fitb := Button.new()
 var nav := NavUI.new(); var trip := Button.new(); var tripn := Button.new(); var docked := false; var big := false; var pcls := -1; var pick := [1, 0]
-var side := HudSide.new(); var side_at := -1.; var menu: Control; var bar := VBoxContainer.new(); var parts := HFlowContainer.new(); var tex := TextureRect.new(); var btn := {}; var pbtn := {}; var tui: TouchUI; var sheet := PanelContainer.new(); var helpp := PanelContainer.new(); var cx := 0.; var cw := 520.; var sco := Vector2(130, 128); var sR := 108.; var note := ""; var sig := ""; var fps := 60.
+var side := HudSide.new(); var side_at := -1.; var menu: Control; var bar := VBoxContainer.new(); var parts := HFlowContainer.new(); var tex := TextureRect.new(); var btn := {}; var pbtn := {}; var tui: TouchUI; var sheet := PanelContainer.new(); var helpp := PanelContainer.new(); var cx := 0.; var cw := 520.; var sco := Vector2(144, 142); var sR := 108.; var note := ""; var sig := ""; var fps := 60.
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = letters(400)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = letters(400); texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var th := Theme.new(); th.default_font = font; th.default_font_size = 14
-	for s in [["normal", Color(1, 1, 1, .06), Color(0, 0, 0, 0)], ["hover", Color(.45, .75, .85, .20), Color(0, 0, 0, 0)], ["pressed", Color(.40, .74, .85, .30), CY], ["hover_pressed", Color(.45, .80, .92, .38), CY], ["disabled", Color(1, 1, 1, .03), Color(0, 0, 0, 0)], ["focus", Color(0, 0, 0, 0), Color(0, 0, 0, 0)]]:
-		var b := StyleBoxFlat.new(); b.bg_color = s[1]; b.border_color = s[2]; b.border_width_bottom = 2 if s[2].a > 0 else 0; b.set_corner_radius_all(3); b.content_margin_left = 13; b.content_margin_right = 13; b.content_margin_top = 6; b.content_margin_bottom = 6; th.set_stylebox(s[0], "Button", b)
-		if s[0] in ["normal", "focus"]: th.set_stylebox(s[0], "LineEdit", b)
+	var pd := Vector4(14, 10, 14, 11) if Gfx.touch else Vector4(14, 7, 14, 8)
+	for q in [["normal", ""], ["hover", "_hot"], ["pressed", "_on"], ["hover_pressed", "_on"], ["disabled", "_dead"]]: th.set_stylebox(q[0], "Button", UiKit.box("key" + ("" if Gfx.touch and q[0] == "hover" else q[1]), pd))          # a finger leaves no pointer behind
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new()); th.set_stylebox("focus", "LineEdit", StyleBoxEmpty.new()); th.set_stylebox("normal", "LineEdit", UiKit.box("row", Vector4(16, 8, 12, 8)))
 	th.set_color("font_color", "Button", TX); th.set_color("font_disabled_color", "Button", Color(.35, .4, .43)); theme = th
 	tex.texture = main.zoom.get_texture(); tex.mouse_filter = MOUSE_FILTER_IGNORE; tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; tex.show_behind_parent = true; side.main = main; side.font = font; side.hud = self; side.show_behind_parent = true; side.mouse_filter = MOUSE_FILTER_IGNORE; add_child(side); add_child(tex); add_child(bar); add_child(parts); bar.alignment = BoxContainer.ALIGNMENT_END; bar.mouse_filter = MOUSE_FILTER_IGNORE; parts.mouse_filter = MOUSE_FILTER_IGNORE
 	bar.add_theme_constant_override("separation", 2); var rows := []
@@ -25,8 +25,7 @@ func _ready() -> void:
 		var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 0); h.mouse_filter = MOUSE_FILTER_IGNORE; rows[int(i > 2)].add_child(h); groups.append(h)
 		for b in BTN[i]: var k := Slot.new(b[0], b[1], b[2], b[3], font, i < 3); k.toggle_mode = b[0] in TOG; k.pressed.connect(main.act.bind(b[0])); h.add_child(k); btn[b[0]] = k
 	var tc := CanvasLayer.new(); tc.layer = 6; main.add_child.call_deferred(tc); tl_.add_theme_font_override("font", font); tl_.add_theme_font_size_override("font_size", 15); tl_.add_theme_constant_override("outline_size", 5); tl_.add_theme_color_override("font_outline_color", Color(0, 0, 0, .7)); tl_.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE); tl_.offset_top = -70; tl_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tl_.visible = false; tc.add_child(tl_)
-	if Gfx.touch: th.default_font_size = 16; for q in ["normal", "hover", "pressed", "hover_pressed", "disabled"]: var y: StyleBoxFlat = th.get_stylebox(q, "Button"); y.content_margin_top = 10; y.content_margin_bottom = 10; y.content_margin_left = 14; y.content_margin_right = 14
-	if Gfx.touch: th.set_stylebox("hover", "Button", th.get_stylebox("normal", "Button")); th.set_stylebox("hover_pressed", "Button", th.get_stylebox("pressed", "Button"))          # a finger leaves no pointer behind
+	if Gfx.touch: th.default_font_size = 16
 	nav.main = main; nav.hud = self; add_child(nav); docking.main = main; docking.hud = self; docking.font = font; add_child(docking); offb.text = "출항"; offb.focus_mode = FOCUS_NONE; offb.add_theme_font_size_override("font_size", 17); offb.pressed.connect(docking.off); offb.visible = false; add_child(offb); _menu(); dock.main = main; add_child(dock); dock.back.connect(func(): dock.visible = false; if not main.started: menu.visible = true; note = ""; _fit())
 	dock.launch.connect(func(): dock.visible = false; if main.started: main.net.send("refit " + (str(dock.kind) if dock.now().is_empty() and dock.kind > 0 else " ".join(dock.now().map(func(x): return str(int(x)))))) else: _go.call()); berthb.text = "개조"; berthb.focus_mode = FOCUS_NONE; berthb.add_theme_font_size_override("font_size", 17); berthb.pressed.connect(func(): if yard.ours(): yard.open() else: berth(false); dock.open(ShipView.kind_of(main.net.design))); add_child(berthb); toll.setup(main, self, _plate()); add_child(toll); yard.setup(main, self); add_child(yard); berthb.visible = false; questb.text = "임무"; questb.focus_mode = FOCUS_NONE; questb.add_theme_font_size_override("font_size", 17); questb.pressed.connect(quests.open); questb.visible = false; add_child(questb); hulkb.focus_mode = FOCUS_NONE; hulkb.add_theme_font_size_override("font_size", 17); hulkb.pressed.connect(func(): if berthb.visible: main.board_port() else: main.net.send("enter")); hulkb.visible = false; add_child(hulkb); quests.setup(main, self, _plate()); sw.setup(main, self, _plate()); add_child(sw); add_child(quests); _fit(); _sheet(); opts.setup(main, self); add_child(opts); keys(); show_game(false)
 	if Gfx.touch: var tl := CanvasLayer.new(); tl.layer = 3; main.add_child(tl); tui = TouchUI.new(); tui.main = main; tui.hud = self; tui.font = font; tl.add_child(tui)
@@ -35,7 +34,7 @@ func toast(t: String) -> void: toasts += 1; var n := toasts; tl_.text = t; tl_.v
 func untoast() -> void: toasts += 1; tl_.visible = false
 const SERVER := "gampa.xyz/warship"
 var hulkb := Button.new(); var offb := Button.new(); var docking := DockUI.new(); var questb := Button.new(); var quests := MissionUI.new(); var sw := SwitchUI.new(); var berthb := Button.new(); var credit := Label.new()
-func _plate() -> StyleBoxFlat: var b := StyleBoxFlat.new(); b.bg_color = Color(.012, .02, .03, .93); b.set_corner_radius_all(6); b.shadow_color = Color(0, 0, 0, .4); b.shadow_size = 18; b.set_content_margin_all(22); return b
+func _plate() -> StyleBox: return UiKit.box("panel", Vector4(40, 36, 40, 36) if not Gfx.touch else Vector4(34, 30, 34, 30))
 const CREDITS := "별 28,901개와 항성계 876개의 위치, 밝기, 색\nHYG v4.4, David Nash (astronexus)   CC BY-SA 4.0\n거리와 이름을 정리하고 한글 이름을 붙여 고쳤습니다. 이 게임의 별 자료도 같은 조건으로 씁니다\n\n실제로 발견된 외계 행성 226개\nNASA Exoplanet Archive, Planetary Systems Composite Parameters, 2026-12-23\n측정되지 않은 값은 추정했고, 가상의 행성은 별 지도에 따로 표시했습니다\n\n태양계 천체의 2026년 12월 23일 위치\nNASA/JPL 자료\n\n행성과 은하수 그림\nSolar System Scope   CC BY 4.0   크기와 밝기를 고쳤습니다\n지구 땅과 바다: NASA Blue Marble Next Generation\n지구의 밤: NASA Black Marble 자료를 쓴 Solar System Scope 그림\n달의 높낮이: NASA SVS CGI Moon Kit (LOLA)\n\n태블릿 화면의 글꼴\nNoto Sans KR, Google   SIL OFL 1.1\n\n먼 천체 191곳: 성운·성단·은하 OpenNGC, Mattia Verga   CC BY-SA 4.0\n블랙홀 BlackCAT, Corral-Santana 외 2016     펄서 ATNF Pulsar Catalogue v2.9.0 (CSIRO), Manchester 외 2005\n퀘이사 Milliquas v8, Flesch 2023. 모르는 질량과 원반, 하늘의 모습은 계산과 상상으로 채웠습니다"
 var yard := YardUI.new(); var toll := TollUI.new()
 func at_yard() -> bool: return dock.visible or yard.visible
@@ -58,21 +57,21 @@ func _fit() -> void: fitb.disabled = kind() > 1; fit.text = Fleet.ROLE[kind()] +
 var _go := Callable(); var foes: Array = []; var hulls: Array = []
 
 func _cap(v: Control, t: String) -> void: var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", 13); l.add_theme_color_override("font_color", DIM.lightened(.25)); v.add_child(l)
-func _big(b: Button, t: String, sz := 18) -> Button: b.text = t; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.add_theme_font_size_override("font_size", sz); b.add_theme_font_override("font", letters(600)); var y: StyleBoxFlat = theme.get_stylebox("pressed", "Button").duplicate(); y.border_width_bottom = 0; y.bg_color = Color(.42, .74, .86, .24); b.add_theme_stylebox_override("normal", y); return b
+func _big(b: Button, t: String, sz := 18) -> Button: b.text = t; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.add_theme_font_size_override("font_size", sz); b.add_theme_font_override("font", letters(600)); UiKit.go(b); return b
 var pages := {}; var heads := {}; var page := ""; var page_t := 0.
 func open_page(n: String) -> void:                   ## one thing at a time; pressing it again puts it away
 	page = "" if n == page else n; page_t = 0.; help(false)
 	for k in pages: pages[k].visible = k == page; heads[k].set_pressed_no_signal(k == page)
 func _page(n: String, line: String) -> VBoxContainer:
-	var b := Button.new(); b.text = n; b.toggle_mode = true; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.focus_mode = FOCUS_NONE; b.add_theme_font_override("font", letters(700)); b.add_theme_font_size_override("font_size", 27 if Gfx.touch else 36); b.add_theme_color_override("font_color", Color(TX, .72)); for q in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(q, Color(1, 1, 1) if q == "font_hover_color" else CY)
-	for q in ["normal", "hover", "pressed", "hover_pressed"]: var y := StyleBoxFlat.new(); y.bg_color = Color(0, 0, 0, 0); y.border_color = CY if "pressed" in q else Color(TX, .5); y.border_width_left = 3 if q != "normal" else 0; y.content_margin_left = 18 if q != "normal" else 2; y.content_margin_top = 3; y.content_margin_bottom = 3; b.add_theme_stylebox_override(q, y)
+	var b := Button.new(); b.text = n; b.toggle_mode = true; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.focus_mode = FOCUS_NONE; b.add_theme_font_override("font", letters(700)); b.add_theme_font_size_override("font_size", 21 if Gfx.touch else 25); b.add_theme_color_override("font_color", Color(TX, .72)); for q in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(q, Color(1, 1, 1) if q == "font_hover_color" else CY)
+	UiKit.dress(b, "key", Vector4(22, 7, 14, 9) if Gfx.touch else Vector4(26, 9, 14, 12))
 	col.add_child(b); b.pressed.connect(open_page.bind(n)); heads[n] = b; var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 10); v.visible = false; menu.add_child(v); pages[n] = v
 	if line: var l := Label.new(); l.text = line; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_color_override("font_color", Color(TX, .6)); v.add_child(l)
 	return v
 func _menu() -> void:
 	menu = Control.new(); menu.mouse_filter = MOUSE_FILTER_IGNORE; add_child(menu); menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	col = VBoxContainer.new(); col.alignment = BoxContainer.ALIGNMENT_CENTER; col.add_theme_constant_override("separation", 6 if not Gfx.touch else 2); menu.add_child(col)
-	var t := Label.new(); t.text = "함선 전투"; t.add_theme_font_override("font", letters(300)); t.add_theme_font_size_override("font_size", 24 if Gfx.touch else 30); t.add_theme_color_override("font_color", Color(TX, .85)); col.add_child(t); var ln := ColorRect.new(); ln.color = Color(TX, .25); ln.custom_minimum_size = Vector2(0, 1); col.add_child(ln); var gp := Control.new(); gp.custom_minimum_size.y = 8 if Gfx.touch else 22; col.add_child(gp)
+	var t := UiKit.picture(UiKit.pic("logo"), Vector2(0, 46 if Gfx.touch else 62)); col.add_child(t); var gp := Control.new(); gp.custom_minimum_size.y = 2 if Gfx.touch else 8; col.add_child(gp)
 	var nm := LineEdit.new(); nm.text = "함장"; nm.max_length = 8; nm.placeholder_text = "이름"
 	var who := func() -> String: return nm.text.strip_edges() if nm.text.strip_edges() else "함장"
 	var go := func(host: String, spawn: bool, bots: int): note = "접속 중"; main.play(host, who.call(), spawn, bots, 8080, kind(), ["strike", "strike", "strike", "spine", "spine", "titan", "carrier"][pick[1]], gear())
@@ -148,7 +147,7 @@ func _choice(v: Control, name_: String, L: Array, k: int) -> void:
 
 func _place_menu(s: Vector2) -> void:
 	var m: Array = tui.edge if tui else [0., 0., 0., 0.]; var h: float = s.y - m[1] - m[3]; var x: float = m[0] + (30. if tui else 84.); var w1 := 190. if tui else 250.; col.position = Vector2(x, m[1]); col.size = Vector2(w1, h)
-	page_t = minf(1., page_t + get_process_delta_time() * 5.); var e := 1. - pow(1. - page_t, 3.); if page: var v: VBoxContainer = pages[page]; var w := minf(420., s.x - x - w1 - 60.); v.position = Vector2(x + w1 + 46 - 26. * (1. - e), m[1]); v.size = Vector2(w, h); if not helpp.visible: v.modulate.a = e
+	page_t = minf(1., page_t + get_process_delta_time() * 5.); var e := 1. - pow(1. - page_t, 3.); if page: var v: VBoxContainer = pages[page]; var w := minf(420., s.x - x - w1 - (120. if not tui else 100.)); v.position = Vector2(x + w1 + (84 if not tui else 66) - 26. * (1. - e), m[1]); v.size = Vector2(w, h); if not helpp.visible: v.modulate.a = e
 func _picked(k: int, i: int) -> void:
 	pick[k] = i
 	if k == 0:
@@ -171,7 +170,7 @@ func _ship_view() -> void:
 func _process(dt: float) -> void:
 	fps = lerpf(fps, 1. / maxf(dt, .0001), .05); queue_redraw(); var s := size; var w := minf(s.x * .26, 400)
 	if ins != main.inside.on: set_inside(main.inside.on)          # never believe to be inside when one is not
-	if col and menu.visible: _place_menu(s)
+	if col and menu.visible: _place_menu(s); if main.st.is_empty(): queue_redraw()
 	if tui: w = tui.lay(s)
 	else: w = clampf(s.x * .19, 230, 340); tex.position = Vector2(s.x - w - 26, 52); cx = s.x / 2; cw = minf(560, 2 * (s.x / 2 - w - 44))
 	tex.size = Vector2(w, w); var bw := bar.get_combined_minimum_size(); bar.size = bw; bar.position = Vector2(maxf(372, (s.x - bw.x) / 2), s.y - bw.y - 14); parts.size = Vector2(w, 0); parts.position = Vector2(s.x - w - 26, w + 112)
@@ -180,9 +179,6 @@ func _process(dt: float) -> void:
 	berthb.visible = tied; questb.visible = tied; offb.visible = tied; hulkb.visible = tied or free and N.get("hk", -1) >= 0 and N.hb < 0
 	berthb.text = "정비창" if yard.ours() else "개조"; hulkb.text = ("정거장 안으로" if tied else "난파선 안으로" if N.get("hn", 0) else "난파선 안으로 (비었음)") + ("" if Gfx.touch else "   H")
 	var row: Array = [berthb, questb, hulkb, offb].filter(func(q): return q.visible); var rx := 8. * (row.size() - 1); for q in row: q.reset_size(); rx += q.size.x
-	if row.size() and not offb.has_theme_stylebox_override("normal"):          # a pale wall behind them must not swallow the words
-		for q: Button in [berthb, questb, hulkb, offb]: for k in [["normal", Color(.02, .04, .06, .86)], ["hover", Color(.08, .2, .26, .95)], ["pressed", Color(.12, .32, .4, 1)]]:
-			var x := StyleBoxFlat.new(); x.bg_color = k[1]; x.border_color = Color(CY, .55); x.set_border_width_all(1); x.set_corner_radius_all(3); x.content_margin_left = 14; x.content_margin_right = 14; x.content_margin_top = 6; x.content_margin_bottom = 6; q.add_theme_stylebox_override(k[0], x)
 	rx = cx - rx / 2; for q in row: q.position = Vector2(rx, 84); rx += q.size.x + 8
 	side.visible = main.st.size() > 0 and not ins and not at_yard() and nav.mode == "" and not Gfx.touch; bar.visible = side.visible; side.size = s
 	if main.st.is_empty(): return
@@ -211,7 +207,7 @@ func _process(dt: float) -> void:
 			for i in TD.size():
 				var d: Dictionary = TD[i]
 				if not d.type in (["reactor", "engine", "magazine", "sensor", "core", "ring", "foundry", "oracle", "jammer"] if main.net.is_big(pcls) else ["reactor", "capacitor", "engine", "magazine", "sensor", "core", "turret", "launcher"]): continue
-				var b := Button.new(); b.text = main.part_name(d); b.focus_mode = FOCUS_NONE; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 14 if Gfx.touch else 12); parts.add_child(b); pbtn[i] = b
+				var b := Button.new(); b.text = main.part_name(d); b.focus_mode = FOCUS_NONE; b.toggle_mode = true; b.add_theme_font_size_override("font_size", 14 if Gfx.touch else 12); UiKit.dress(b, "chip", Vector4(12, 9, 12, 10) if Gfx.touch else Vector4(10, 4, 10, 5)); parts.add_child(b); pbtn[i] = b
 				b.pressed.connect(func(): main.net.send("part %d" % (-1 if int(main.net.last().me.part) == i else i)))
 		for i in pbtn: pbtn[i].disabled = t.mods[i][0] <= 0; pbtn[i].set_pressed_no_signal(int(m.part) == i)
 
@@ -228,7 +224,10 @@ func _draw() -> void:
 	if note: mid(Vector2(size.x / 2, 40 if Gfx.touch else size.y * .2), note, OR, 22)
 	var st: Dictionary = main.st
 	if st.is_empty():
-		if menu.visible: shade(Rect2(0, 0, size.x * (.66 if page else .42), size.y), Vector2.LEFT, 1.); if page: shade(Rect2(0, 0, size.x * .5, size.y), Vector2.LEFT, .8 * page_t); if page: draw_rect(Rect2(pages[page].position.x - 24, size.y * .5 - 110, 1, 220), Color(TX, .18 * page_t))
+		if not menu.visible: return
+		shade(Rect2(0, 0, size.x * (.66 if page else .42), size.y), Vector2.LEFT, 1.)
+		if page: shade(Rect2(0, 0, size.x * .5, size.y), Vector2.LEFT, .8 * page_t)
+		for v: VBoxContainer in [col] + ([pages[page]] if page else []): var h := v.get_combined_minimum_size().y; var g := 38. if not Gfx.touch else 30.; UiKit.plate(self, Rect2(v.position.x - g, v.position.y + (v.size.y - h) / 2. - g, v.size.x + g * 2., h + g * 2.), "panel" if h + g * 2. > 236. else "box", Color(1, 1, 1, 1. if v == col else page_t))
 		return
 	if main.white > .01: draw_rect(Rect2(Vector2.ZERO, size), Color(.85, .93, 1, main.white))
 	var m: Dictionary = st.me; var t: Dictionary = main.target(); var s := size; var w := tex.size.x; var c := s / 2
@@ -405,7 +404,7 @@ static func span_for(trk: Array, now: float) -> float:
 	return 1e7
 func scope(st: Dictionary, m: Dictionary) -> void:
 	span_to = span_for(st.trk, span_to); span = exp(lerpf(log(span), log(span_to), 1. - exp(-get_process_delta_time() * 5.)))
-	var o := sco; var R := sR; draw_circle(o, R + 9, Color(.01, .02, .03, .38), true, -1, true); var r := func(d): return R * minf(1, log(1 + d / 1000) / log(1 + span / 1000))
+	var o := sco; var R := sR; draw_circle(o, R + 9, Color(.006, .014, .02, .62), true, -1, true); var bz := (R + 7.) * 2. * 256. / 225.; draw_texture_rect(UiKit.pic("bezel"), Rect2(o - Vector2(bz, bz) / 2., Vector2(bz, bz)), false); var r := func(d): return R * minf(1, log(1 + d / 1000) / log(1 + span / 1000))
 	draw_arc(o, R, 0, TAU, 64, Color(TX, .38), 1, true)
 	for d in {3e5: [10, 50, 300], 1e6: [10, 100, 1000], 3e6: [30, 300, 3000], 1e7: [100, 1000, 10000]}[span_to]:
 		var q: float = r.call(d * 1000.); if d * 1000. < span_to: draw_arc(o, q, 0, TAU, 64, Color(TX, .14), 1, true)

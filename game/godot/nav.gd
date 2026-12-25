@@ -11,10 +11,10 @@ var cat := 0; var hard := 2; var cats := HFlowContainer.new(); var power := HBox
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; font = hud.font; box.position = Vector2(24, 76); add_child(box); add_child(side)
 	find.placeholder_text = "별 이름 찾기"; find.text_changed.connect(func(_t): _fill()); box.add_child(find); box.add_child(cats); cats.add_theme_constant_override("h_separation", 4); cats.add_theme_constant_override("v_separation", 4); add_child(power); power.add_theme_constant_override("separation", 4); var g1 := ButtonGroup.new(); var g2 := ButtonGroup.new()
-	for i in 7: var b := Button.new(); b.text = CAT[i]; b.toggle_mode = true; b.button_group = g1; b.button_pressed = i == 0; b.focus_mode = FOCUS_NONE; b.add_theme_font_size_override("font_size", 13); cats.add_child(b); b.pressed.connect(func(): kind(i))
+	for i in 7: var b := Button.new(); b.text = CAT[i]; b.toggle_mode = true; b.button_group = g1; b.button_pressed = i == 0; b.focus_mode = FOCUS_NONE; b.add_theme_font_size_override("font_size", 13); UiKit.dress(b, "chip", Vector4(10, 4, 10, 5)); cats.add_child(b); b.pressed.connect(func(): kind(i))
 	for i in 5: var b := Button.new(); b.text = str(i + 1); b.toggle_mode = true; b.button_group = g2; b.button_pressed = i == 1; b.focus_mode = FOCUS_NONE; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.add_theme_color_override("font_color", HC[i]); b.add_theme_color_override("font_pressed_color", HC[i].lightened(.3)); power.add_child(b); b.pressed.connect(func(): hard = i + 1; main.sfx.play("click"); _side())
 	list.focus_mode = FOCUS_NONE; list.add_theme_font_size_override("font_size", 16 if Gfx.touch else 14); list.add_theme_constant_override("v_separation", 14 if Gfx.touch else 4); list.size_flags_vertical = SIZE_EXPAND_FILL; box.add_child(list)
-	var sb := StyleBoxFlat.new(); sb.bg_color = Color(.01, .02, .03, .35); sb.set_corner_radius_all(4); sb.set_content_margin_all(8); for z in ["selected", "selected_focus", "hovered_selected", "hovered", "hovered_selected_focus"]: var y := StyleBoxFlat.new(); y.bg_color = Color(CY, .22 if "sel" in z else .08); y.border_color = CY; y.border_width_left = 2 if "sel" in z else 0; y.set_corner_radius_all(2); list.add_theme_stylebox_override(z, y)
+	var sb := UiKit.box("row", Vector4(10, 9, 10, 9)); for z in ["selected", "selected_focus", "hovered_selected", "hovered", "hovered_selected_focus"]: list.add_theme_stylebox_override(z, UiKit.box("chip" + ("_on" if "sel" in z else "_hot"), Vector4(12, 4, 8, 4)))
 	list.add_theme_color_override("guide_color", Color(0, 0, 0, 0)); list.add_theme_color_override("font_selected_color", Color.WHITE); list.add_theme_stylebox_override("panel", sb); list.add_theme_color_override("font_color", TX); list.item_selected.connect(func(i): _pick(list.get_item_metadata(i))); list.item_activated.connect(func(i): _pick(list.get_item_metadata(i)); _go(true))
 	for b in [go, go2, swap, quest, shut]: b.focus_mode = FOCUS_NONE; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.clip_text = true; side.add_child(b)
 	go.add_theme_font_size_override("font_size", 18); go.pressed.connect(func(): _go(true)); go2.pressed.connect(func(): _go(false)); swap.pressed.connect(func(): open("star" if mode == "sys" else "sys")); quest.text = "임무" if Gfx.touch else "임무  0"; quest.pressed.connect(func(): close(); hud.quests.open()); shut.text = "닫기" if Gfx.touch else "닫기  Esc"; shut.pressed.connect(close); _show()
@@ -259,10 +259,7 @@ func _strip(v: Dictionary) -> void:
 	if asked.size(): mid(o + Vector2(w / 2, 84), "%s 함장이 %s 출발합니다.  Y 함께 가기" % [asked.n, "%s(으)로" % Space.systems[asked.to].name if asked.to >= 0 else "곧"], GR, 16)
 	if v.b >= 0 and v.md < 2 and alt < B[int(v.b)].stop * .6: mid(Vector2(hud.cx, size.y * .3), "고도 %s   상승하세요" % far(alt), RD if alt < B[int(v.b)].stop * .3 else OR, 20)
 
-static var chip_: StyleBoxFlat
-static func chip() -> StyleBoxFlat:
-	if not chip_: chip_ = StyleBoxFlat.new(); chip_.bg_color = Color(CY, .16); chip_.border_color = Color(CY, .7); chip_.border_width_bottom = 1; chip_.set_corner_radius_all(3)
-	return chip_
+static func chip() -> StyleBox: return UiKit.box("chip_on", Vector4(10, 3, 10, 3))
 func _wreck(v: Dictionary) -> int:
 	var N: Array = sys().sites
 	for i in N.size(): if N[i].kind in [1, 4] and not done.has(int(v.sy) * 100 + i) and Space.gap(N[i].p, v.at) < 4e4: return i

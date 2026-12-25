@@ -28,10 +28,8 @@ func mid(p: Vector2, t: String, c := TX, sz := 14) -> void: t = tt(t); txt(p - V
 func fit_txt(p: Vector2, t: String, w: float, c := TX, sz := 14) -> void:          ## smaller, down to 10, rather than over the edge
 	t = tt(t); while sz > 10 and font.get_string_size(t, 0, -1, sz).x > w: sz -= 1
 	draw_string_outline(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, w, sz, 4, Color(0, 0, 0, .6)); draw_string(font, p, t, HORIZONTAL_ALIGNMENT_LEFT, w, sz, c)
-static var soft: StyleBoxFlat
 func panel(r: Rect2) -> void:
-	if not soft: soft = StyleBoxFlat.new(); soft.bg_color = Color(.012, .02, .03, .62); soft.set_corner_radius_all(4)
-	draw_style_box(soft, r)
+	UiKit.plate(self, r)
 static var dusk: GradientTexture2D
 func shade(r: Rect2, dir := Vector2.DOWN, a := 1.) -> void:          ## darker towards one side, so that words can be read without a box
 	if not dusk: dusk = GradientTexture2D.new(); var g := Gradient.new(); g.set_color(0, Color(.005, .01, .016, 0)); g.set_color(1, Color(.005, .01, .016, .8)); g.add_point(.5, Color(.005, .01, .016, .30)); dusk.gradient = g; dusk.width = 8; dusk.height = 128; dusk.fill_to = Vector2(0, 1)

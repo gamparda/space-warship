@@ -15,7 +15,7 @@ func setup(m: Node3D, h: Control) -> void:
 		_slide(P, "해상도 배율", "scale", 0., 2., .25, func(x): return "자동" if x < .5 else "%d%%" % roundi(x * 100), _draw_)
 		_pick(P, "안티에일리어싱", "aa", [[0, "자동"], [1, "끔"], [2, "약하게"], [3, "보통"], [4, "강하게"]], _draw_); _slide(P, "선명하게, 함선 안", "sharp", 0., 1., .05, _part, Opt.sharpen)
 		_switch(P, "전체 화면", "full", Opt.window, "F11로도 바꿉니다"); _switch(P, "수직 동기화", "vsync", Opt.window); _pick(P, "프레임 제한", "cap", [[0, "없음"], [60, "60"], [120, "120"], [144, "144"]], _draw_)
-	var sp := CheckButton.new(); sp.text = "프레임 표시"; sp.button_pressed = Gfx.show_speed; sp.focus_mode = FOCUS_NONE; P.add_child(sp); sp.toggled.connect(func(on): Gfx.speedo(on); Gfx.apply(main))
+	var sp := _box("프레임 표시"); sp.button_pressed = Gfx.show_speed; P.add_child(sp); sp.toggled.connect(func(on): Gfx.speedo(on); Gfx.apply(main))
 	P = tabs["소리"]; for q in [["전체", "vol"], ["효과음", "fx"], ["함선 안 소음", "hum"]]: _slide(P, q[0], q[1], 0., 1., .05, _part, Opt.sound)
 	var low := HBoxContainer.new(); low.add_theme_constant_override("separation", 6); all.add_child(low)
 	for q in [["처음 값으로", _reset], ["닫기", close]]: var b := Button.new(); b.text = q[0]; b.focus_mode = FOCUS_NONE; b.size_flags_horizontal = SIZE_EXPAND_FILL; low.add_child(b); b.pressed.connect(q[1])
@@ -39,11 +39,16 @@ func _row(P: Control, t: String) -> HBoxContainer:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); P.add_child(h); var l := Label.new(); l.text = t; l.custom_minimum_size.x = 170; l.add_theme_color_override("font_color", HudBase.TX); h.add_child(l); return h
 func _slide(P: Control, t: String, k: String, a: float, b: float, by: float, say: Callable, then := Callable()) -> void:
 	var h := _row(P, t); var s := HSlider.new(); s.min_value = a; s.max_value = b; s.step = by; s.focus_mode = FOCUS_NONE; s.size_flags_horizontal = SIZE_EXPAND_FILL; s.size_flags_vertical = SIZE_SHRINK_CENTER; s.custom_minimum_size.y = 34 if Gfx.touch else 22; h.add_child(s); var n := Label.new(); n.custom_minimum_size.x = 84; n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; n.add_theme_color_override("font_color", HudBase.CY); h.add_child(n)
-	var bar := StyleBoxFlat.new(); bar.bg_color = Color(1, 1, 1, .14); bar.set_corner_radius_all(2); bar.content_margin_top = 2; bar.content_margin_bottom = 2; s.add_theme_stylebox_override("slider", bar); var on: StyleBoxFlat = bar.duplicate(); on.bg_color = Color(HudBase.CY, .8); s.add_theme_stylebox_override("grabber_area", on); s.add_theme_stylebox_override("grabber_area_highlight", on)
+	s.add_theme_stylebox_override("slider", UiKit.box("trough", Vector4(0, 8, 0, 8))); for q in ["grabber", "grabber_highlight", "grabber_disabled"]: s.add_theme_icon_override(q, UiKit.small("knob", 30 if Gfx.touch else 24))
+	var on := StyleBoxFlat.new(); on.bg_color = Color(HudBase.CY, .75); on.content_margin_top = 2; on.content_margin_bottom = 2; on.expand_margin_left = -5; s.add_theme_stylebox_override("grabber_area", on); s.add_theme_stylebox_override("grabber_area_highlight", on)
 	var see := func(): s.set_value_no_signal(Opt.v[k]); n.text = say.call(float(Opt.v[k]))
 	s.set_meta("k", k); show_.append(see); see.call(); s.value_changed.connect(func(x): Opt.v[k] = x if k != "scale" or x >= .5 else 0.; n.text = say.call(x); if then.is_valid(): then.call()); s.drag_ended.connect(func(_c): Opt.put(k, Opt.v[k]))
+func _box(t: String) -> CheckButton:
+	var c := CheckButton.new(); c.text = t; c.focus_mode = FOCUS_NONE; for q in [["checked", "sw_on"], ["unchecked", "sw_off"]]: c.add_theme_icon_override(q[0], UiKit.small(q[1], 62 if Gfx.touch else 52))
+	for q in ["normal", "hover", "pressed", "hover_pressed"]: c.add_theme_stylebox_override(q, StyleBoxEmpty.new())
+	return c
 func _switch(P: Control, t: String, k: String, then := Callable(), tip := "") -> void:
-	var c := CheckButton.new(); c.text = t; c.tooltip_text = tip; c.focus_mode = FOCUS_NONE; P.add_child(c); c.set_meta("k", k); show_.append(func(): c.set_pressed_no_signal(Opt.v[k])); c.set_pressed_no_signal(Opt.v[k])
+	var c := _box(t); c.tooltip_text = tip; P.add_child(c); c.set_meta("k", k); show_.append(func(): c.set_pressed_no_signal(Opt.v[k])); c.set_pressed_no_signal(Opt.v[k])
 	c.toggled.connect(func(on): Opt.put(k, on); if then.is_valid(): then.call())
 	if tip: var l := Label.new(); l.text = tip; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_font_size_override("font_size", 12); l.add_theme_color_override("font_color", HudBase.DIM.lightened(.25)); P.add_child(l)
 func _pick(P: Control, t: String, k: String, L: Array, then := Callable()) -> void:

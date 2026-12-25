@@ -41,7 +41,7 @@ func _make(D: Array) -> void:
 	for i in D.size(): if D[i].type in ORDER: by.get_or_add(D[i].type, []).append(i)
 	for t in ORDER:
 		if not by.has(t): continue
-		var ids: Array = by[t]; var pc := PanelContainer.new(); var y := StyleBoxFlat.new(); y.bg_color = Color(1, 1, 1, .045); y.set_corner_radius_all(4); y.set_content_margin_all(10); pc.add_theme_stylebox_override("panel", y); pc.mouse_filter = MOUSE_FILTER_PASS; body.add_child(pc)
+		var ids: Array = by[t]; var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UiKit.row()); pc.mouse_filter = MOUSE_FILTER_PASS; body.add_child(pc)
 		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 4); pc.add_child(v); var h := HBoxContainer.new(); v.add_child(h); var l := Label.new(); l.text = main.PART[t]; l.add_theme_font_override("font", HudBase.letters(600)); l.add_theme_font_size_override("font_size", 17); h.add_child(l)
 		var n := Label.new(); n.add_theme_font_size_override("font_size", 14); n.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(n); var b := _button("끄기"); b.custom_minimum_size.x = 92; h.add_child(b); rows[t] = [ids, n, b]
 		b.pressed.connect(func(): put(ids, not ids.any(is_on)))
