@@ -50,7 +50,7 @@ func _box(t: String) -> CheckButton:
 func _switch(P: Control, t: String, k: String, then := Callable(), tip := "") -> void:
 	var c := _box(t); c.tooltip_text = tip; P.add_child(c); c.set_meta("k", k); show_.append(func(): c.set_pressed_no_signal(Opt.v[k])); c.set_pressed_no_signal(Opt.v[k])
 	c.toggled.connect(func(on): Opt.put(k, on); if then.is_valid(): then.call())
-	if tip: var l := Label.new(); l.text = tip; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_font_size_override("font_size", 12); l.add_theme_color_override("font_color", HudBase.DIM.lightened(.25)); P.add_child(l)
+	if tip: var l := Label.new(); l.text = UiKit.words(tip); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_font_size_override("font_size", 12); l.add_theme_color_override("font_color", HudBase.DIM.lightened(.25)); P.add_child(l)
 func _pick(P: Control, t: String, k: String, L: Array, then := Callable()) -> void:
 	var h := _row(P, t); var B: Array = []; var see := func(): for q in B: q[0].set_pressed_no_signal(q[1] == Opt.v[k])
 	for q in L: var b := Button.new(); b.text = q[1]; b.toggle_mode = true; b.focus_mode = FOCUS_NONE; b.size_flags_horizontal = SIZE_EXPAND_FILL; b.add_theme_font_size_override("font_size", 13); h.add_child(b); B.append([b, q[0]]); b.pressed.connect(func(): Opt.put(k, q[0]); see.call(); if then.is_valid(): then.call())

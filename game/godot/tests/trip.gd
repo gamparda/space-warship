@@ -152,6 +152,13 @@ func run() -> void:
 			var pays: bool = "pay" in OS.get_cmdline_user_args(); var c0 := int(main.hud.yard.data.cr); if Gfx.touch: await click((L.pay if pays else L.no).get_global_rect().get_center())
 			else: await press(KEY_Y if pays else KEY_N)
 			check(await until(func(): return not L.visible, 3.), "answered"); await wait(3.); await snap("after"); check(int(main.hud.yard.data.cr) == c0 - (L.sum if pays else 0), "%d -> %d cr" % [c0, main.hud.yard.data.cr])
+		"tale":                      # the people with a name on the board, and their letters
+			var Q: MissionUI = main.hud.quests; var B: LetterUI = main.hud.letter; await press(KEY_0); await wait(.8); var A: Array = Q.offers.filter(func(m): return LetterUI.of(m) > 0); check(A.size() == 2 and LetterUI.of(Q.offers[0]) == 1, "two of them ask, first on the board"); await snap("board")
+			main.net.send("take %d %d %d 1 0" % [A[0][0], A[0][1], A[0][2]]); check(await until(func(): return Q.jobs.any(func(m): return LetterUI.of(m) == 1), 3.), "hers taken"); await wait(.4); await snap("taken")
+			Q.offers.append_array([[4, 1, 0, 90, 6, 0, 0, 0, "", 1, 3, 0], [0, 1, 0, 90, 6, 0, 0, 0, "", 1, 3, 1]]); Q._fill(); await wait(.3); Q.scroll.scroll_vertical = 9999; await wait(.2); await snap("fork"); Q.close()
+			for q in [[1, 0, 0], [2, 2, 0], [4, 4, 1]]: main.net.tale.emit({w = q[0], s = q[1], a = q[2]})
+			await wait(.5); check(B.visible and B.L.size() == 2 and main.menu_open(), "a letter, two more waiting"); await snap("a"); await press(KEY_ENTER); await wait(.3); await snap("b"); await press(KEY_ENTER); await wait(.3); check(B.visible and B.gain.visible, "the last one says what it is good for"); await snap("c"); await press(KEY_ESCAPE); await wait(.3); check(not B.visible and not main.hud.sheet.visible, "read")
+			for w in LetterUI.TALE: for c in 5: for l in ([LetterUI.TALE[w].L[c]] if LetterUI.TALE[w].L[c][0] is String else LetterUI.TALE[w].L[c]): check(l.size() == 2 and l[0].length() < 60 and l[1].length() < 120, "tale %d.%d fits: %d, %d" % [w, c, l[0].length(), l[1].length()])
 		"jobs":                      # the board, work taken, and the way to it
 			var Q: MissionUI = main.hud.quests; await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.questb.visible, 3.), "made fast, a button for the board"); await snap("docked"); await press(KEY_0); await wait(.6); check(Q.visible and Q.offers.size() >= 3 and Q.jobs.is_empty(), "%d missions: %s" % [Q.offers.size(), Q.offers.map(func(m): return MissionUI.what(m))]); await snap("board")
 			var near: Array = Q.offers.filter(func(m): return int(m[0]) != 5); for k in 2: main.net.send("take %d %d %d" % near[k].slice(0, 3))

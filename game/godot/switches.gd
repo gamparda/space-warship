@@ -45,7 +45,7 @@ func _make(D: Array) -> void:
 		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 4); pc.add_child(v); var h := HBoxContainer.new(); v.add_child(h); var l := Label.new(); l.text = main.PART[t]; l.add_theme_font_override("font", HudBase.letters(600)); l.add_theme_font_size_override("font_size", 17); h.add_child(l)
 		var n := Label.new(); n.add_theme_font_size_override("font_size", 14); n.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(n); var b := _button("끄기"); b.custom_minimum_size.x = 92; h.add_child(b); rows[t] = [ids, n, b]
 		b.pressed.connect(func(): put(ids, not ids.any(is_on)))
-		if WHY.has(t): var w := Label.new(); w.text = WHY[t]; w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; w.add_theme_font_size_override("font_size", 13); w.add_theme_color_override("font_color", HudBase.DIM.lightened(.35)); v.add_child(w)
+		if WHY.has(t): var w := Label.new(); w.text = UiKit.words(WHY[t]); w.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; w.add_theme_font_size_override("font_size", 13); w.add_theme_color_override("font_color", HudBase.DIM.lightened(.35)); v.add_child(w)
 		var f := HFlowContainer.new(); f.add_theme_constant_override("h_separation", 6); f.add_theme_constant_override("v_separation", 6); f.mouse_filter = MOUSE_FILTER_PASS; v.add_child(f); f.visible = ids.size() > 1; var used := {}; var at: Array = ids.map(func(i): return D[i].c)
 		for i in ids:
 			var nm: String = spot(D[i].c, at)

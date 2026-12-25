@@ -29,7 +29,41 @@ std::vector<Mission> missionBoard(const Galaxy& G, int sys, int site, int turn, 
     std::erase_if(out, [&](auto& m) { return std::any_of(taken.begin(), taken.end(), [&](auto& o) { return o.same(m); }); });
     return out;
 }
+// what is asked, chapter by chapter; the fork has two, and what comes after it may differ
+struct Leaf { int kind[2]; };
+static const int FROM[TALES + 1] = {0, 0, 1, 1, 0, 2};                           // from which rank on they trust us
+static const Leaf TALE[TALES + 1][CHAPTERS] = {{},
+    {{{Mission::Courier, -1}}, {{Mission::Courier, -1}}, {{Mission::Rescue, -1}}, {{Mission::Hunt, Mission::Courier}}, {{Mission::Courier, Mission::Courier}}},       // Marta and her youngest
+    {{{Mission::Courier, -1}}, {{Mission::Courier, -1}}, {{Mission::Salvage, -1}}, {{Mission::Courier, Mission::Courier}}, {{Mission::Rescue, Mission::Hunt}}},       // Captain Oh's boxes
+    {{{Mission::Salvage, -1}}, {{Mission::Survey, -1}}, {{Mission::Salvage, -1}}, {{Mission::Courier, Mission::Courier}}, {{Mission::Hunt, Mission::Courier}}},       // the ship Park served in
+    {{{Mission::Survey, -1}}, {{Mission::Survey, -1}}, {{Mission::Courier, -1}}, {{Mission::Survey, Mission::Salvage}}, {{Mission::Survey, Mission::Survey}}},        // a thesis
+    {{{Mission::Bounty, -1}}, {{Mission::Hunt, -1}}, {{Mission::Courier, -1}}, {{Mission::Bounty, Mission::Courier}}, {{Mission::Courier, Mission::Courier}}}};       // Leo's ledger
+static int taleKind(int who, int step, int alt) { return TALE[who][step].kind[alt]; }
+std::vector<Mission> taleBoard(const Galaxy& G, int sys, int site, const Tale& tale, int rank, const std::vector<Mission>& taken) {
+    std::vector<Mission> out; if (sys < 0 || sys >= int(G.sys.size()) || site < 0 || site >= int(G.sys[sys].sites.size()) || G.sys[sys].sites[site].kind != Site::Harbour) return out;
+    std::vector<std::pair<double, int>> near; for (int i = 0; i < int(G.sys.size()); i++) if (G.sys[i].cat == 0 || i == sys) near.push_back({G.ly(sys, i), i});
+    std::sort(near.begin(), near.end()); int asks = 0;
+    std::vector<int> order; for (int begun = 1; begun >= 0; begun--) for (int who : {1, 4, 2, 3, 5}) if ((tale.at[who] > 0) == (begun > 0)) order.push_back(who);      // what is begun goes on first
+    for (int who : order) { if (asks >= 2) break;
+        int step = tale.at[who]; if (step < 0 || step >= CHAPTERS || rank < FROM[who]) continue;
+        asks++; if (std::any_of(taken.begin(), taken.end(), [&](auto& o) { return o.who == who; })) continue;      // under way already; two people at a time are enough
+        for (int alt = step == FORK ? 0 : step > FORK ? tale.way[who] : 0, last = step == FORK ? 1 : alt; alt <= last; alt++) {
+            int kind = taleKind(who, step, step < FORK ? 0 : alt); Rng r(uint64_t(sys) * 7577 + uint64_t(site) * 3571 + uint64_t(who) * 104729 + uint64_t(step * 2 + alt) * 15485863 + 3); for (int i = 0; i < 4; i++) r.next();
+            std::vector<std::pair<int, int>> C; int seen = 0;
+            for (auto& [d, i] : near) { if (seen++ >= 10 && !C.empty()) break; const auto& S = G.sys[i]; if (i == sys && kind != Mission::Survey && step) continue;
+                if (kind == Mission::Survey) { for (size_t b = 0; b < S.bodies.size(); b++) if (S.bodies[b].r > 2e5) C.push_back({i, int(b)}); }
+                else for (size_t n = 0; n < S.sites.size(); n++) if (S.sites[n].kind == siteKind(kind) && !(i == sys && int(n) == site)) C.push_back({i, int(n)}); }
+            for (int tries = 0; tries < 12 && !C.empty(); tries++) {
+                auto [s, at] = C[size_t(r.uni() * C.size()) % C.size()]; Mission m; m.kind = kind; m.sys = s; m.at = at; m.fromSys = sys; m.fromSite = site; m.who = who; m.step = step; m.alt = step < FORK ? 0 : alt;
+                if (std::any_of(out.begin(), out.end(), [&](auto& o) { return o.sys == s && o.at == at; }) || std::any_of(taken.begin(), taken.end(), [&](auto& o) { return o.kind == kind && o.sys == s && o.at == at; })) continue;
+                static const int BASE[Mission::Count] = {30, 35, 45, 55, 65, 70, 90}; m.pay = int(std::lround((BASE[kind] + step * 12 + 6 * G.sys[s].danger + std::min(G.ly(sys, s), 40.) * 1.5) / 5) * 5); m.parts = 3 + step; out.push_back(m); break;
+            }
+        }
+    }
+    return out;
+}
 bool sound(const Galaxy& G, const Mission& m) {
+    if (m.who < 0 || m.who > TALES || m.step < 0 || m.step >= CHAPTERS || m.alt < 0 || m.alt > 1 || (m.who && taleKind(m.who, m.step, m.alt) != m.kind)) return false;
     if (m.kind < 0 || m.kind >= Mission::Count || m.sys < 0 || m.sys >= int(G.sys.size()) || m.at < 0 || m.pay < 0 || m.pay > 1000 || m.parts < 0 || m.parts > 20) return false;
     const auto& S = G.sys[m.sys]; return m.kind == Mission::Survey ? m.at < int(S.bodies.size()) : m.at < int(S.sites.size()) && S.sites[m.at].kind == siteKind(m.kind);
 }

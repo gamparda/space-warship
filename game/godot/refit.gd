@@ -155,5 +155,6 @@ func _draw() -> void:
 
 func H_txt(H: Hud, p: Vector2, t: String, c: Color, sz := 14) -> void: draw_string_outline(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, .6)); draw_string(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
 func base() -> float: return size.y * .5 - 230 if size.y > 560 else 6.
-func _para(H: Hud, p: Vector2, t: String, c: Color, w: float) -> float:
+func _para(H: Hud, p: Vector2, t_: String, c: Color, w: float) -> float:
+	var t := UiKit.words(t_)
 	draw_multiline_string(H.font, p, t, HORIZONTAL_ALIGNMENT_LEFT, w, 13, -1, c); return p.y - base() + H.font.get_multiline_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, w, 13).y

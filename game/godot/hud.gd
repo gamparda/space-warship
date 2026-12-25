@@ -27,7 +27,7 @@ func _ready() -> void:
 	var tc := CanvasLayer.new(); tc.layer = 6; main.add_child.call_deferred(tc); tl_.add_theme_font_override("font", font); tl_.add_theme_font_size_override("font_size", 15); tl_.add_theme_constant_override("outline_size", 5); tl_.add_theme_color_override("font_outline_color", Color(0, 0, 0, .7)); tl_.set_anchors_and_offsets_preset(PRESET_BOTTOM_WIDE); tl_.offset_top = -70; tl_.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; tl_.visible = false; tc.add_child(tl_)
 	if Gfx.touch: th.default_font_size = 16
 	nav.main = main; nav.hud = self; add_child(nav); docking.main = main; docking.hud = self; docking.font = font; add_child(docking); offb.text = "출항"; offb.focus_mode = FOCUS_NONE; offb.add_theme_font_size_override("font_size", 17); offb.pressed.connect(docking.off); offb.visible = false; add_child(offb); _menu(); dock.main = main; add_child(dock); dock.back.connect(func(): dock.visible = false; if not main.started: menu.visible = true; note = ""; _fit())
-	dock.launch.connect(func(): dock.visible = false; if main.started: main.net.send("refit " + (str(dock.kind) if dock.now().is_empty() and dock.kind > 0 else " ".join(dock.now().map(func(x): return str(int(x)))))) else: _go.call()); berthb.text = "개조"; berthb.focus_mode = FOCUS_NONE; berthb.add_theme_font_size_override("font_size", 17); berthb.pressed.connect(func(): if yard.ours(): yard.open() else: berth(false); dock.open(ShipView.kind_of(main.net.design))); add_child(berthb); toll.setup(main, self, _plate()); add_child(toll); yard.setup(main, self); add_child(yard); berthb.visible = false; questb.text = "임무"; questb.focus_mode = FOCUS_NONE; questb.add_theme_font_size_override("font_size", 17); questb.pressed.connect(quests.open); questb.visible = false; add_child(questb); hulkb.focus_mode = FOCUS_NONE; hulkb.add_theme_font_size_override("font_size", 17); hulkb.pressed.connect(func(): if berthb.visible: main.board_port() else: main.net.send("enter")); hulkb.visible = false; add_child(hulkb); quests.setup(main, self, _plate()); sw.setup(main, self, _plate()); add_child(sw); add_child(quests); _fit(); _sheet(); opts.setup(main, self); add_child(opts); keys(); show_game(false)
+	dock.launch.connect(func(): dock.visible = false; if main.started: main.net.send("refit " + (str(dock.kind) if dock.now().is_empty() and dock.kind > 0 else " ".join(dock.now().map(func(x): return str(int(x)))))) else: _go.call()); berthb.text = "개조"; berthb.focus_mode = FOCUS_NONE; berthb.add_theme_font_size_override("font_size", 17); berthb.pressed.connect(func(): if yard.ours(): yard.open() else: berth(false); dock.open(ShipView.kind_of(main.net.design))); add_child(berthb); toll.setup(main, self, _plate()); add_child(toll); letter.setup(main, self, _plate()); add_child(letter); yard.setup(main, self); add_child(yard); berthb.visible = false; questb.text = "임무"; questb.focus_mode = FOCUS_NONE; questb.add_theme_font_size_override("font_size", 17); questb.pressed.connect(quests.open); questb.visible = false; add_child(questb); hulkb.focus_mode = FOCUS_NONE; hulkb.add_theme_font_size_override("font_size", 17); hulkb.pressed.connect(func(): if berthb.visible: main.board_port() else: main.net.send("enter")); hulkb.visible = false; add_child(hulkb); quests.setup(main, self, _plate()); sw.setup(main, self, _plate()); add_child(sw); add_child(quests); _fit(); _sheet(); opts.setup(main, self); add_child(opts); keys(); show_game(false)
 	if Gfx.touch: var tl := CanvasLayer.new(); tl.layer = 3; main.add_child(tl); tui = TouchUI.new(); tui.main = main; tui.hud = self; tui.font = font; tl.add_child(tui)
 var groups: Array = []; var tl_ := Label.new(); var toasts := 0
 func toast(t: String) -> void: toasts += 1; var n := toasts; tl_.text = t; tl_.visible = true; tl_.modulate.a = 1.; await get_tree().create_timer(4.).timeout; if n == toasts: tl_.visible = false
@@ -36,7 +36,7 @@ const SERVER := "gampa.xyz/warship"
 var hulkb := Button.new(); var offb := Button.new(); var docking := DockUI.new(); var questb := Button.new(); var quests := MissionUI.new(); var sw := SwitchUI.new(); var berthb := Button.new(); var credit := Label.new()
 func _plate() -> StyleBox: return UiKit.box("panel", Vector4(40, 36, 40, 36) if not Gfx.touch else Vector4(34, 30, 34, 30))
 const CREDITS := "별 28,901개와 항성계 876개의 위치, 밝기, 색\nHYG v4.4, David Nash (astronexus)   CC BY-SA 4.0\n거리와 이름을 정리하고 한글 이름을 붙여 고쳤습니다. 이 게임의 별 자료도 같은 조건으로 씁니다\n\n실제로 발견된 외계 행성 226개\nNASA Exoplanet Archive, Planetary Systems Composite Parameters, 2026-12-23\n측정되지 않은 값은 추정했고, 가상의 행성은 별 지도에 따로 표시했습니다\n\n태양계 천체의 2026년 12월 23일 위치\nNASA/JPL 자료\n\n행성과 은하수 그림\nSolar System Scope   CC BY 4.0   크기와 밝기를 고쳤습니다\n지구 땅과 바다: NASA Blue Marble Next Generation\n지구의 밤: NASA Black Marble 자료를 쓴 Solar System Scope 그림\n달의 높낮이: NASA SVS CGI Moon Kit (LOLA)\n\n태블릿 화면의 글꼴\nNoto Sans KR, Google   SIL OFL 1.1\n\n먼 천체 191곳: 성운·성단·은하 OpenNGC, Mattia Verga   CC BY-SA 4.0\n블랙홀 BlackCAT, Corral-Santana 외 2016     펄서 ATNF Pulsar Catalogue v2.9.0 (CSIRO), Manchester 외 2005\n퀘이사 Milliquas v8, Flesch 2023. 모르는 질량과 원반, 하늘의 모습은 계산과 상상으로 채웠습니다"
-var yard := YardUI.new(); var toll := TollUI.new()
+var yard := YardUI.new(); var toll := TollUI.new(); var letter := LetterUI.new()
 func at_yard() -> bool: return dock.visible or yard.visible
 func berth(v: bool) -> void: berthb.visible = v         ## made fast at a harbour: the yard is open
 
@@ -54,7 +54,7 @@ func message(t: String) -> void: note = t; if not main.started: menu.visible = n
 const KIND := Fleet.PICK                                 # the order of the ships on the start screen -> which hull
 func kind() -> int: return KIND[pick[0]]
 func gear() -> Array: return dock.opt if kind() == 0 else dock.bopt if kind() == 1 else []
-func _fit() -> void: fitb.disabled = kind() > 1; fit.text = Fleet.ROLE[kind()] + "\n" + Fleet.TIP[kind()] if kind() > 1 else RefitUI.title(gear()); fit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+func _fit() -> void: fitb.disabled = kind() > 1; fit.text = UiKit.words(Fleet.ROLE[kind()] + "\n" + Fleet.TIP[kind()]) if kind() > 1 else RefitUI.title(gear()); fit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 var _go := Callable(); var foes: Array = []; var hulls: Array = []
 
 func _cap(v: Control, t: String) -> void: var l := Label.new(); l.text = t; l.add_theme_font_size_override("font_size", 13); l.add_theme_color_override("font_color", DIM.lightened(.25)); v.add_child(l)
@@ -67,7 +67,7 @@ func _page(n: String, line: String) -> VBoxContainer:
 	var b := Button.new(); b.text = n; b.toggle_mode = true; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.focus_mode = FOCUS_NONE; b.add_theme_font_override("font", letters(700)); b.add_theme_font_size_override("font_size", 21 if Gfx.touch else 25); b.add_theme_color_override("font_color", Color(TX, .72)); for q in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(q, Color(1, 1, 1) if q == "font_hover_color" else CY)
 	UiKit.dress(b, "key", Vector4(22, 7, 14, 9) if Gfx.touch else Vector4(26, 9, 14, 12))
 	col.add_child(b); b.pressed.connect(open_page.bind(n)); heads[n] = b; var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_theme_constant_override("separation", 10); v.visible = false; menu.add_child(v); pages[n] = v
-	if line: var l := Label.new(); l.text = line; l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_color_override("font_color", Color(TX, .6)); v.add_child(l)
+	if line: var l := Label.new(); l.text = UiKit.words(line); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.add_theme_color_override("font_color", Color(TX, .6)); v.add_child(l)
 	return v
 func _menu() -> void:
 	menu = Control.new(); menu.mouse_filter = MOUSE_FILTER_IGNORE; add_child(menu); menu.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -126,7 +126,8 @@ func lift() -> void:                                 ## menus lie over the rooms
 	if get_parent() is CanvasLayer: get_parent().layer = 4 if main.started and main.menu_open() else 3 if nav.mode else 1
 	main.mouse()
 func esc() -> bool:                                  ## one step back; true if there was something to close
-	if quests.visible: quests.close()
+	if letter.visible: letter.close()
+	elif quests.visible: quests.close()
 	elif sw.visible: sw.close()
 	elif yard.visible: yard.close()
 	elif opts.visible: opts.close()

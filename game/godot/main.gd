@@ -258,7 +258,7 @@ var pad := Vector2.ZERO                               # the stick on a touch scr
 var grip := false                                     # the pointer turns the head
 var tame := OS.get_cmdline_user_args().size() > 0    # a test run: it only pretends to hold the pointer, somebody is working at this computer
 var loose := false                                    # the window lost the keyboard: the pointer stays free until the picture is clicked again
-func menu_open() -> bool: return hud.quests.visible or hud.sw.visible or hud.sheet.visible or hud.helpp.visible or hud.opts.visible or hud.yard.visible
+func menu_open() -> bool: return hud.letter.visible or hud.quests.visible or hud.sw.visible or hud.sheet.visible or hud.helpp.visible or hud.opts.visible or hud.yard.visible
 func mouse() -> void:                                 ## the one place that decides whether the pointer is held: only while walking or sitting inside with nothing open
 	var v: bool = inside.on and Opt.v.hold and not Gfx.touch and not loose and not menu_open() and not hud.dock.visible and hud.nav.mode == "" and not inside.map.on and not Input.is_physical_key_pressed(KEY_ALT)
 	grip = v; if tame: return
@@ -584,7 +584,9 @@ const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", 
 var spawned := -1.
 func _unhandled_input(e: InputEvent) -> void:
 	if started and menu_open() and e is InputEventKey:          # a menu is open: Esc goes one step back, nothing else reaches the ship
-		if e.pressed and not e.echo and e.keycode == KEY_ESCAPE: hud.esc()
+		if hud.letter.visible:
+			if e.pressed and not e.echo: hud.letter.input(e.keycode)
+		elif e.pressed and not e.echo and e.keycode == KEY_ESCAPE: hud.esc()
 		elif e.pressed and not e.echo and e.physical_keycode == KEY_0: hud.quests.close()
 		elif e.pressed and not e.echo and e.keycode == KEY_F2: hud.sw.close()
 		get_viewport().set_input_as_handled(); return

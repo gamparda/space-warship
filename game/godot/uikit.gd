@@ -4,6 +4,10 @@ class_name UiKit
 const CUT := {panel = [120, 120, 8, 1], box = [50, 50, 6, 1], pane = [36, 36, 4, 1], key = [19, 14, 4, 0], chip = [15, 11, 3, 0], row = [18, 18, 4, 0], trough = [10, 9, 2, 0], head = [60, 40, 0, 1]}
 static var pics := {}; static var boxes := {}
 
+static func words(t: String) -> String:               ## lines may end only between words: Hangul would otherwise be broken after any syllable
+	var r := ""
+	for i in t.length(): r += t[i]; if i + 1 < t.length() and t.unicode_at(i) > 0x20 and t.unicode_at(i + 1) >= 0xAC00 and t.unicode_at(i + 1) <= 0xD7A3 or i + 1 < t.length() and t.unicode_at(i) >= 0xAC00 and t.unicode_at(i) <= 0xD7A3 and t.unicode_at(i + 1) > 0x20: r += char(0x2060)
+	return r
 static func pic(n: String) -> Texture2D:             ## half the size it has in the file, so that it is sharp on a large screen
 	if not pics.has(n):
 		var t: Texture2D = load("res://ui/skin/%s.%s" % [n, "webp" if n.begins_with("ship_") else "png"])

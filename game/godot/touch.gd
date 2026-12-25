@@ -62,7 +62,7 @@ func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> v
 
 # ------------------------------------------------------------------ fingers
 func _gui(p: Vector2) -> bool:                       ## a real button lies there: leave it to that
-	for c in [hud.berthb, hud.questb, hud.hulkb, hud.offb, hud.toll] + hud.docking.B.values() + hud.parts.get_children(): if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
+	for c in [hud.berthb, hud.questb, hud.hulkb, hud.offb, hud.toll, hud.letter] + hud.docking.B.values() + hud.parts.get_children(): if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
 	return false
 func _input(e: InputEvent) -> void:
 	var go_ := active(); var take := false
