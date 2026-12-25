@@ -10,7 +10,7 @@ void fragment() { float a = fract((UV.x - TIME * 5.0) / 4.0), run = smoothstep(.
 func setup(i: Node) -> void:
 	inside = i; main = i.main; K = i.decks; font = main.hud.font; set_anchors_and_offsets_preset(PRESET_FULL_RECT); visible = false; mouse_filter = MOUSE_FILTER_STOP
 	var sh := Shader.new(); sh.code = SHADER; mat.shader = sh; mat.set_shader_parameter("tint", GO); line.material_override = mat; line.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; line.visible = false; i.vp.add_child(line)
-	if OS.get_cmdline_user_args().is_empty(): var c := ConfigFile.new(); if c.load(FILE) == OK: for s in c.get_value("decks", "been" + inside.plan, []): been[s] = true
+	if OS.get_cmdline_user_args().is_empty() and not inside.away(): var c := ConfigFile.new(); if c.load(FILE) == OK: for s in c.get_value("decks", "been" + inside.plan, []): been[s] = true
 	# every place on foot is a point, every step between two of them a line; decks lie further apart than they are, for stairs take time
 	for d in 5: for c in K.sees[d]: var n := ids.size(); ids[Vector3i(c.x, c.y, d)] = n; net.add_point(n, _far(K._mid(Vector3i(c.x, c.y, d))))
 	for q in ids:
@@ -35,8 +35,8 @@ func open() -> void: on = true; visible = true; deck = K.deck; main.mouse(); mai
 func close() -> void:
 	if on: on = false; visible = false; main.sfx.play("click"); main.mouse()
 func choose(s: String) -> void:
-	dest = "" if dest == s else s; tick = 0.; main.sfx.play("click"); if dest: close(); inside.say("%s 가는 길을 바닥에 비춥니다" % title(dest)) if officer() else inside.say("부함장이 꺼져 있어 길을 비출 수 없습니다")
-func officer() -> bool: return not K.faults().any(func(f): return int(f[0]) == 7) and bool(main.st.me.get("xo", 0)) and not main.st.me.dark > 0
+	dest = "" if dest == s else s; tick = 0.; main.sfx.play("click"); if dest: close(); inside.say("%s까지 안내" % title(dest)) if officer() else inside.say("안내 불가: 부함장 꺼짐")
+func officer() -> bool: return inside.away() or not K.faults().any(func(f): return int(f[0]) == 7) and bool(main.st.me.get("xo", 0)) and not main.st.me.dark > 0
 func input(e: InputEvent) -> bool:
 	if not e is InputEventKey or not e.pressed or e.echo or inside.seated: return on and e is InputEventMouse
 	if e.physical_keycode == KEY_M: close() if on else open(); return true
@@ -63,9 +63,9 @@ func update(dt: float) -> void:
 	if p != was:
 		was = p
 		if (K.R.has(p) or p in inside.halls) and not been.has(p):
-			been[p] = true; if OS.get_cmdline_user_args().is_empty(): var c := ConfigFile.new(); c.load(FILE); c.set_value("decks", "been" + inside.plan, been.keys()); c.save(FILE)
+			been[p] = true; if OS.get_cmdline_user_args().is_empty() and not inside.away(): var c := ConfigFile.new(); c.load(FILE); c.set_value("decks", "been" + inside.plan, been.keys()); c.save(FILE)
 	if inside.seated and on: close()
-	if dest and p == dest: inside.say("%s에 도착했습니다" % title(dest)); dest = ""
+	if dest and p == dest: inside.say("%s 도착" % title(dest)); dest = ""
 	if dest and tick <= 0.: tick = .25; _find()
 	line.visible = dest != "" and way.size() > 1 and officer() and p != "duct"; if on: queue_redraw()
 func _find() -> void:
@@ -119,7 +119,7 @@ func _lay(P: Array) -> void:
 		for q in [[a - n, at, 0.], [b - n, at + l, 0.], [b + n, at + l, 1.], [a - n, at, 0.], [b + n, at + l, 1.], [a + n, at, 1.]]: s.set_uv(Vector2(q[1], q[2])); s.add_vertex(q[0] + up)
 		at += l
 	line.mesh = s.commit()
-func says() -> String: return "" if dest == "" else "%s 안내 멈춤: 부함장이 꺼져 있습니다" % title(dest) if not officer() else "%s · %s%d m" % [title(dest), word, roundi(left)]
+func says() -> String: return "" if dest == "" else "안내 중단: 부함장 꺼짐" % title(dest) if not officer() else "%s · %s%d m" % [title(dest), word, roundi(left)]
 
 # ------------------------------------------------------------------ the picture
 func _at(x: float, z: float) -> Vector2: return from + Vector2(x, z) * scale_
@@ -157,5 +157,5 @@ func _draw() -> void:
 		draw_polyline(W, GO, 3., true)
 	if deck == K.deck and K.place != "duct":
 		var p := _at(inside.pos.x, inside.pos.z); var f := Vector2(cos(inside.yaw), -sin(inside.yaw)); var n := f.orthogonal(); draw_circle(p, 13 + sin(t * 4) * 2, Color(1, 1, 1, .16)); draw_colored_polygon(PackedVector2Array([p + f * 12, p - f * 7 + n * 7, p - f * 3, p - f * 7 - n * 7]), Color.WHITE)
-	put(font, Vector2(size.x / 2, size.y - 40), says() if dest else "방을 누르면 그곳까지 바닥에 길을 비춥니다" if Gfx.touch else "방을 클릭하면 그곳까지 바닥에 길을 비춥니다    1~%d 층 바꾸기" % K.D.names.filter(func(q): return q != "").size(), GO if dest else DIM.lightened(.35), 15, 1)
+	put(font, Vector2(size.x / 2, size.y - 40), says() if dest else "방을 누르면 길 안내" if Gfx.touch else "방 클릭: 길 안내    1~%d: 층" % K.D.names.filter(func(q): return q != "").size(), GO if dest else DIM.lightened(.35), 15, 1)
 	put(font, Vector2(_at(whole.end.x, 0).x, _at(0, whole.position.y + 6).y), "뱃머리 →", DIM, 12, 2)

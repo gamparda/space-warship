@@ -108,6 +108,30 @@ int main() {
         for (int i = 0; i < 120; i++) w.step();
         CHECK(!w.find(b)->hits.empty(), "and lands %zu cells of damage at 20 km", w.find(b)->hits.empty() ? 0 : w.find(b)->hits[0].cells.size());
     }
+    puts("[by eye]"); {                                                           // every sensor shot away: near ships are still seen, and shot at, only worse
+        for (double dist : {5e3, 1e4, 2e4, 4e4}) {
+            int hits[2] = {}, fired[2] = {}, lvl = 0; double t3 = -1; for (int blind = 0; blind < 2; blind++) for (int seed = 1; seed < 4; seed++) {
+                World w(seed); int a = w.spawn("a", D(), {}, {1, .3, 0}), b = w.spawn("b", D(), {dist, 0, 0}, {0, 1, 0}); Ship& s = *w.find(a);
+                if (blind) { DamageResult r; for (int i = 0; i < D()->count(); i++) if (int m = D()->owner[i]; m >= 0 && D()->modules[m].type == Mod::Sensor) s.hull.damageCell(i, 1e9, r); s.hull.refresh(r); }
+                s.in.radar = s.in.weaponsFree = true; s.in.target = b; w.find(b)->vel = {0, 100, 40};
+                for (int i = 0; i < 60 * 60; i++) { w.step(); for (auto& e : w.events) if (e.from == a) { fired[blind] += e.type == Event::Fire; hits[blind] += e.type == Event::Hit; } if (blind) { lvl = std::max(lvl, s.tracks[b].level); if (t3 < 0 && s.tracks[b].level >= 3) t3 = i * DT; } }
+            }
+            printf("  %2.0f km: %d of %d hit with sensors, %d of %d by eye, level %d after %.0f s\n", dist / 1000, hits[0], fired[0], hits[1], fired[1], lvl, t3);
+            if (dist < 3e4) CHECK(lvl == 3 && fired[1] > 10 && hits[1] > 0 && hits[1] * double(fired[0]) < .8 * hits[0] * double(fired[1])); else CHECK(lvl == 0 && fired[1] == 0);
+        }
+    }
+    puts("[switched off]"); {
+        auto put = [](Ship& s, Mod t, bool off) { for (size_t k = 0; k < s.hull.mods.size(); k++) if (s.hull.d->modules[k].type == t) s.hull.mods[k].off = off; DamageResult r; s.hull.refresh(r); return int(r.lostPower.size()); };
+        double turned[3], gone[3]; int shots[3], lost = 0;
+        for (int k = 0; k < 3; k++) {                                              // as it is; thrusters, engines and guns off; off and on again
+            World w(6); int a = w.spawn("a", D(), {}, {1, 0, 0}), b = w.spawn("b", D(), {2e4, 0, 0}, {0, 1, 0}); Ship& s = *w.find(a); s.in.radar = s.in.weaponsFree = true; s.in.target = b; s.in.aim = {0, 1, 0}; s.in.hold = true; s.in.throttle = 1;
+            for (int p = k; p > 0; p--) for (Mod t : {Mod::Rcs, Mod::Engine, Mod::Turret}) lost += put(s, t, p == k);
+            int am = int(s.ammo); V3 v0 = s.vel; for (int i = 0; i < 60 * 40; i++) w.step(); turned[k] = std::acos(std::clamp(s.bow().x, -1., 1.)); gone[k] = len(s.vel - v0); shots[k] = am - int(s.ammo);
+        }
+        printf("  turned %.2f %.2f %.2f rad, speed %.0f %.0f %.0f m/s, shots %d %d %d\n", turned[0], turned[1], turned[2], gone[0], gone[1], gone[2], shots[0], shots[1], shots[2]);
+        CHECK(turned[0] > .3 && turned[1] < .02 && std::abs(turned[2] - turned[0]) < .1, "no turning without thrusters");
+        CHECK(gone[0] > 50 && gone[1] < 3 && gone[2] > 50, "no speed without engines"); CHECK(shots[0] > 0 && shots[1] == 0 && shots[2] > 0, "no shots without guns"); CHECK(lost == 0, "nobody reports a loss of power");
+    }
     puts("[spinal gun laying]"); {
         World w(4); int a = w.spawn("a", D(), {}, {1, .4, 0}), b = w.spawn("b", D(), {6e4, 0, 0}, {0, 1, 0}); Ship& s = *w.find(a);
         w.find(b)->vel = {0, 400, 50}; s.in.radar = s.in.gun = true; s.in.target = b;

@@ -62,7 +62,7 @@ bool World::mend(Ship& s, int cells, double heal) {
 void World::systems(Ship& s) {
     const Spec& S = s.spec(); const Hull& h = s.hull;
     double hh = s.h();
-    s.heat += S.eng_heat * (s.dashT > 0 ? S.dash : 1) * std::max(s.throttle, .8 * s.retro) * DT;
+    s.heat += S.eng_heat * (s.dashT > 0 ? S.dash : 1) * std::max(s.throttle, .8 * S.retro_k * s.retro) * DT;
     s.dashT = s.alive && s.blackout <= 0 && !s.hot ? std::max(0., s.dashT - DT) : 0; s.dashCd = std::max(0., s.dashCd - DT);
     s.heat = std::max(0., s.heat - S.rad_w * (.08 + .92 * h.efficiency(Mod::Radiator)) * s.fit(FPump, .6) * (.05 + 1.35 * hh) * DT);
     hh = s.h();
@@ -71,6 +71,13 @@ void World::systems(Ship& s) {
     if (!s.alive) { s.field = 0; s.queued = 0; s.beams.clear(); return; }
 
     tend(s);
+    s.puffCd = std::max(0., s.puffCd - DT); s.purgeCd = std::max(0., s.purgeCd - DT); s.purgeT = std::max(0., s.purgeT - DT); s.backCd = std::max(0., s.backCd - DT);
+    if (S.puff > 0 && s.puffCd <= 0 && s.blackout <= 0 && !s.dk && !s.busy && (tick + s.id) % 6 == 0 && h.efficiency(Mod::Tank) > 0)
+        for (auto& g : dangers(s)) if (g.kind == 1 && g.t < 3) {                 // propellant out of one side: past the thin side of the hull
+            V3 c = cross(s.bow(), g.dir); s.puffV = (len(c) > .1 ? norm(c) : rot(s.q, V3{0, 1, 0})) * (rng.uni() < .5 ? -1. : 1.); s.puffT = .8; s.puffCd = 150; events.push_back({Event::Vent, tick, s.id, s.id, -1, 0, {}, s.puffV, 0}); break;
+        }
+    if (s.puffT > 0) { s.puffT -= DT; s.vel += s.puffV * (12 / .8 * DT); }
+    if (S.purge > 0 && s.purgeCd <= 0 && hh > .92) { s.heat -= .45 * S.heat_j; s.purgeCd = 90; s.purgeT = 5; s.hot = false; hh = s.h(); }
     s.tearT -= DT;
     if (s.tearT <= 0 && (hh > 1.2 || s.debt > 1)) { s.tearT = .6; gash(s, std::max(hh - 1.2, s.debt - 1)); }
 
@@ -103,6 +110,10 @@ void World::systems(Ship& s) {
             for (int i : cells) if (h.alive(i)) s.hull.damageCell(i, 1e9, r);
             s.hull.refresh(r);
             events.push_back({out ? Event::Eject : Event::Blast, tick, s.id, s.id, s.fuseM, 0, {}, {}, 0});
+            if (auto it = s.tracks.find(s.in.target); out && S.aux_throw > 0 && it != s.tracks.end() && it->second.level >= 2) {      // let go towards them
+                V3 c = h.d->modules[s.fuseM].center, n = rot(s.q, norm(V3{0, c.y, c.z})); Missile q{nextSlug++, s.id, s.in.target, s.pos + rot(s.q, c) + n * (4 * h.d->cell), s.vel + n * 60}; q.torp = true; q.dmg = 9000; q.hp = 3000; q.dv = 9000;
+                missiles.push_back(q); events.push_back({Event::Launch, tick, s.id, s.in.target, s.fuseM, 0, q.pos, n, 4});
+            }
             if (!out) blast(s, h.d->modules[s.fuseM].center, 4.2, 26, s.id);
         }
     } else s.in.eject = false;
@@ -179,7 +190,10 @@ void World::fireTorpedoes(int id) {
         Missile q{nextSlug++, s->id, o->id, s->pos + rot(s->q, m.center + out * (2.8 * D.cell) + V3{5 * D.cell, 0, 0}), s->vel + n3 * (D.cell > 40 ? 160 : 45)};
         q.torp = true; q.dmg = s->spec().torp_dmg; q.hp = s->spec().torp_hp; q.dv = 9000; q.weave = rng.uni() * 6.28;
         for (int j = 0; j < 50; j++) { int i = int(rng.uni() * O.modules.size()) % int(O.modules.size()); if (o->hull.mods[i].eff > 0 && O.modules[i].type != Mod::Core) { q.off = O.modules[i].center; break; } }
-        if (missiles.size() < 800) { missiles.push_back(q); events.push_back({Event::Launch, tick, s->id, o->id, int(k), 0, q.pos, n3, 4}); n++; }
+        if (missiles.size() < 800) {
+            missiles.push_back(q); events.push_back({Event::Launch, tick, s->id, o->id, int(k), 0, q.pos, n3, 4}); n++;
+            if (s->spec().torp_decoy > 0) { q.id = nextSlug++; q.sham = true; q.dmg = 0; q.hp *= .5; q.vel += rot(s->q, V3{25, 0, 0}); q.weave += 3; missiles.push_back(q); }
+        }
     }
     if (n) s->tReload = s->spec().torp_reload;
 }
@@ -220,6 +234,7 @@ void World::moveMissiles() {
             double l = len(lat); if (l > amax * .9) lat = lat * (amax * .9 / l);
             double fwd = m.dv > 1500 && close < (m.torp ? 2600 : 6500) ? std::sqrt(std::max(0., amax * amax - dot(lat, lat))) : 0;
             m.acc = lat + los * fwd;
+            m.cold = m.torp && own && own->spec().torp_cold > 0 && m.age > 5 && close > 1200 && d < 1.5e4 && d > 5e3; if (m.cold) m.acc = {};          // it knows the way: engine off for the stretch where the lasers wait
         }
         m.dv -= len(m.acc) * DT; m.vel += m.acc * DT; m.pos += m.vel * DT;
         // swept test against every real ship except a fresh launcher
@@ -228,6 +243,7 @@ void World::moveMissiles() {
             V3 a = p0 - (s.pos - s.vel * DT), b = m.pos - s.pos, d = b - a; double q = dot(d, d), u = q > 0 ? std::clamp(-dot(a, d) / q, 0., 1.) : 0;
             if (len(a + d * u) > s.spec().radius) continue;
             V3 la = unrot(s.q, a), lb = unrot(s.q, b), at;
+            if (m.sham) { if (s.id == m.target && m.age > 1) m.hp = 0; break; }
             if (!s.hull.trace(la, lb, at)) {
                 if (s.id != m.target || m.age < 1) continue;
                 V3 off = m.off - (la + (lb - la) * std::clamp(dot(m.off - la, lb - la) / std::max(1e-9, dot(lb - la, lb - la)), 0., 1.));
@@ -266,27 +282,44 @@ void World::shock(const Missile& m, V3 at, int direct) {
 
 // ------------------------------------------------------------------ laser point defence
 void World::defend(Ship& s) {
-    s.beams.clear();
-    if (!s.alive || s.blackout > 0 || missiles.empty()) return;
+    s.beams.clear(); s.flakHold = false;
+    if (!s.alive || s.blackout > 0 || (missiles.empty() && crafts.empty())) return;
     const Spec& S = s.spec(); const Hull& h = s.hull;
     double range = S.pd_range * (s.in.oracle ? 1.6 : 1), reach = range + S.radius;
-    struct Tgt { Missile* m; V3 p; double d; int n; }; std::vector<Tgt> near;
+    struct Tgt { Missile* m; V3 p; double d; int n; Craft* c = nullptr; double& hp() const { return c ? c->hp : m->hp; } uint32_t id() const { return c ? c->id : m->id; } }; std::vector<Tgt> near;
     for (auto& m : missiles) if (m.owner != s.id && m.hp > 0) {
         V3 r = m.pos - s.pos; double d = len(r);
-        if (d < reach && dot(m.vel - s.vel, r) < 0) near.push_back({&m, unrot(s.q, r), d, 0});
+        if (m.cold && d > 7e3) continue;
+        if (S.tail > 0 && s.throttle > .4 && d < 6000 + S.radius && dot(r, s.bow()) < -.7 * d && (m.hp -= 6000 * DT) <= 0) { events.push_back({Event::Intercept, tick, s.id, m.owner, -1, 0, m.pos, m.vel, m.torp ? 4 : 2}); continue; }
+        if (d < reach && dot(m.vel - s.vel, r) < 0) near.push_back({&m, unrot(s.q, r), S.pd_torp > 1 && !m.torp ? d + 2e4 : d, 0});
+    }
+    for (auto& c : crafts) if (c.owner != s.id && c.hp > 0 && c.state == Craft::Fly) {
+        V3 r = c.pos - s.pos; double d = len(r); if (d >= reach) continue;
+        Ship* o = find(c.owner); if (!o || (s.team && o->team == s.team) || !(o->alive || c.age < 60)) continue;
+        near.push_back({nullptr, unrot(s.q, r), d + 3000, 0, &c});                 // missiles first
     }
     if (near.empty()) return;
-    std::sort(near.begin(), near.end(), [](auto& a, auto& b) { return a.d < b.d || (a.d == b.d && a.m->id < b.m->id); });
+    std::sort(near.begin(), near.end(), [](auto& a, auto& b) { return a.d < b.d || (a.d == b.d && a.id() < b.id()); });
+    if (S.flak > 0 && !s.hot && !s.busy) for (Turret& u : s.turrets) {            // the battery leaves the enemy alone and fills the way of what is coming with splinters
+        const ModuleDef& m = h.d->modules[u.module]; if (!h.mods[u.module].working()) continue;
+        for (auto& t : near) if (t.m && t.hp() > 0 && len(t.p - m.center) < 11000 && dot(t.p - m.center, m.normal) > 0) {
+            s.flakHold = true; if (u.charge < S.tur_j * .999 || s.ammo <= 0) break;
+            u.charge = 0; s.ammo--; V3 at = t.m->pos; events.push_back({Event::Fire, tick, s.id, -1, u.module, 0, s.pos + rot(s.q, m.center + m.normal * S.pivot), norm(at - s.pos), int(S.slug_kind)});
+            for (auto& q : near) if (q.m && q.hp() > 0 && len(q.m->pos - at) < 400 && (q.m->hp -= 700) <= 0) events.push_back({Event::Intercept, tick, s.id, q.m->owner, u.module, 0, q.m->pos, q.m->vel, q.m->torp ? 4 : 2});
+            break;
+        }
+    }
     for (size_t k = 0; k < h.mods.size(); k++) {
         const ModuleDef& m = h.d->modules[k];
-        if (m.type != Mod::Pd || h.mods[k].eff <= 0) continue;
+        if (m.type != Mod::Pd || !h.mods[k].working()) continue;
         Tgt* best = nullptr;
-        for (auto& t : near) { if (t.m->hp <= 0) continue; V3 r = t.p - m.center; double d = len(r); if (d < range && dot(r, m.normal) > -.05 * d && (!best || t.n < best->n)) { best = &t; if (!t.n) break; } }
+        for (auto& t : near) { if (t.hp() <= 0) continue; V3 r = t.p - m.center; double d = len(r); if (d < range && dot(r, m.normal) > -.05 * d && (!best || t.n < best->n)) { best = &t; if (!t.n) break; } }
         if (!best || !s.draw(S.pd_w)) continue;
         double d = len(best->p - m.center);
-        best->n++; best->m->hp -= S.pd_dps * h.mods[k].eff * (1.3 - d / range) * DT;
-        s.beams.push_back({int(k), best->m->id});
-        if (best->m->hp <= 0) { events.push_back({Event::Intercept, tick, s.id, best->m->owner, int(k), 0, best->m->pos, best->m->vel, best->m->torp ? 4 : 2}); }
+        best->n++; best->hp() -= S.pd_dps * (best->c ? .12 : best->m->torp ? S.pd_torp : S.pd_torp > 1 ? .8 : 1) * h.mods[k].eff * (1.3 - d / range) * DT;
+        s.beams.push_back({int(k), best->id()});
+        if (best->c) { if (best->c->hp <= 0) events.push_back({Event::CraftLost, tick, s.id, best->c->owner, int(k), 0, best->c->pos, best->c->vel, 0}); }
+        else if (best->m->hp <= 0) { events.push_back({Event::Intercept, tick, s.id, best->m->owner, int(k), 0, best->m->pos, best->m->vel, best->m->torp ? 4 : 2}); }
     }
 }
 
@@ -332,6 +365,10 @@ void World::bend(Slug& g) {
         V3 dir = len(c) > .3 ? norm(c) : norm(r - vh * dot(r, vh) + ax * 1e-3);
         V3 near = r - vh * dot(r, vh);
         if (len(c) > .3 && (std::abs(dot(near, dir)) > 5 ? dot(near, dir) < 0 : g.id & 1)) dir = dir * -1.;
+        if (Ship* o = find(g.owner); o && !g.bent && g.spinal == 1 && s.spec().turnback > 0 && s.field > .5 && s.backCd <= 0) {      // all the way round
+            double sp = len(v) * .8, T = len(o->pos - g.pos) / sp; g.vel = s.vel + norm(o->pos + (o->vel - s.vel) * T - g.pos) * sp;
+            g.owner = s.id; g.energy = std::min(g.energy * .5, 2000.); g.age = 0; g.bent = true; s.field = 0; s.collapse = s.backCd = 90; continue;
+        }
         if (!g.bent && g.spinal == 1) g.push = s.field * 60000;                     // the whole field goes into one shove
         g.vel += dir * (std::max(g.push, s.field * 6000) * DT);
         if (!g.bent) { g.bent = true; s.load += g.energy / 9000 / std::max(.3, s.field); s.heat += std::min(g.energy * 3e9, s.spec().field_heat * s.spec().heat_j); }

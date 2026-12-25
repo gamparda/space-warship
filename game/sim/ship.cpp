@@ -13,13 +13,14 @@ static const ModInfo INFO[] = {
     {"radiator", 12, 5, false, false}, {"magazine", 90, 15, false, false}, {"sensor", 25, 10, true, true},
     {"core", 80, 35, true, true},      {"turret", 110, 30, true, true},    {"spinal", 80, 25, true, true},
     {"pd", 30, 15, false, false},      {"launcher", 60, 18, true, true},  {"ring", 120, 40, true, true},     {"coil", 100, 30, true, true},
-    {"foundry", 80, 25, true, true},   {"decoy", 40, 15, true, true},     {"oracle", 60, 20, true, true},     {"jammer", 40, 15, false, false}};
+    {"foundry", 80, 25, true, true},   {"decoy", 40, 15, true, true},     {"oracle", 60, 20, true, true},     {"jammer", 40, 15, false, false}, {"bay", 35, 14, true, true}};
 
 double* Spec::get(const std::string& k) {
 #define P(x) if (k == #x) return &x;
     P(reactor_w) P(cap_j) P(engine_n) P(rcs_n) P(radar_w) P(tur_j) P(tur_w) P(slug_v) P(slug_kg) P(slug_dmg) P(slug_kind) P(slew) P(el_min) P(el_max) P(pivot) P(muzzle) P(ammo)
+    P(radar_k) P(tough) P(tank_k) P(retro_k) P(drift) P(pd_torp) P(dark_guns) P(flak) P(slope) P(share) P(ghost_hot) P(pierce) P(turnback) P(torp_cold) P(torp_decoy) P(aux_throw) P(puff) P(purge) P(tail) P(salvage) P(hold) P(survey) P(fold_k) P(threat)
     P(dash) P(dash_t) P(dash_cd) P(scope) P(gimbal) P(jerk) P(locks) P(warp) P(role) P(over) P(torp_dmg) P(torp_hp) P(torp_reload) P(torp_r) P(field_heat) P(nano_k) P(field_torp) P(field_w) P(lock_k) P(jam_r) P(spin_v) P(spin_kg) P(spin_dmg) P(spin_spool) P(spin_dark) P(steer) P(bow) P(radius) P(tip) P(mass_k) P(hp_k) P(sig) P(heat_j) P(rad_w) P(eng_heat)
-    P(m_salvo) P(m_ammo) P(m_reload) P(m_dmg) P(pd_range) P(pd_dps) P(pd_w) P(field_r) P(field_auto) P(phantom_n) P(phantom_t) P(phantom_cd) P(phantom_keep) P(aux_w) P(plate) P(vent) P(best_lo) P(best_hi)
+    P(m_salvo) P(m_ammo) P(m_reload) P(m_dmg) P(pd_range) P(pd_dps) P(pd_w) P(field_r) P(field_auto) P(phantom_n) P(phantom_t) P(phantom_cd) P(phantom_keep) P(craft) P(craft_t) P(craft_dmg) P(bay_y) P(bay_z) P(aux_w) P(plate) P(vent) P(best_lo) P(best_hi)
 #undef P
     return nullptr;
 }
@@ -194,7 +195,7 @@ void Hull::refresh(DamageResult& r) {
         bool p = !info(D.modules[k].type).needsPower;
         if (!p) for (int i : D.modules[k].cells) if (alive(i) && seen[i]) { p = true; break; }
         if (mods[k].powered && !p && mods[k].eff > 0) r.lostPower.push_back(int(k));
-        mods[k].powered = p;
+        mods[k].powered = p && !mods[k].off;
     }
     // 3. mass, centre of mass, inertia tensor
     mass = 0; com = {};
@@ -267,6 +268,7 @@ DamageResult Hull::penetrate(V3 a, V3 b, double energy) {
         V3 p = a + seg * t;
         if (!r.hit) { r.hit = true; r.entry = p; }
         r.exit = p;
+        if (i == front && d->spec.slope > 0 && shot <= 200 && d->armour[i] > 0 && std::abs(dir[axis]) < d->spec.slope) return false;      // glances off
         energy -= d->armour[i] / std::max(.25, std::abs(dir[axis]));     // sloped plate is thicker
         if (energy <= 0) return false;
         double take = std::min<double>(energy, hp[i]);

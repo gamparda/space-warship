@@ -57,7 +57,7 @@ func _process(dt: float) -> void:
 		8: if t > .5: check(I.seated, "E sits down again"); tap(KEY_TAB); go()
 		9:
 			if t > .8:
-				check(not I.on and main.hud.bar.visible and not get_viewport().disable_3d and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Tab goes out"); ft.sort(); var s := 0.; for f in ft: s += f
+				check(not I.on and main.hud.bar.visible and not get_viewport().disable_3d and not main.grip, "Tab goes out"); ft.sort(); var s := 0.; for f in ft: s += f
 				print("INSIDE      %.0f fps mean, %.0f fps in the slowest 1%%, worst frame %.0f ms" % [ft.size() / s, 1. / ft[int(ft.size() * .99)], worst * 1000]); check(ft.size() / s > 60, "fluent"); print("INSIDE      reports: ", said); check(said.size() >= 3 and fired > 0, "it fought by itself: %d shots of ours seen" % fired); check(int(main.net.last().me.xo) == 0, "outside again: the captain has the ship"); print("INSIDE DONE ", "PASSED" if ok else "FAILED"); main.net.quit_server(); get_tree().quit()
 func _list() -> Array:
 	var calm := {hot = 0, dark = 0., dgr = [], spool = 0., e = .9, heat = .3, hurt = 0.}; var dark := calm.merged({dark = 4., e = .02}, true); var hot := calm.merged({hot = 1, heat = .97}, true)

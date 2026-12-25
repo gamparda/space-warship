@@ -6,14 +6,14 @@ const TURN := {d = 0., r = 90., u = 180., l = 270.}; const OUT := {d = Vector3(0
 const DUCT := Transform3D(Basis.IDENTITY, Vector3(0, -80, 0)); const DUCT_L := 9.
 ## whose damage a room feels: kinds of parts of the ship
 const HURT := {reactor = ["reactor_dd", "reactor_ca", "reactor_sn", "reactor_ctl", "aux_reactor", "switchgear", "coolant", "pumps"], capacitor = ["capacitors", "warpcoil"], engine = ["engine_ctl", "flywheel"], radiator = ["radiator"], magazine = ["magazine", "shell_lift", "armory"], sensor = ["radar", "sensors", "astronomy", "dome", "wc5"], core = ["bridge_dd", "bridge_ca", "bridge_sn", "briefing", "ready", "navcomp", "comms", "servers", "blackbox", "captain", "officers"],
-	turret = ["turret"], spinal = ["gun_sn"], pd = ["lasers"], launcher = ["missiles", "torpedoes"], ring = ["warpfield"], coil = ["warpcoil"], foundry = ["nano", "workshop", "stores"], decoy = ["decoys"], tank = ["water", "oxygen", "waste", "greenhouse"]}
+	turret = ["turret"], spinal = ["gun_sn"], pd = ["lasers"], launcher = ["missiles", "torpedoes"], ring = ["warpfield"], coil = ["warpcoil"], foundry = ["nano", "workshop", "stores"], decoy = ["decoys"], bay = ["hangar"], tank = ["water", "oxygen", "waste", "greenhouse"]}
 ## what one hears: kind, loudness, pitch
 const NOISE := {reactor_dd = ["pump", -13., .7], reactor_ca = ["pump", -11., .5], reactor_sn = ["elec", -13., .6], gun_sn = ["elec", -15., .4], comms = ["fan", -16., 1.3], servers = ["fan", -9., 1.2], navcomp = ["fan", -12., .9], radar = ["elec", -18., 1.], switchgear = ["elec", -9., 1.], capacitors = ["elec", -11., .7], warpcoil = ["elec", -8., .5], warpfield = ["elec", -7., .35], aux_reactor = ["pump", -14., .6], reactor_ctl = ["fan", -17., .8], pumps = ["pump", -5., 1.], coolant = ["fan", -12., .5], water = ["water", -14., .8], oxygen = ["water", -13., 1.3],
 	greenhouse = ["water", -20., 1.6], waste = ["pump", -10., .8], laundry = ["pump", -11., 1.3], engine_ctl = ["pump", -7., .5], flywheel = ["pump", -8., 1.8], radiator = ["pump", -12., .7], nano = ["elec", -15., 1.6], workshop = ["fan", -13., 1.], decoys = ["elec", -16., .8], lasers = ["fan", -13., 1.5], galley = ["fan", -14., .8], pantry = ["fan", -9., .6], medbay = ["fan", -21., 1.], surgery = ["fan", -19., 1.2], hangar = ["fan", -13., .4], lounge = ["fan", -26., .6], shell_lift = ["pump", -9., .9], magazine = ["fan", -20., .5], missiles = ["pump", -15., .6], decon = ["fan", -14., 1.1]}
 ## what can break down in a room (game/sim/faults.cpp, same order): name in the plan, what happened, what it costs, what one does about it, spark or flame
-const FAULT := [["breaker", "차단기 떨어짐", "발전량 30% 감소", "차단기 올리기"], ["pump", "냉각 펌프 멈춤", "냉각 40% 감소", "펌프 다시 돌리기"], ["engine", "엔진 제어 고장", "추력 35% 감소", "제어 회로 바꾸기"], ["fire", "화재", "놔두면 탄약이 탑니다", "불 끄기"], ["loader", "장전기 걸림", "재장전이 세 배 느림", "장전기 풀기"], ["arc", "축전기 방전", "충전 40% 감소", "축전기 잇기"], ["sensor", "센서 고장", "조준과 탐지 절반", "센서 다시 맞추기"], ["server", "서버 멈춤", "부함장이 꺼짐", "서버 다시 켜기"], ["gun", "포 구동 고장", "조준과 충전이 느림", "구동부 고치기"]]
+const FAULT := [["breaker", "차단기 내려감", "발전량 30% 감소", "차단기 올리기"], ["pump", "냉각 펌프 멈춤", "냉각 40% 감소", "펌프 다시 돌리기"], ["engine", "엔진 제어 고장", "추력 35% 감소", "제어 회로 바꾸기"], ["fire", "화재", "방치하면 탄약 소실", "불 끄기"], ["loader", "장전기 걸림", "재장전 3배 지연", "장전기 풀기"], ["arc", "축전기 방전", "충전 40% 감소", "축전기 잇기"], ["sensor", "센서 고장", "조준·탐지 절반", "센서 다시 맞추기"], ["server", "서버 멈춤", "부함장이 꺼짐", "서버 다시 켜기"], ["gun", "포 구동 고장", "조준·충전 지연", "구동부 고치기"]]
 var fixing := -1; var fix_p := Vector3.ZERO; var fix_t := 0.; var blaze := {}
-var inside: Node; var glass := Glass.new(); var D := {}; var rooms := {}; var R := {}; var floors_of: Array = []; var sees: Array = []; var passage: Array = [null, null, null, null, null]; var bins: Array = [{}, {}, {}, {}, {}]; var leaf := {}; var place := "bridge"; var cell := FWD; var deck := 2; var towers := {}; var ways := {}; var duct := {}
+var crew: Crew; var inside: Node; var glass := Glass.new(); var D := {}; var rooms := {}; var R := {}; var floors_of: Array = []; var sees: Array = []; var passage: Array = [null, null, null, null, null]; var bins: Array = [{}, {}, {}, {}, {}]; var leaf := {}; var place := "bridge"; var cell := FWD; var deck := 2; var towers := {}; var ways := {}; var duct := {}
 var lifts := {}; var zones: Array = []; var said := ""; var said_t := 0.; var black := 0.; var then: Callable; var lit := {}; var noise := AudioStreamPlayer.new(); var noise_k := ""; var loops := {}; var rush := AudioStreamPlayer.new(); var spots: Array = []; var pick_t := 0.; var steams: Array = []; var pool: Array = []; var keep := 9; var hurts := {}; var mess := {}; var since := 0.
 
 func top() -> int: return int(D.low) + 1          ## deck number and floor number add up to this
@@ -53,13 +53,13 @@ func setup(i: Node) -> void:
 	for k in 1 if Gfx.lite else 4: var p: ReflectionProbe = Interior.probe_at(Vector3(0, 1.4, 0), Vector3(9, 3.2, 9)); p.blend_distance = 1.5; p.visible = false; add_child(p); inside.probes.append(p); pool.append({p = p, c = Vector3i(99, 0, 0)})
 	for k in 2 if Gfx.lite else 4: var s := SpotLight3D.new(); s.spot_range = 7.; s.spot_angle = 34; s.light_color = Color(1, .09, .04); s.light_energy = 0.; s.shadow_enabled = false; s.light_cull_mask = Room.LAY; add_child(s); spots.append(s)
 	for k in 3: steams.append(inside._puff(Vector3(0, -200, 0), Color(.75, .78, .8, .16), 26, 1.6, Vector3(0, -1, 0), 1.6, .5, false))
-	_deck(2)
+	crew = Crew.new(self); add_child(crew); _deck(2)
 
 # ------------------------------------------------------------------ reading and forgetting
 func _new(s: String, T: Transform3D) -> Room:
 	if rooms.has(s): return rooms[s]
 	if not Room.exists(s): return null
-	var r := Room.new(); r.origin = T; add_child(r); r.begin(inside, s); if R.has(s): r.dw = R[s].dw
+	var r := Room.new(); r.origin = T; add_child(r); r.begin(inside, s); r.used = since; if R.has(s): r.dw = R[s].dw
 	rooms[s] = r; return r
 func _deck(k: int) -> Room:
 	if k < 0 or k > 4: return null
@@ -77,8 +77,10 @@ func _bin(k: int, r: Room) -> void:                                    ## which 
 		var n: Node3D = r.P.get(d.piece); if n == null: continue
 		var q := {n = n, home = n.position, w = d.w, slug = d.slug, c = Vector2i(d.cell[0], d.cell[1]), back = d.back, way = Basis(Vector3.UP, deg_to_rad(TURN[d.side])) * Vector3.RIGHT}; B[q.c].doors.append(q); leaf["%d %s%s" % [k, d.slug, "_b" if d.back else ""]] = q
 	r.visible = true
+var shut := ""          # a lock whose pressure is not right yet: its door stays closed
 func _forget() -> void:
 	var L: Array = rooms.values().filter(func(r): return r.ready_ and not r.shown and r.slug != D.pre + "2" and not (Gfx.lean == false and r.by_cell)); if L.size() <= keep: return
+	for r in L: if R.has(r.slug) and R[r.slug].deck == deck and inside.pos.distance_to(R[r.slug].D) < 17.: r.used = since          # behind the door we stand at: not seen yet, but wanted
 	L.sort_custom(func(a, b): return a.used < b.used)
 	for r in L.slice(0, L.size() - keep):
 		if since - r.used < 8.: break
@@ -139,20 +141,20 @@ func stops(p: Vector3, y: float) -> bool:
 		for b in z.blocks: if q.x > b[0] - .28 and q.x < b[1] + .28 and q.z > b[2] - .28 and q.z < b[3] + .28 and (b.size() < 6 or h > b[4] and h < b[5]): return true
 		for o in z.get("posts", []): if Vector2(q.x - o[0], q.z - o[1]).length() < o[2] + .28: return true
 		if z.room and z.room.stops(q): return true
-	return false
+	return crew.stops(p, inside.pos)
 
 # ------------------------------------------------------------------ hands
 func _local() -> Array:
 	var r: Dictionary = R[place]; return [r.I * inside.pos, r.I.basis * Vector3(cos(inside.yaw), 0, -sin(inside.yaw))]
-func faults() -> Array: return inside.main.st.me.get("flt", []) if not inside.main.st.is_empty() else []
+func faults() -> Array: return inside.main.st.me.get("flt", []) if not inside.main.st.is_empty() and not inside.away() else []
 func fault_room(k: int) -> String: return D.fault.get(FAULT[k][0], "")
-func fault_word(f: Array) -> String: return "%s %s: %s" % [inside.map.title(fault_room(int(f[0]))) if fault_room(int(f[0])) else "", FAULT[int(f[0])][1], "%d초 뒤 탄약이 탑니다" % maxi(0, ceili(40. - f[2])) if int(f[0]) == 3 else FAULT[int(f[0])][2]]
+func fault_word(f: Array) -> String: return "%s %s: %s" % [inside.map.title(fault_room(int(f[0]))) if fault_room(int(f[0])) else "", FAULT[int(f[0])][1], "%d초 뒤 탄약 유폭" % maxi(0, ceili(40. - f[2])) if int(f[0]) == 3 else FAULT[int(f[0])][2]]
 func _mend(dt: float) -> void:                                        ## the captain's hands: once begun it goes on as long as one stays there
 	var F := faults().filter(func(f): return fault_room(int(f[0])) == place)
 	if fixing >= 0:
 		fix_t -= dt
 		if not F.any(func(f): return int(f[0]) == fixing): fixing = -1; inside.main.sfx.play("ding", -10)
-		elif inside.pos.distance_to(fix_p) > 1.4 or inside.seated: fixing = -1; inside.say("멈췄습니다. 가까이 서서 다시 E를 누르세요" if not Gfx.touch else "멈췄습니다. 가까이 서서 다시 누르세요")
+		elif inside.pos.distance_to(fix_p) > 1.4 or inside.seated: fixing = -1; inside.say("수리 중단. 다가가서 다시 E" if not Gfx.touch else "수리 중단. 다가가서 다시 누르기")
 		elif fix_t <= 0.: fix_t = .2; inside.main.net.send("fix %d" % fixing)
 		if fixing >= 0 and fmod(since, .9) < dt: inside.main.sfx.play("latch", -14, randf_range(.7, 1.3))
 	# flames or sparks in the room itself
@@ -168,16 +170,18 @@ func _mend(dt: float) -> void:                                        ## the cap
 func at_hand() -> Array:
 	if black > 0 or then.is_valid(): return []
 	for f in faults(): if fault_room(int(f[0])) == place: return ["fix", int(f[0]), FAULT[int(f[0])][3] + (" %d%%" % ((1. - f[1]) * 100) if fixing == int(f[0]) else "")]
+	if inside.hulk: var d: Array = inside.visit.at_hand(); if d.size(): return d
 	if place == "duct": var k: float = inside.pos.z; return ["leave", 0, "기어 나가기"] if k < .9 or k > DUCT_L - .9 else []
 	if lifts.has(place): return [] if lifts[place].go else ["lift", 0, "한 층 위로   1~5 층 고르기" if not Gfx.touch else "한 층 위로"]
 	if not rooms.has(place) or place == "wc" or not rooms[place].ready_ or not R.has(place): return []
 	var r: Room = rooms[place]; var l := _local(); var h: Array = r.A.get("hatch", []) if ways.has(place) else []
 	if h.size() and Room.exists("duct"): var d: Vector3 = Vector3(h[0], 0, h[2]) - l[0]; d.y = 0; if d.length() < 1.3 and l[1].dot(d.normalized()) > .5: return ["crawl", 0, "점검구로 들어가기: " + R[ways[place]].name]
-	return r.at_hand(l[0], l[1])
+	h = r.at_hand(l[0], l[1]); return inside.visit.at_hand() if h.is_empty() and inside.port else h
 func use() -> bool:
 	var h := at_hand(); if h.is_empty(): return false
 	match h[0]:
-		"fix": fixing = h[1]; fix_p = inside.pos; fix_t = 0.; inside.say(FAULT[fixing][3] + ": 끝날 때까지 가까이 서 계세요")
+		"loot", "home", "ashore": inside.visit.use(h)
+		"fix": fixing = h[1]; fix_p = inside.pos; fix_t = 0.; inside.say(FAULT[fixing][3] + ": 자리를 지키세요")
 		"lift": ride(4 if lifts[place].at == 0 else lifts[place].at - 1)
 		"crawl": var from := place; _through(func(): duct = {from = from, to = ways[from]}; _new("duct", DUCT); inside.pos = DUCT.origin + Vector3(0, 0, .6); inside.yaw = -PI / 2; inside.pitch = 0.)
 		"leave": var s: String = duct.from if inside.pos.z < DUCT_L / 2 else duct.to; _new(s, R[s].T); _through(func(): _emerge(s))
@@ -190,13 +194,13 @@ func _through(f: Callable) -> void: then = f; inside.main.sfx.play("latch", -8, 
 func ride(to: int) -> void:
 	if not lifts.has(place): return
 	var l: Dictionary = lifts[place]; if l.go or to == l.at or to < 0 or to > 4: return
-	if inside.white < .05: inside.say("정전: 계단을 쓰십시오"); return
+	if inside.white < .05: inside.say("정전. 승강기 정지"); return
 	l.goal = to; l.go = true; l.v = 0.; _deck(to); inside.main.sfx.play("latch", -12, 1.3)
 
 # ------------------------------------------------------------------ every frame
 func hurt_at(m: Dictionary, all: float) -> float:                       ## how badly this very place is damaged
 	if faults().any(func(f): return fault_room(int(f[0])) == place): all = maxf(all, .62); return all
-	if inside.force.has("hurt") or place in ["bridge", "deck", "wc", "duct"] or not R.has(place): return all
+	if inside.away() or inside.force.has("hurt") or place in ["bridge", "deck", "wc", "duct"] or not R.has(place): return all
 	var tot := 0.; var n := 0
 	for k in HURT: if place in HURT[k]: for i in m.mods.size(): if inside.main.net.design.mods[i].type == k: tot += m.mods[i][0]; n += 1
 	return clampf(maxf(all * .6, (1. - tot / n) * 1.1), 0, 1) if n else all * .8
@@ -224,7 +228,7 @@ func update(dt: float, m: Dictionary) -> void:
 	var near_ := 1.3 if D.bridge else 1.75
 	for s in rooms:
 		var r: Room = rooms[s]; if r.by_cell or not R.has(s) or not r.ready_: continue
-		var w: bool = R[s].deck == deck and p.distance_to(R[s].D) < near_ and not seated and place != "duct"; if w != r.want: r.want = w; inside.main.sfx.play("door", -9 if w else -13, 1.25 if r.dw < 1.2 else 1.)
+		var w: bool = R[s].deck == deck and p.distance_to(R[s].D) < near_ and not seated and place != "duct" and s != shut; if w != r.want: r.want = w; inside.main.sfx.play("door", -9 if w else -13, 1.25 if r.dw < 1.2 else 1.)
 		r.open = move_toward(r.open, float(w), dt * 2.4); _leaf("%d %s" % [R[s].deck, s], r.open)
 	for k in towers:
 		var t: Dictionary = towers[k]; var q: Room = rooms.get(_made(t))
@@ -234,13 +238,13 @@ func update(dt: float, m: Dictionary) -> void:
 				var l: Dictionary = lifts[k]
 				if l.go: w = false
 				elif l.at != d:
-					w = false; if inside.white > .05 and t.open[l.at] <= 0.: l.goal = d; l.go = true; l.v = 0.; inside.say("승강기를 부릅니다")
+					w = false; if inside.white > .05 and t.open[l.at] <= 0.: l.goal = d; l.go = true; l.v = 0.; inside.say("승강기 호출")
 			if t.kind == "lift" and p.y == lifts[k].y and place == k and not lifts[k].go: w = passage[d] != null and passage[d].ready_
 			if w != t.want[d]: t.want[d] = w; inside.main.sfx.play("door", -9 if w else -13, 1.15)
 			if t.open[d] > 0. or w: t.open[d] = move_toward(t.open[d], float(w), dt * 2.4); _leaf("%d %s" % [d, k], t.open[d])
 		if t.kind == "lift": _lift(k, dt)
 	if inside.wc: _leaf("2 wc", inside.wc.way_a()); _leaf("2 wc_b", inside.wc.way_b())
-	_see(p); _zones(p); _tend(dt, p, m, near); var gr: Room = rooms.get(place); glass.update(gr if gr and gr.ready_ else null)
+	_see(p); _zones(p); _tend(dt, p, m, near); var gr: Room = rooms.get(place); glass.update(gr if gr and gr.ready_ else null); crew.update(dt)
 func _leaf(k: String, o: float) -> void:
 	if not leaf.has(k): return
 	var q: Dictionary = leaf[k]; q.n.position = q.home + q.way * smoothstep(0, 1, o) * (q.w + .02)

@@ -2,6 +2,7 @@
 name TITAN
 cell 80
 size 102 29 29
+param hold 120
 param reactor_w 2e12
 param cap_j 4e13
 param engine_n 7e12

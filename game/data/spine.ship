@@ -3,6 +3,7 @@
 # shell = only the outer layer of the box
 name SPINE
 size 60 29 29
+param hold 15
 # structure
 box   hull      -        6  51 13 15 13 15 0
 box   hull      -        49 49 10 18 10 18 0

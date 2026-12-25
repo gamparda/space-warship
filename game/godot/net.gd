@@ -8,13 +8,18 @@ signal note(k: String, v: int)            # travelling
 signal refuse(op: String, why: String)
 signal ask(who: String, to: int)
 signal logbook(m: Dictionary)
+signal board(m: Dictionary)
+signal jobs(m: Dictionary)
+signal market(m: Dictionary); signal shipyard(m: Dictionary)
+signal peek(m: Dictionary)
+signal aboard(m: Dictionary)          # over to a dead ship
 signal refitted(c: int)
 const DELAY := .1
 var ws := WebSocketPeer.new()
 var design: Dictionary                     # our own ship
 var designs := {}                          # class -> design
 var cls := {}                              # ship id -> class
-var want_cls := 0                          # 0 cruiser, 1 titan, 2 destroyer, 3 sniper
+var want_cls := 0                          # 0 cruiser, 1 titan, 2 destroyer, 3 sniper, 4 carrier
 var want_opt: Array = []                   # refit of the cruiser
 var me := -1
 var snaps: Array[Dictionary] = []
@@ -73,10 +78,9 @@ func _looking(dt: float) -> void:
 		if m is Dictionary and m.get("t", "") == "design": _looked(m); return
 	if st == WebSocketPeer.STATE_CLOSED or _look_t > 8.: _looked({})
 
-const TITLE := ["design", "titan", "destroyer", "sniper"]
 static func prototype(c := 1) -> Dictionary:             ## a ship as delivered: the 8 km one with everything on board, the destroyer, the sniper
 	var key_ := "proto%d" % c; _may_run(server_exe())
-	if not _refits.has(key_) and alone(): _refits[key_] = JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % TITLE[c]))
+	if not _refits.has(key_) and alone(): _refits[key_] = JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % Fleet.TITLE[c]))
 	if not _refits.has(key_):
 		var o := []; if not FileAccess.file_exists(server_exe()) or OS.execute(server_exe(), ["--root", root_dir(), "--dump-class", str(c)], o) != 0: return {}
 		var d = JSON.parse_string(o[0]); if not d is Dictionary: return {}
@@ -89,11 +93,12 @@ func captain_key() -> String:                          ## under which our voyage
 	var c := ConfigFile.new(); c.load("user://captain.cfg"); key = str(c.get_value("captain", "key", ""))
 	if key.length() < 16: key = Crypto.new().generate_random_bytes(12).hex_encode(); c.set_value("captain", "key", key); c.save("user://captain.cfg")
 	return key
-func saved() -> Dictionary:                             ## the voyage we could go on with, if this computer keeps one
-	var f := FileAccess.open((OS.get_environment("SHIP_SAVES") if OS.get_environment("SHIP_SAVES") else root_dir().path_join("save")).path_join(captain_key() + ".sav"), FileAccess.READ); if not f or f.get_line() != "space-warship 1": return {}
+var unbound := false                              # a voyage with everything open; else a career, kept under a name of its own
+func saved(career := true) -> Dictionary:                             ## the voyage we could go on with, if this computer keeps one
+	var f := FileAccess.open((OS.get_environment("SHIP_SAVES") if OS.get_environment("SHIP_SAVES") else root_dir().path_join("save")).path_join(captain_key() + ("c" if career else "") + ".sav"), FileAccess.READ); if not f or f.get_line() != "space-warship 1": return {}
 	var o := {}
-	while not f.eof_reached(): var w := f.get_line().split(" "); if w[0] in ["at", "ship", "been"]: o[w[0]] = w
-	return {sys = int(o.at[1]), cls = int(o.ship[2]) if int(o.ship[1]) == 2 else int(o.ship[1]), been = o.been.size() - 1} if o.has("at") and o.has("ship") and o.has("been") else {}
+	while not f.eof_reached(): var w := f.get_line().split(" "); if w[0] in ["at", "ship", "been", "purse"]: o[w[0]] = w
+	return {sys = int(o.at[1]), cls = int(o.ship[2]) if int(o.ship[1]) == 2 else int(o.ship[1]), been = o.been.size() - 1, cr = int(o.purse[1]) if o.has("purse") else 0} if o.has("at") and o.has("ship") and o.has("been") else {}
 
 func _dial() -> void:
 	ws = WebSocketPeer.new(); ws.inbound_buffer_size = 8 << 20; ws.max_queued_packets = 4096; ws.connect_to_url(_url)
@@ -107,14 +112,14 @@ func _process(dt: float) -> void:
 	ws.poll()
 	match ws.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
-			if not open: open = true; for x in (["pass " + word] if word and not server_pid > 0 else []) + ["delta"] + (["key " + captain_key(), "voyage " + voyage] if voyage else []) + ["class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
+			if not open: open = true; for x in (["pass " + word] if word and not server_pid > 0 else []) + ["delta"] + (["key " + captain_key() + ("" if unbound else "c"), "voyage " + voyage] + ([] if unbound else ["yard 1"]) if voyage else []) + ["class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
 			while ws.get_available_packet_count() > 0: _take(JSON.parse_string(ws.get_packet().get_string_from_utf8()))
 		WebSocketPeer.STATE_CLOSED:
-			if open: open = false; _on = false; lost.emit("서버 연결이 끊겼습니다"); return
+			if open: open = false; _on = false; lost.emit("서버 연결 끊김"); return
 			_t += dt
 			if _t > .4:
 				_t = 0; _tries += 1
-				if _tries > 12: _on = false; lost.emit("서버에 접속하지 못했습니다")
+				if _tries > 12: _on = false; lost.emit("서버 접속 실패")
 				else: _dial()
 	var T := now() - DELAY
 	while _q.size() and _q[0].at <= T: event.emit(_q.pop_front())
@@ -160,16 +165,22 @@ func _take(m) -> void:
 		"hello": me = int(m.i)
 		"n": note.emit(m.k, int(m.v))
 		"no":
-			if m.w == "pass": open = false; _on = false; ws.close(); lost.emit("서버 암호가 맞지 않습니다")
+			if m.w == "pass": open = false; _on = false; ws.close(); lost.emit("서버 암호 불일치")
 			else: refuse.emit(m.k, m.w)
 		"ask": ask.emit(m.n, int(m.i))
 		"log": logbook.emit(m)
+		"board": board.emit(m)
+		"jobs": jobs.emit(m)
+		"market": market.emit(m)
+		"yard": shipyard.emit(m)
+		"peek": peek.emit(m)
+		"aboard": aboard.emit(m)
 		"refit": swap = int(m.c)
 		"xo": report.emit(int(m.k), int(m.v))
 		"e": m.f = int(m.f); m.o = int(m.o); m.m = int(m.m); _q.append(m)
 
 func design_of(id: int) -> Dictionary: return designs.get(cls.get(id, -1), design)
-func kind(c: int) -> int: return ShipView.kind_of(designs.get(c, {}))          ## which hull: 0 cruiser, 1 the 8 km ship, 2 destroyer, 3 sniper
+func kind(c: int) -> int: return ShipView.kind_of(designs.get(c, {}))          ## which hull: 0 cruiser, 1 the 8 km ship, 2 destroyer, 3 sniper, 4 carrier
 func is_big(c: int) -> bool: return int(designs.get(c, {}).get("k", 0)) == 1
 func has(what: String) -> bool: return bool(design.get("has", {}).get(what, 0))
 func last() -> Dictionary: return snaps[-1] if snaps.size() else {}
@@ -196,7 +207,7 @@ func state() -> Dictionary:
 			if t.has("q") and o.has("q"): u.rot = gq(o.q).slerp(u.rot, q)
 			if t.has("tur") and o.has("tur"): u.tur0 = o.tur
 		tr.append(u)
-	m.tur0 = a.me.tur; m.k = q; var R := {me = m, trk = tr, pr = b.pr, ms = b.ms, la = b.la, ph = b.ph, o = b.me.p, dt = T - b.at}
+	m.tur0 = a.me.tur; m.k = q; var R := {me = m, trk = tr, pr = b.pr, ms = b.ms, cr = b.get("cr", []), la = b.la, ph = b.ph, o = b.me.p, dt = T - b.at}
 	if b.has("nav"):                          # where we are in the system, 64-bit
 		var v: Dictionary = b.nav.duplicate(); var u: Dictionary = a.get("nav", b.nav); if u.z != v.z or u.sy != v.sy: u = v
 		var f: float = k if u.sy == v.sy else 1.; var pa: Array = a.me.p if u == a.get("nav") else b.me.p; v.at = range(3).map(func(j): return lerpf(u.o[j] + pa[j], v.o[j] + b.me.p[j], f))

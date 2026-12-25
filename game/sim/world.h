@@ -4,6 +4,7 @@
 #include <deque>
 #include <unordered_map>
 #include "ship.h"
+#include "dock.h"
 
 constexpr double DT = 1.0 / 60;
 constexpr double G0 = 9.80665;
@@ -23,6 +24,7 @@ struct Input {
     bool weaponsFree = false;
     int target = -1;
     int part = -1;              // module index on the target
+    int wing = 0;               // the craft of a carrier: 0 at home 1 attack 2 guard the ship 3 half and half
     bool field = false, inertia = false, nano = false, oracle = false, jam = false, eject = false, torpedo = false;     // the last two are one-off orders     // end-tier systems
 };
 
@@ -45,7 +47,7 @@ struct Turret { int module; double az = 0, el = 0, charge = 0; bool onTarget = f
 struct HitRecord { uint64_t tick; int shooter; V3 entry, exit; std::vector<int> cells; int spinal; };   // for X-ray replay
 
 struct Ship {
-    int id; std::string name; bool bot = false;
+    int id; std::string name; bool bot = false, truce = false, wanted = false;      // truce: holds its fire and only waits; wanted: neither runs nor gives up
     Hull hull;
     V3 pos, vel, w; Q4 q;       // pos = grid centre; w in body axes
     V3 acc;                     // last tick, world
@@ -53,6 +55,7 @@ struct Ship {
     Input in;
     double throttle = 0, energy = 0, retro = 0;      // retro: how hard the forward nozzles burn, 0..1
     double push = 1;                                  // the drive helps the engines where nobody is fighting; 1 in battle
+    std::shared_ptr<Dock> dk;                         // coming alongside a harbour, or made fast to it (dock.cpp)
     double steer() const { return spec().steer * (spinalReq ? 1.5 : 1); }   // deg; once charging the field reaches further, so a crossing target is not lost
     double spool = 0, blackout = 0; bool spinalReq = false;
     int ammo = 0;
@@ -80,6 +83,7 @@ struct Ship {
     // inertia store: turn like a cruiser now, pay the debt later
     double debt = 0;
     double dashT = 0, dashCd = 0;                     // the drives far beyond their rating: seconds left, seconds until the next one
+    double puffT = 0, puffCd = 0, purgeT = 0, purgeCd = 0, backCd = 0; V3 puffV; bool flakHold = false;      // things bought at a dockyard: running, and seconds until the next time
     // what a broken part does next
     double fuse = 0, ventT = 0; int fuseM = -1, ventM = -1;
     // nano foundry
@@ -87,12 +91,14 @@ struct Ship {
     // phantom fleet
     int phantomOf = -1; double phantomCd = 0, ttl = 0, ttl0 = 75; bool phantomReq = false; V3 drift;
     // first officer (officer.cpp)
-    enum XO { XField, XInertia, XNano, XOracle, XJam, XRadar, XGuns, XTarget, XHelm, XThrottle, XPhantom, XMissile, XTorp, XDash, XCount };
+    enum XO { XField, XInertia, XNano, XOracle, XJam, XRadar, XGuns, XTarget, XHelm, XThrottle, XPhantom, XMissile, XTorp, XDash, XWing, XCount };
     bool xo = false, xoHurt = false; int xoMine = 0, xoPick = -1; double xoThr = -1, xoCalm = 99;      // xoMine: switches it turned on; xoThr: ordered throttle, kept during a dodge
     std::array<double, XCount> xoHand{}, xoWait{}; std::vector<std::pair<int, int>> xoSay;            // when the captain last did it by hand; reports to the captain
     // faults in the rooms (faults.cpp)
     struct Broken { int kind; double left, age; }; std::vector<Broken> faults; double faultT = 0, fixT = 0; int fix = -1;      // fix, fixT: what the captain is working on with their own hands
     double fit(int fault, double hurt) const;         // hurt while that fault lasts, otherwise 1
+    // the craft of a carrier (craft.cpp)
+    int ready = 0, bay = 0, sent = 0; std::vector<double> rearm; double launchT = 0, buildT = 0;       // ready: armed and on board; rearm: seconds each of the others still needs
     const Spec& spec() const { return hull.d->spec; }
     double h() const { return heat / spec().heat_j; }
     bool draw(double watts);                          // take power for one tick; half of it ends up as heat
@@ -106,14 +112,18 @@ struct Ship {
     V3 bow() const { return rot(q, {1, 0, 0}); }
 };
 
-struct Slug { uint32_t id; int owner; V3 pos, vel; double energy, age = 0; int spinal = 0; bool bent = false; double push = 0; };   // spinal: 0 light 1 spinal 2 missile 3 heavy 4 torpedo
-struct Missile { uint32_t id; int owner, target; V3 pos, vel, acc, off; double hp = 60, age = 0, dv = 8000, dmg = 500; int burners = 0; double weave = 0; bool torp = false, lost = false, bent = false; };
+struct Slug { uint32_t id; int owner; V3 pos, vel; double energy, age = 0; int spinal = 0; bool bent = false; double push = 0; int skip = -1; };   // skip: the ship it already went through; spinal: 0 light 1 spinal 2 missile 3 heavy 4 torpedo
+struct Missile { uint32_t id; int owner, target; V3 pos, vel, acc, off; double hp = 60, age = 0, dv = 8000, dmg = 500; int burners = 0; double weave = 0; bool torp = false, lost = false, bent = false, sham = false, cold = false; };      // sham: a false torpedo; cold: engine off, hard to see
+struct Craft {                  // one of them outside
+    enum State { Launch, Fly, Home };
+    uint32_t id = 0; int owner = -1, state = Launch, slot = 0; V3 at, pos, vel, acc, dir, off; double hp = 1, fuel = 0, age = 0, weave = 0, away = 0, gun = 0, home = 0; int missiles = 2, shells = 60; uint32_t shot = 0;      // at: its bay; shot: what its laser burns this tick
+};
 struct Threat { V3 at; double t; int kind; };
 struct Danger { int kind, from; double t; V3 dir; int part = -1, count = 1; };     // kind 0 spinal gun charging at us, 1 its slug on the way, 2 torpedoes
 
 struct Event {
-    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock, Fault, Mended, Burnt } type;
-    uint64_t tick; int from, to; int module = -1; int count = 0; V3 a, b; int spinal = 0;
+    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock, Fault, Mended, Burnt, Scramble, CraftLost } type;
+    uint64_t tick; int from, to; int module = -1; int count = 0; V3 a, b; int spinal = 0; V3 dir;          // dir: a hit, where it came from as the ship lies
 };
 
 class World {
@@ -141,6 +151,7 @@ public:
     void shear(Ship&, double share); void gash(Ship&, double over); void rip(Ship&, double dmg);                                       // the hull itself gives way somewhere
     void fault(Ship&, V3 a, V3 b, int killed, double extra = 0); void tend(Ship&);     // rooms along the way of a shot
     void crash(Ship&);
+    int flying(const Ship&) const; void recall(Ship&); Ship* quarry(Ship&);
     void kill(Ship& s, int from);                                      // checks whether the command deck is gone
     int* ids = &nextId;                                                // several places share one count, so that a number always means the same ship
     bool lead(const Ship& s, const Track& t, V3 aimOffset, double muzzle, V3 from, V3& dir, double& tof) const;
@@ -149,11 +160,12 @@ public:
     std::vector<std::unique_ptr<Ship>> ships;
     std::vector<Slug> slugs;
     std::vector<Missile> missiles;
+    std::vector<Craft> crafts;
     std::vector<Event> events;      // produced by the last step()
     uint64_t tick = 0;
     Rng rng;
 private:
-    void officer(Ship&); void think(Ship&); void raid(Ship&, const Track&); void snipe(Ship&, const Track&); void sense(Ship&); void fly(Ship&); void gunnery(Ship&);
+    void officer(Ship&); void think(Ship&); void raid(Ship&, const Track&); void snipe(Ship&, const Track&); void herd(Ship&, const Track&); void launchCraft(Ship&); void moveCraft(); void sense(Ship&); void fly(Ship&); void gunnery(Ship&);
     void systems(Ship&); void defend(Ship&); void grow(Ship&); void spawnPhantoms(); void moveMissiles(); void assign(Ship&); void jump(Ship&); void shock(const Missile&, V3 at, int direct); void bend(Slug&);
     void moveSlugs(const std::vector<std::pair<V3, Q4>>& before);
     // What a weapon built to break an 8 km ship (param over) leaves behind in a small one: it goes in one side and out of the other.

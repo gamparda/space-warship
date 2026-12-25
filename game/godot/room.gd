@@ -84,7 +84,7 @@ func _make(scene: PackedScene, light: Texture2D) -> void:
 		for i in n.mesh.get_surface_count():
 			var q := String(n.mesh.surface_get_material(i).resource_name); var x: Material
 			if q == "void":
-				x = _void()
+				x = _void(true)
 			elif k in clear: x = glass(Color(.30, .52, .58, .34) if k == "Water" else Color(.75, .9, .95, .10))
 			else: if not L.has(q): L[q] = mat(q, light, lamps)
 			if x == null: x = L[q]
@@ -142,9 +142,12 @@ func _shade() -> void:                                                  ## an ou
 			if not Q.any(func(o): return o != q and o[1 - z].distance_to(q[z]) < 2.6): put.call(q[z], q[z] + e / .3 * (4. if z else -4.), -.2, top)
 	var o := MeshInstance3D.new(); o.mesh = st.commit(); o.material_override = _void(); o.layers = LAY | 1; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; add_child(o); shade = o
 static func v3_(a) -> Vector3: return Vector3(a[0], a[1], a[2])
-static func _void() -> Material:                                       ## what lies behind the joints of the panels
-	if not glass_m.has("void"): var m := StandardMaterial3D.new(); m.albedo_color = Color.BLACK; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.cull_mode = BaseMaterial3D.CULL_DISABLED; glass_m["void"] = m
-	return glass_m["void"]
+static func _void(room := false) -> Material:                          ## what lies behind the joints of the panels. room: from behind it gives way to a painted wall that shares its place
+	var k := "void1" if room else "void"
+	if not glass_m.has(k):
+		if room: var s := ShaderMaterial.new(); s.shader = load("res://shaders/void.gdshader"); glass_m[k] = s
+		else: var m := StandardMaterial3D.new(); m.albedo_color = Color.BLACK; m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.cull_mode = BaseMaterial3D.CULL_DISABLED; glass_m[k] = m
+	return glass_m[k]
 func _screen(q: Dictionary) -> void: var n: MeshInstance3D = inside.screen(q, self); n.layers = LAY; screens.append(n)
 func _taps() -> void:
 	var fm := ShaderMaterial.new(); fm.shader = load("res://shaders/flow.gdshader"); fm.set_shader_parameter("tex", load("res://textures/detail.png"))

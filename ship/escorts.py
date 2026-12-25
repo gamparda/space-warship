@@ -164,3 +164,85 @@ def longbow(K, coll, root):
     nozzle(K, g, -293, 0, 0, 27, 56)
     for a in A8[1::2]:
         p = face(a, 37, 0); nozzle(K, g, -291, p.y, p.z, 9.5, 24)
+
+
+def quiver(K, coll, root):
+    """QUIVER 1500 m carrier: six open tunnels bundled round a tall keel, three to a side; craft leave at the bow and come home at the stern."""
+    g = 'S'; HX = [30 + 60 * i for i in range(6)]
+    hexa = lambda x, y, z, r: [(x, y + r * math.cos(math.radians(a)), z + r * math.sin(math.radians(a))) for a in HX]
+    # ---- the keel: a blade standing upright, from the ram to the drives
+    kl = lambda w, a, b: [(-w * .45, a), (w * .45, a), (w, a + (b - a) * .16), (w, b - (b - a) * .16), (w * .45, b), (-w * .45, b), (-w, b - (b - a) * .16), (-w, a + (b - a) * .16)]
+    st = [(740, 5, -26, 40), (690, 11, -58, 78), (560, 19, -104, 122), (380, 25, -140, 156), (120, 28, -158, 172), (-160, 30, -166, 176), (-430, 30, -160, 168), (-520, 28, -140, 146)]
+    shell(K, g, [(x, kl(w, a, b)) for x, w, a, b in st], size=(18, 62), t=1.3, gap=.9, skip=.05, alt=('armor2', .17), cut=.2)
+    for i, x in enumerate((655, 610, 500, 455)):                                 # sensor slits and markings on the bow
+        for s in (1, -1): K.box(g, 'accent' if i > 1 else 'dark', (x, (13.6 + (690 - x) * .062 + .6) * s, 8), (7, 2.6, 74 if i > 1 else 40))
+    for s in (1, -1):
+        for z in (-122, 134): K.pipe(g, 'copper' if z < 0 else 'rubber', [(430, 25.5 * s, z * .92), (100, 30.4 * s, z), (-420, 32 * s, z)], 1.8, 8, 4)
+    # ---- the tunnels
+    for s in (1, -1):
+        for k, (z, x0, x1) in enumerate(((94, 430, -350), (0, 545, -430), (-94, 430, -350))):
+            y = 86 * s; n = 9 if k == 1 else 7; L = (x0 - x1) / n
+            K.tube(g, 'hull', (x1 + 4, y, z), (x0 - 4, y, z), 42.4, 39.4, 6, phase=math.pi / 6)
+            for i in range(n):                                                   # armoured sections with a gap where the frames show
+                a, b = x0 - i * L - (7 if i else 3), x0 - (i + 1) * L + 7; R = [(a, 47.5), (a - 6, 50), (b + 6, 50), (b, 47.5)]
+                for (p, r), (q, t) in zip(R, R[1:]):
+                    A, B = hexa(p, y, z, r), hexa(q, y, z, t); K.loft(g, 'hull', [hexa(p, y, z, r - 5), A, B, hexa(q, y, z, t - 5)], caps=False)
+                    if p - q < 10: continue
+                    for j in range(6):
+                        m = (j + 1) % 6; Q = tuple(V(v) for v in (A[j], B[j], B[m], A[m]))
+                        if HX[j] + 30 == (180 if s > 0 else 360): continue        # the side towards the keel
+                        K.plates(g, Q, V(((p + q) / 2, y, z)), 'armor', 1.2, .8, (15, 44), skip=.05, bolts=0, extras=0, cut=.22, alt=('armor2', .18))
+                K.tube(g, 'steel', (b - 12, y, z), (b - 2, y, z), 45.4, 39, 6, phase=math.pi / 6)
+                for j in range(6): K.box(g, 'dark', face(60 * j, 43.4, b - 7) + V((0, y, z)), (15, 15, 3.4), frot(60 * j))
+            for x, d in ((x0, 1), (x1, -1)):                                     # the mouths: a heavy lip, warning paint, guide lights
+                K.tube(g, 'armor2', (x - 9 * d, y, z), (x + 5 * d, y, z), 53, 40.4, 6, phase=math.pi / 6); K.tube(g, 'hazard' if d > 0 else 'accent', (x + 4 * d, y, z), (x + 6.4 * d, y, z), 50.6, 42.4, 6, phase=math.pi / 6)
+                for j in range(6): K.box(g, 'drive' if d > 0 else 'lamp', face(60 * j, 41.4, x + 6.6 * d) + V((0, y, z)), (1.4, 24, 1.2), frot(60 * j))
+            for i in range(int((x0 - x1) / 38)):                                  # inside: ribs, strips of light, the rail the craft ride
+                x = x0 - 20 - i * 38; K.tube(g, 'dark', (x - 2, y, z), (x + 2, y, z), 39.6, 36.4, 6, phase=math.pi / 6)
+                for j in (1, 2, 4, 5): K.box(g, 'lamp' if i % 4 else 'drive', face(60 * j, 33.3, x - 19) + V((0, y, z)), (26, 2.4, 1.2), frot(60 * j))
+            for u in (1, -1): K.box(g, 'copper', ((x0 + x1) / 2, y + 5 * u, z - 32.6), (x0 - x1 - 20, 1.6, 2.2))
+            K.box(g, 'armor2', ((x0 + x1) / 2, y, z - 34.4), (x0 - x1 - 16, 26, 2.4))
+            for x in (x0 - 110, 60, x1 + 90): K.box(g, 'armor2', (x, 34 * s, z), (58, 26, 44), taper=(.86, .8)); K.box(g, 'dark', (x, 36 * s, z), (40, 14, 52))
+        for z in (47, -47):                                                       # struts and lifts between one tunnel and the next
+            for x in (330, 170, 10, -150, -290): K.box(g, 'armor2', (x, 98 * s, z), (30, 26, 14)); K.box(g, 'dark', (x, 118 * s, z), (18, 6, 30)); K.cyl(g, 'steel', (x + 26, 112 * s, z - 14), (x + 26, 112 * s, z + 14), 2.6, None, 10)
+    # ---- the island: bridge and flight control on the ridge, sensors under the keel
+    for u, H in ((1, 176), (-1, -166)):
+        T = lambda w, h: [(-w, H - 6 * u), (w, H - 6 * u), (w * .7, H + h * u), (-w * .7, H + h * u)]
+        shell(K, g, [(-40, T(12, 8)), (-66, T(23, 30 if u > 0 else 16)), (-170, T(25, 34 if u > 0 else 18)), (-214, T(17, 12))], size=(8, 24), t=.9, gap=.5, alt=('armor2', .3))
+    for (x0, x1, w, h0, h1) in ((-78, -160, 15, 208, 226), (-86, -146, 11, 226, 240)):
+        shell(K, g, [(x0, [(-w * .8, h0), (w * .8, h0), (w * .7, h1), (-w * .7, h1)]), (x0 - 7, [(-w, h0), (w, h0), (w * .9, h1), (-w * .9, h1)]), (x1, [(-w, h0), (w, h0), (w * .9, h1), (-w * .9, h1)])], size=(6, 18), t=.7, gap=.4, alt=('armor2', .3))
+        K.box(g, 'glass', (x0 - 1.4, 0, (h0 + h1) / 2 + 1), (5, w * 1.7, (h1 - h0) * .36))
+        for s in (1, -1): K.box(g, 'glass', ((x0 + x1) / 2 + 12, (w - .1) * s, (h0 + h1) / 2 + 1), ((x0 - x1) * .5, 1.6, (h1 - h0) * .3))
+    for x, h in ((-120, 300), (-134, 276), (-104, 270)): K.cyl(g, 'dark', (x, 0, 238), (x - 6, 0, h), 1.7, .5, 10); K.box(g, 'armor2', (x - 2, 0, 252), (2.4, 20, 2)); K.cyl(g, 'red', (x - 6, 0, h), (x - 6.2, 0, h + 1.6), 1.2, None, 8)
+    for s in (1, -1): K.cyl(g, 'white', (-184, 12 * s, 204), (-190, 12 * s, 214), 9, 6, 28); K.cyl(g, 'white', (-120, 13 * s, -184), (-120, 13 * s, -196), 10, 6, 28)
+    for u in (1, -1):
+        for x, d in ((250, 166 if u > 0 else 150), (-300, 173 if u > 0 else 164)): fbox(K, g, 'armor2', 90 * u, d, x, 0, .8, (44, 26, 7), taper=(.9, .85))
+    for a, s in ((0, 1), (180, -1)):
+        for z in (-70, 60, 118): ports(K, g, a, 30.6, -420, 380, (z * s, (z + 9) * s), 13, .5)
+    # ---- the drive block
+    ob = lambda w, h, c=.62: [(w, -h * c), (w, h * c), (w * c, h), (-w * c, h), (-w, h * c), (-w, -h * c), (-w * c, -h), (w * c, -h)]
+    shell(K, g, [(-450, ob(34, 120)), (-474, ob(74, 142)), (-620, ob(80, 150)), (-642, ob(66, 134))], size=(18, 48), t=1.3, gap=.8, skip=.1, alt=('armor2', .24))
+    shell(K, g, [(-644, ob(70, 140)), (-652, ob(84, 158)), (-684, ob(84, 158)), (-694, ob(74, 146))], mat='armor2', size=(14, 44), t=1.6, gap=.8, alt=('accent', .1))
+    for s in (1, -1):
+        for z in (-92, 0, 92): nozzle(K, g, -694, 42 * s, z, 34 if z else 38, 62)
+        for z in (-46, 46): nozzle(K, g, -694, 6 * s + 62 * s, z, 9, 22)
+        for a0, z in ((0, 0),): radiator(K, g, 0 if s > 0 else 180, 84, 214, -668, -482, sweep=54, n=8, taper=.6)
+        fbox(K, g, 'accent', 0 if s > 0 else 180, 80, -500, 0, 1.6, (9, 170, 2.4))
+    for a in (62, 118, 242, 298): radiator(K, g, a, 150, 250, -664, -500, sweep=60, n=6, taper=.55)
+    for x, d in ((640, 17), (-560, 81)):
+        for a in (0, 180): rcs(K, g, a, d, x, 3.4)
+    for x, d in ((560, 122), (-560, 150)): rcs(K, g, 90, d, x, 3.4); rcs(K, g, 270, d - (18 if x > 0 else 0), x, 3.4)
+
+
+def kestrel(K, coll, root):
+    """KESTREL, the craft a carrier throws: 16 m, no crew, one gun, two small missiles."""
+    g = 'S'; bd = lambda w, a, b: [(-w * .5, a), (w * .5, a), (w, (a + b) / 2 - .1), (w * .55, b), (-w * .55, b), (-w, (a + b) / 2 - .1)]
+    shell(K, g, [(9.2, bd(.16, -.14, .1)), (6.4, bd(.7, -.5, .42)), (2., bd(1.25, -.85, .95)), (-3.4, bd(1.5, -.95, 1.1)), (-5.6, bd(1.3, -.8, .9))], size=(.9, 2.6), t=.05, gap=.035, alt=('armor2', .2), cut=.2)
+    K.box(g, 'glass', (4.6, 0, .62), (2.2, .62, .3), taper=(.6, .5)); K.cyl(g, 'dark', (4, 0, -.72), (9.8, 0, -.62), .16, .13, 14); K.tube(g, 'steel', (9.4, 0, -.62), (9.9, 0, -.62), .22, .1, 14)
+    for s in (1, -1):
+        K.loft(g, 'armor', [[(2.2, 1.0 * s, -.12), (-4.2, 1.3 * s, -.14), (-4.2, 1.3 * s, .14), (2.2, 1.0 * s, .12)], [(-3.2, 5.6 * s, -.55), (-5.4, 5.6 * s, -.55), (-5.4, 5.6 * s, -.45), (-3.2, 5.6 * s, -.45)]])
+        K.loft(g, 'accent', [[(2.3, 1.0 * s, -.14), (1.5, 1.05 * s, -.15), (1.5, 1.05 * s, .15), (2.3, 1.0 * s, .14)], [(-3.1, 5.62 * s, -.57), (-3.6, 5.62 * s, -.57), (-3.6, 5.62 * s, -.43), (-3.1, 5.62 * s, -.43)]])
+        K.loft(g, 'armor2', [[(-2.6, 1.0 * s, .7), (-5.6, 1.0 * s, .7), (-5.6, 1.2 * s, .7), (-2.6, 1.2 * s, .7)], [(-5., 2.2 * s, 3.), (-6.6, 2.2 * s, 3.), (-6.6, 2.3 * s, 3.), (-5., 2.3 * s, 3.)]])
+        K.cyl(g, 'white', (-3.2, 3.2 * s, -.62), (1.1, 3.2 * s, -.62), .2, None, 14); K.cyl(g, 'red', (1.1, 3.2 * s, -.62), (1.7, 3.2 * s, -.62), .2, .03, 14); K.box(g, 'dark', (-1, 3.2 * s, -.42), (1.2, .12, .3))
+        K.cyl(g, 'red' if s > 0 else 'lamp', (-4.3, 5.62 * s, -.5), (-4.9, 5.62 * s, -.5), .09, None, 8)
+        turned(K, g, (0, .78 * s, 0), [(-3., .3, 'armor2'), (-3.6, .82, 'armor2'), (-6.2, .86, 'dark'), (-7.2, .66, 'dark'), (-7.25, .5, 'drive'), (-7., .1, None)], 24)

@@ -1,12 +1,13 @@
 """The small launcher and the packs it fetches.  python -I game/tools/launcher/build.py android|windows|linux OUT [--linux SERVER] [--url URL] [--launcher-only]
 OUT/launcher: what people install once. OUT/data: what is put on the release `data`; a pack's name holds its checksum, so only what changed is new, and the list (PLATFORM.json) goes up last.
-The launcher can only start packs made with the same project settings and Godot version (`shell`); when those change people have to fetch a new launcher."""
+The launcher can only start packs made with the same project settings and Godot version (`shell`); when those change the launcher first replaces itself.
+A launcher is only made anew when something in it changed (--fresh: always). The list names the newest one, and from 2026-12-26 on every launcher fetches it by itself."""
 import gzip, hashlib, json, os, shutil, subprocess, sys, tarfile, time, zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 L = Path(__file__).resolve().parent; G = L.parents[1] / 'godot'; T = Path(os.environ.get('ANDROID_TOOLS', Path.home() / 'godot-android')); K = sys.argv[1]; OUT = Path(sys.argv[2]).resolve(); assert K in ('android', 'windows', 'linux')
 opt = lambda k, d='': sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
-REPO = 'https://github.com/gamparda/space-warship/releases/'; URL = opt('--url', REPO + 'download/data/'); godot = shutil.which('godot'); CONTRACT = 1; t = time.time()
+ver = int(time.time() // 60 - 29_000_000); REPO = 'https://github.com/gamparda/space-warship/releases/'; URL = opt('--url', REPO + 'download/data/'); godot = shutil.which('godot'); CONTRACT = 1; t = time.time()
 def wipe(p):          # the names of baked shaders are longer than Windows takes without this prefix
     if p.exists(): shutil.rmtree(('\\\\?\\' if os.name == 'nt' else '') + str(p.resolve()))
 def run(*c, **k):
@@ -50,25 +51,35 @@ if '--launcher-only' not in sys.argv:
     print('packs %d, %.0f MB on the disk, %.0f MB to fetch, %.0f s' % (len(packs), sum(p['size'] for p in packs) / 1e6, sum(p['gz'] for p in packs) / 1e6, time.time() - t))
 
 # ---- the launcher itself: a tiny project with the game's settings
-P = W / 'shell'; wipe(P); P.mkdir(); H = L.parent / K; A = L.parent / 'android'
-for f in (L / 'launcher.gd', L / 'launcher.tscn', L / 'back.jpg', G / 'fonts/NotoSansKR.ttf', *A.glob('icon_*.png')): shutil.copy(f, P)
+P = W / 'shell'; H = L.parent / K; A = L.parent / 'android'; R = OUT / 'launcher'; R.mkdir(parents=True, exist_ok=True); D = OUT / 'data'; D.mkdir(parents=True, exist_ok=True); note = R / (K + '.json')
+parts = [L / 'launcher.gd', L / 'launcher.tscn', L / 'back.jpg', L / 'build.py', G / 'self_up.gd', H / 'presets.cfg', *sorted(A.glob('icon_*.png'))] + ([L / 'setup.cs', L / 'setup.py'] if K == 'windows' else [L / 'deb.py'] if K == 'linux' else [])
+KEY = hashlib.sha256(b''.join(f.read_bytes().replace(b'\r', b'') for f in parts) + (SHELL + URL).encode()).hexdigest()[:16]
+def tell():          # the list names the newest launcher
+    f = D / (K + '.json')
+    if f.exists(): j = json.loads(f.read_text('utf8')); j['launcher'] = json.loads(note.read_text('utf8'))['is']; f.write_text(json.dumps(j, indent=1), 'utf8')
+if note.exists() and '--fresh' not in sys.argv:
+    q = json.loads(note.read_text('utf8'))
+    if q['key'] == KEY and (D / (q['is']['file'] + '.gz')).exists(): tell(); print('the launcher has not changed since', q['is']['ver']); sys.exit()
+wipe(P); P.mkdir()
+for f in (L / 'launcher.gd', L / 'launcher.tscn', L / 'back.jpg', G / 'self_up.gd', G / 'fonts/NotoSansKR.ttf', *A.glob('icon_*.png')): shutil.copy(f, P)
 s = (G / 'project.godot').read_text('utf8').replace('res://main.tscn', 'res://launcher.tscn').replace('[display]', 'config/icon="res://icon_192.png"\n\n[display]', 1); assert 'launcher.tscn' in s
 if K == 'android': s = s.replace('import_etc2_astc=true', 'import_etc2_astc=true\ntextures/vram_compression/import_s3tc_bptc=false')
 else: s = s.replace('import_etc2_astc=true', 'import_etc2_astc=false')
-(P / 'project.godot').write_text(s, 'utf8'); (P / 'launcher.json').write_text(json.dumps(dict(url=URL, list=K + '.json', shell=SHELL, page=REPO)), 'utf8')
+(P / 'project.godot').write_text(s, 'utf8'); (P / 'launcher.json').write_text(json.dumps(dict(url=URL, list=K + '.json', shell=SHELL, page=REPO, ver=ver)), 'utf8')
 name = time.strftime('%Y.%m.%d'); num = '.'.join(str(int(x)) for x in name.split('.')); key = T / 'test.keystore'; env = dict(os.environ, APPDATA=str(T / 'appdata'))
 env |= {f'GODOT_ANDROID_KEYSTORE_{k}_{n}': v for k in ('DEBUG', 'RELEASE') for n, v in (('PATH', key.as_posix()), ('USER', 'androiddebugkey'), ('PASSWORD', 'android'))}
 tpl = T / 'templates' / ('linux_release.x86_64' if K == 'linux' else 'windows_release_x86_64.exe')
-c = (H / 'presets.cfg').read_text('utf8').replace('@TEMPLATE@', tpl.as_posix()).replace('@TOOLS@', T.as_posix()).replace('@CODE@', str(int(time.time() // 60 - 29_000_000))).replace('@NAME@', name if K == 'android' else num).replace('@SKIP@', '')
+c = (H / 'presets.cfg').read_text('utf8').replace('@TEMPLATE@', tpl.as_posix()).replace('@TOOLS@', T.as_posix()).replace('@CODE@', str(ver)).replace('@NAME@', name if K == 'android' else num).replace('@SKIP@', '')
+if K == 'android': c = c.replace('permissions/internet=true', 'permissions/internet=true\npermissions/access_network_state=true\npermissions/custom_permissions=PackedStringArray("android.permission.REQUEST_INSTALL_PACKAGES")')          # to know a paid line, and to hand the new launcher to the system
 (P / 'export_presets.cfg').write_text(c, 'utf8'); run(godot, '--headless', '--path', P, '--import', env=env)
 def readme():
     o = []
     for l in (H / 'README.txt').read_text('utf8').splitlines():
-        if 'server 폴더가 옆에' in l: l = l[:len(l) - len(l.lstrip())] + '처음 켤 때 게임 데이터를 내려받습니다. 다음부터는 바뀐 것만 받습니다.'
+        if 'server 폴더가 옆에' in l: l = l[:len(l) - len(l.lstrip())] + '처음 켤 때 게임 데이터를 내려받습니다. 다음부터는 바뀐 것만 알아서 받고, 이 실행기도 스스로 새 버전으로 바뀝니다.'
         if l.startswith('저장:'): l = '저장: 여행 기록은 이 폴더가 아니라 사용자 폴더에 남아서 새 버전으로 바꿔도 그대로입니다.\n      예전 판의 server/save 폴더를 이 실행기 옆에 server/save 로 두면 처음 켤 때 옮겨 옵니다.'
         o.append(l)
     return '\n'.join(o) + '\n'
-R = OUT / 'launcher'; R.mkdir(exist_ok=True); B = W / 'SpaceWarship'; wipe(B); B.mkdir(); exe = {'android': R / 'SpaceWarship_Android.apk', 'windows': B / 'SpaceWarship.exe', 'linux': B / 'SpaceWarship.x86_64'}[K]
+B = W / 'SpaceWarship'; wipe(B); B.mkdir(); exe = {'android': R / 'SpaceWarship_Android.apk', 'windows': B / 'SpaceWarship.exe', 'linux': B / 'SpaceWarship.x86_64'}[K]
 log = run(godot, '--position', '6000,6000', '--path', P, '--export-release', {'android': 'Android', 'windows': 'Windows', 'linux': 'Linux'}[K], exe, env=env); print('\n'.join(x for x in log.splitlines() if 'ERROR' in x)[:1500]); out = exe
 if K != 'android':
     shutil.copy(L.parent / 'windows/GODOT_LICENSE.txt', B); (B / '읽어주세요.txt').write_text(readme(), 'utf8')
@@ -81,3 +92,5 @@ if K != 'android':
             for f in sorted(B.iterdir()): i = z.gettarinfo(f, 'SpaceWarship/' + f.name); i.mode = 0o755 if f.name in (exe.name, 'install.sh') else 0o644; i.uid = i.gid = 0; i.uname = i.gname = ''; z.addfile(i, open(f, 'rb'))
 print(out, '%.0f MB' % (out.stat().st_size / 1e6), 'shell', SHELL, '%.0f s' % (time.time() - t))
 if K != 'android': subprocess.run([sys.executable, L / ('setup.py' if K == 'windows' else 'deb.py'), R], check=True)          # the installers
+b = exe.read_bytes(); h = hashlib.sha256(b).hexdigest(); z = D / f'self-{h[:12]}.bin.gz'; z.write_bytes(gzip.compress(b, 6, mtime=0))
+note.write_text(json.dumps({'key': KEY, 'is': dict(ver=ver, file=z.name[:-3], sha=h, size=len(b), gz=z.stat().st_size)}), 'utf8'); tell()

@@ -47,7 +47,7 @@ static func keep(l: String) -> void:
 
 ## A handheld draws as many points as it can keep up with, however many its screen has: PIXELS to begin with, then less or more (ease).
 const PIXELS := {fine = 3.2e6, mobile = 1.7e6, light = 1.05e6, saver = .7e6}
-static var trim := 0; static var t_ := 0.; static var n_ := 0; static var sum_ := 0.; static var gpu_ := 0.; static var hold_ := 0.; static var show_speed := false; static var speed := ""
+static var frozen := false; static var trim := 0; static var t_ := 0.; static var n_ := 0; static var sum_ := 0.; static var gpu_ := 0.; static var hold_ := 0.; static var show_speed := false; static var speed := ""
 static func size_k(v: Viewport, k: float) -> float:
 	var s := Vector2(v.size) if not v is Window else Vector2((v as Window).size); return minf(k, sqrt(PIXELS.get(level, 1e9) / maxf(1., s.x * s.y))) if lean else k
 static func rate() -> int:                            ## a whole part of what the screen shows in a second, so that every picture stays up equally long
@@ -81,6 +81,7 @@ static func apply(main: Node3D) -> void:
 	Engine.max_fps = rate()
 	if lean or show_speed: for v in [root, main.inside.vp, main.zoom]: RenderingServer.viewport_set_measure_render_time(v.get_viewport_rid(), true)
 static func watch(main: Node3D, dt: float) -> void:  ## twice a second: are the pictures late, and is it the drawing that is late?
+	if frozen: return          # tests compare pictures
 	if not lean and not show_speed: return
 	t_ += dt; n_ += 1; sum_ += dt; hold_ = maxf(0, hold_ - dt)
 	for v in [main.get_viewport(), main.inside.vp, main.zoom]: if v is Window or v.render_target_update_mode != SubViewport.UPDATE_DISABLED: gpu_ += RenderingServer.viewport_get_measured_render_time_gpu(v.get_viewport_rid())

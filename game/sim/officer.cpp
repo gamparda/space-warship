@@ -68,6 +68,11 @@ void World::officer(Ship& s) {
     if (h.efficiency(Mod::Oracle) > 0) set(Ship::XOracle, s.in.oracle, s.xoCalm < (s.in.oracle ? 5 : .1) && heat < (s.in.oracle ? .8 : .6));
     if (S.jam_r > 0 && h.efficiency(Mod::Jammer) > 0) set(Ship::XJam, s.in.jam, s.xoCalm < (s.in.jam ? 8 : .1) && heat < (s.in.jam ? .85 : .7));
     if (alarm && s.phantomCd <= 0 && s.spool <= 0 && !s.phantomReq) { firePhantoms(s.id); if (s.phantomReq) say(Ship::XPhantom, 1); }
+    if (S.craft > 0 && s.xoWait[Ship::XWing] <= 0 && free(Ship::XWing, 40)) {          // the craft: out when there is somebody to fly at, half of them near the ship while something is on its way
+        int raid = inbound; for (auto& c : crafts) if (Ship* o = find(c.owner); o && o->id != s.id && !(s.team && o->team == s.team) && len(c.pos - s.pos) < 5e4) raid++;
+        bool prey = s.in.weaponsFree && quarry(s); int want = raid > 14 ? 2 : prey ? raid > 2 ? 3 : 1 : raid > 0 ? 2 : 0;
+        if (want != s.in.wing) { s.in.wing = want; s.xoWait[Ship::XWing] = 8; say(Ship::XWing, want); }
+    } else s.xoWait[Ship::XWing] = std::max(0., s.xoWait[Ship::XWing] - DT);
     // answer with what reloads by itself
     if (t && t->level >= 3 && t->sol > .7 && !t->fake && s.in.weaponsFree && heat < .85) {
         double d = len(t->pos - s.pos);

@@ -6,10 +6,10 @@ func _ready() -> void: var a := OS.get_cmdline_user_args(); var i := a.find("--t
 func _process(dt: float) -> void:
 	total += dt; fr.append(dt)
 	if dt > .025: print("HITCH %.0f ms at %.2f s, mode %d, maps %s" % [dt * 1000, total, md(), main.space._maps.keys() if main.space._maps is Dictionary else ""])
-	if total > 260: check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
+	if total > (1100 if big or what == "oneside" else 700): check(false, "timeout, seen %s nav %s" % [seen.keys(), main.st.get("nav", {})]); fin()
 func fin() -> void: print("TRIP DONE %s %s" % [what, "PASSED" if bad == 0 else "FAILED"]); main.net.quit_server(); get_tree().quit(bad)
 func snap(n: String) -> void:
-	if DisplayServer.get_name() == "headless": return
+	if DisplayServer.get_name() == "headless" or OS.has_environment("SHIP_NOSNAP"): return          # saving a picture costs a tenth of a second
 	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [out, what, n])
 func fps(n: String) -> void:
 	var s := fr.duplicate(); fr.clear(); s.sort(); var sum := 0.; for x in s: sum += x
@@ -21,6 +21,10 @@ func until(f: Callable, t: float) -> bool:
 func press(k: int) -> void:
 	for d in [true, false]:
 		var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = d; Input.parse_input_event(e); await get_tree().process_frame
+func hover(p: Vector2) -> void: var e := InputEventMouseMotion.new(); p *= get_window().content_scale_factor; e.position = p; e.global_position = p; e.relative = Vector2(1, 0); Input.parse_input_event(e); await get_tree().process_frame
+func click(p: Vector2) -> void:
+	p *= get_window().content_scale_factor
+	for d in [true, false]: var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = d; e.position = p; e.global_position = p; Input.parse_input_event(e); await get_tree().process_frame
 func nav() -> Dictionary: return main.st.get("nav", {})
 func md() -> int: return int(nav().get("md", -1))
 func find(n: String) -> Array:
@@ -49,7 +53,7 @@ func run() -> void:
 	if what == "dock":
 		for b in main.hud.menu.find_children("*", "Button", true, false): if b.text == "자료 출처": b.pressed.emit()
 		await wait(.3); await snap("credits")
-	var far := OS.get_environment("SHIP_HOST"); main.net.word = OS.get_environment("SHIP_WORD"); main.play(far if far else "127.0.0.1", "시험", far == "", 0, port, 1 if big else 0, "spine", [], "on" if what in ["again", "help"] else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
+	var far := OS.get_environment("SHIP_HOST"); main.net.word = OS.get_environment("SHIP_WORD"); main.play(far if far else "127.0.0.1", "시험", far == "", 0, port, 1 if big else 2 if "destroyer" in OS.get_cmdline_user_args() else 3 if "sniper" in OS.get_cmdline_user_args() else 4 if "carrier" in OS.get_cmdline_user_args() else 0, "spine", [], "on" if what in ["again", "help"] or "rich" in OS.get_cmdline_user_args() else "new"); check(await until(func(): return main.started and nav().size() > 0, 12.), "the voyage begins"); await wait(2.5)
 	if not what in ["again", "help"]: check(nav().hb == 0, "at the harbour of the Earth")
 	await snap("start"); fps("start")
 	match what:
@@ -85,7 +89,7 @@ func run() -> void:
 			await trip("버려진 순양함", 150.); await press(KEY_R); await wait(6.); main.act("target"); await snap("wreck"); var pa: float = nav().pa; await press(KEY_H); check(await until(func(): return seen.has("work"), 3.), "the boats are out"); await wait(4.); await snap("working"); check(await until(func(): return seen.has("found"), 20.), "found parts"); await wait(.5); check(nav().pa > pa, "%d spare parts" % nav().pa)
 		"den":
 			await trip("트로이 소행성군 소굴", 150.); check(seen.has("den"), "raiders at home"); main.act("xo"); fr.clear(); await wait(9.); main.act("look"); await wait(.6); await snap("fight"); fps("fight"); check(main.st.trk.size() > 0, "%d contacts" % main.st.trk.size()); await press(KEY_J); await wait(.5); check(main.hud.nav.mode == "sys", "no destination: the map opens"); main.hud.nav._pick(["p", 0]); main.hud.nav._go(true); check(await until(func(): return md() == 1, 2.), "charging under fire"); await wait(2.); await snap("flee"); check(await until(func(): return md() == 2, 26.), "away")
-		"inside": await press(KEY_TAB); await wait(1.5); await snap("bridge"); await press(KEY_L); await wait(.4); await snap("map"); check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "the mouse is free for the map"); await press(KEY_L); check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "and caught again"); main.hud.nav.route = [2]; await press(KEY_J); check(await until(func(): return md() == 4, 40.), "a jump from the bridge"); await wait(5.); await snap("tunnel"); fps("tunnel inside")
+		"inside": await press(KEY_TAB); await wait(1.5); await snap("bridge"); await press(KEY_L); await wait(.4); await snap("map"); check(not main.grip, "the mouse is free for the map"); await press(KEY_L); check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "and caught again"); main.hud.nav.route = [2]; await press(KEY_J); check(await until(func(): return md() == 4, 40.), "a jump from the bridge"); await wait(5.); await snap("tunnel"); fps("tunnel inside")
 		"again":
 			var v := nav(); check(int(v.sy) == 2, "still at the star where we stopped: %d" % int(v.sy))
 		"ambush":
@@ -94,11 +98,151 @@ func run() -> void:
 			check(await until(func(): return seen.has("asked"), 25.), "a comrade sets off and asks"); await wait(.3); await snap("asked"); await press(KEY_Y); check(await until(func(): return md() == 2, 20.), "we go along"); await wait(4.); await snap("together"); check(int(nav().cr) == 2, "two in the party"); check(await until(func(): return md() == 0, 80.), "there after %.0f s" % total); await wait(2.); await snap("there"); check(main.ships.size() >= 2, "%d ships in sight" % main.ships.size())
 		"die":
 			await trip("트로이 소행성군 소굴", 150.); main.act("free") if main.st.me.free else null; main.act("full"); check(await until(func(): return not main.st.me.alive, 80.), "lost after %.0f s" % total); await snap("lost"); await wait(6.); await press(KEY_SPACE); check(await until(func(): return main.st.me.alive and nav().hb == 0, 6.), "a new ship at the harbour"); await wait(2.); await snap("again")
-		"saturn": await trip("타이탄 정박지", 170.); check(nav().hb == 2, "at the harbour of Titan"); await press(KEY_H); check(await until(func(): return seen.has("dock") or main.hud.berthb.visible, 4.), "made fast")
+		"saturn": await trip("타이탄 정박지", 170.); check(nav().hb == 2, "at the harbour of Titan"); await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return seen.has("dock") or main.hud.berthb.visible, 4.), "made fast")
 		"help":                      # another star, somebody calls: big ship, first officer fights
 			await trip("구조 신호", 120.); check(seen.has("distress"), "they are under attack"); main.act("xo"); await wait(8.); await snap("fight"); check(main.st.trk.any(func(k): return k.has("fr")), "the escort is on our side")
 			check(await until(func(): return seen.has("clear"), 130.), "decided after %.0f s: %s" % [total, seen.keys()]); await wait(.5); await snap("after")
+		"hulk":                      # over to a dead ship, five finds, and home again
+			var U: NavUI = main.hud.nav; await press(KEY_L); U._pick(find("버려진 순양함")); U._go(true); check(await until(func(): return nav().get("hk", -1) >= 0 and md() == 0, 170.), "beside her after %.0f s" % total); await wait(1.5); check(main.hud.hulkb.visible, main.hud.hulkb.text); await snap("beside"); await press(KEY_H)
+			check(await until(func(): return main.ferry != null, 6.), "the shuttle goes over: %s" % [main.st.trk.map(func(k): return [k.i, k.l, k.has("rot"), k.has("pos"), k.get("c", -1)])]); await wait(1.8); await snap("ferry1"); await wait(3.6); await snap("ferry2"); await wait(1.8); await snap("ferry3"); check(await until(func(): return main.inside.on and main.inside.hulk.size() > 0, 9.), "aboard"); var I: Interior = main.inside; var K: Decks = I.decks; await wait(2.5); check(not I.seated and K.place == I.visit.door, "%s, %s" % [K.place, I.visit.cases.map(func(c): return c.room)]); await snap("entry"); var pa: int = nav().pa; print("FPS there")
+			await wait(1.); I.yaw += PI; await wait(.6); await snap("entry2"); fr.clear()
+			for k in 5:
+				var c: Dictionary = I.visit.cases[k]; var r: Dictionary = K.R[c.room]; K._deck(r.deck); var o: Vector3 = Decks.OUT[r.side]; I.pos = r.D - o * 1.0; I.yaw = atan2(-o.z, o.x); I.vel = Vector3.ZERO; if k == 1: I.pos = K._mid(Vector3i(r.c.x, r.c.y, r.deck)); I.yaw = 0.; await wait(1.5); await snap("passage"); I.pos = r.D - o * 1.0; I.yaw = atan2(-o.z, o.x)
+				check(await until(func(): return K.rooms.has(c.room) and K.rooms[c.room].ready_ and K.rooms[c.room].open > .9, 12.), "door of " + c.room); I.pos = r.D + o * 1.2; if not await until(func(): return c.n != null, 6.): check(false, "nothing in " + c.room); continue
+				await wait(.8); await snap("room%d" % k); var q: Vector3 = c.n.global_position; var a: Vector3 = (r.D + o * 1.5 - q); a.y = 0; for d in 24: var p := q + a.normalized().rotated(Vector3.UP, (d + 1) / 2 * (1 if d % 2 else -1) * .26) * 1.25; if absf(I.ground(p) - r.D.y) < .3 and not K.stops(p, r.D.y): I.pos = p; break
+				I.yaw = atan2(-(q.z - I.pos.z), q.x - I.pos.x); I.pitch = -.7; await wait(.9); check(I.text().begins_with("E "), "%s: %s" % [c.room, I.text()]); await snap("case%d" % k); await press(KEY_E); check(await until(func(): return I.visit.gone(k), 3.), "taken, %d left" % I.visit.left); await wait(.4); if k == 4: await snap("log")
+				I.pitch = -.05; await wait(2.7)
+			fps("inside"); check(nav().pa == pa + 5 and nav().hn == 0, "parts %d -> %d" % [pa, nav().pa]); await press(KEY_M); await wait(.4); await snap("map"); await press(KEY_M); await press(KEY_TAB); await wait(.6); check(not main.inside.on and main.inside.hulk.is_empty(), "home again"); await press(KEY_TAB); await wait(1.5); check(main.inside.on and main.inside.seated and main.inside.white > .3, "our own bridge, with light"); await snap("ours")
+		"station":                   # ashore: through the lock, round the station on foot, the board, the yard, and home
+			await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.hulkb.visible and main.hud.berthb.visible, 3.), main.hud.hulkb.text); await wait(.3); await snap("docked"); await press(KEY_H); check(await until(func(): return main.inside.on and main.inside.port.size() > 0, 4.), "ashore"); await wait(3.)
+			var I: Interior = main.inside; var K: Decks = I.decks; check(K.place == "airlock" and I.text().begins_with("E ") and I.white > .8, "%s, %s, light %.2f" % [K.place, I.text(), I.white]); await snap("lock"); I.yaw += PI; await wait(.5); await snap("lock2"); fr.clear()
+			for s in ["cargo", "hangar", "briefing", "mess", "lounge", "dome", "greenhouse", "bridge_sn", "memorial", "officers", "gym"]:
+				var r: Dictionary = K.R[s]; K._deck(r.deck); var o: Vector3 = Decks.OUT[r.side]; I.pos = K._mid(Vector3i(r.c.x, r.c.y, r.deck)); I.vel = Vector3.ZERO; I.yaw = 0. if r.side in ["u", "d"] else PI / 2; I.pitch = -.03; await wait(2.5); await snap("way_" + s); I.pos = r.D - o * 1.0; I.yaw = atan2(-o.z, o.x)
+				check(await until(func(): return K.rooms.has(s) and K.rooms[s].ready_ and K.rooms[s].open > .9, 12.), "door of " + s); I.pos = r.D + o * 1.6; await wait(2.2); check(K.place == s, K.called(s) + ", %d people" % (K.crew.nets[s].people.size() if K.crew.nets.has(s) else -1)); await snap("in_" + s)
+				if s == "briefing": check("게시판" in I.text(), I.text()); await press(KEY_E); await wait(.6); check(main.hud.quests.visible and main.hud.quests.offers.size() > 2, "the board, from inside"); await snap("board"); await press(KEY_ESCAPE); await wait(.3); check(not main.hud.quests.visible and I.on, "still ashore")
+			fps("ashore"); await press(KEY_M); await wait(.4); await snap("map"); await press(KEY_M); var r: Dictionary = K.R.hangar; K._deck(r.deck); I.pos = r.D + Decks.OUT[r.side] * 1.6; await until(func(): return K.rooms.has("hangar") and K.rooms.hangar.ready_, 9.); await wait(1.); check("정비창" in I.text(), I.text()); await press(KEY_E); await wait(.8); check(main.hud.dock.visible and not main.inside.on and main.inside.port.is_empty(), "in the yard"); await snap("yard")
+		"yard":                      # a career: the dockyard, looking, buying, fitting, switching off
+			var Y: YardUI = main.hud.yard; check(Y.ours(), "a career"); await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.berthb.visible, 3.), main.hud.berthb.text); await snap("docked"); await click(main.hud.berthb.get_global_rect().get_center()); await wait(.6); check(Y.visible, "open, %d cr" % Y.data.cr); await snap("open")
+			var sees := func(key: String): return Y.o + Vector2(Y.node[key][0], Y.node[key][1]) * Y.k
+			var show_ := func(key: String) -> void:
+				if Gfx.touch: Y.pan = Vector2(1e4 if Y.node[key][0] < 800 else -1e4, 1e4 if Y.node[key][1] < 450 else -1e4); await wait(.1)
+				if Gfx.touch: await click(sees.call(key))
+				else: await hover(sees.call(key))
+				await wait(.35)
+			var pay := func(key: String) -> void:
+				var c0 := int(Y.data.cr); await show_.call(key); await click(Y.but.get_center() if Gfx.touch else sees.call(key)); check(await until(func(): return int(Y.data.cr) < c0, 2.), "%s: %d -> %d cr" % [key, c0, Y.data.cr])
+			var rich: bool = Y.data.cr > 100000
+			var tap := func(b: Control) -> void: await click(b.get_global_rect().get_center()); await wait(.4)
+			var row := func(m: String, v: Variant) -> Control: return Y.port.find_children("*", "Button", true, false).filter(func(b): return b.has_meta(m) and b.get_meta(m) == v)[0]
+			if not rich:
+				check(Y.kind == 5 and Y.data.cr == 300, "a patrol boat and 300 cr"); await show_.call("Ra"); check(Y.at == "Ra" and Y.peek.size() > 0, "looked at"); await snap("look"); await pay.call("Ra"); await wait(.3); await snap("bought"); await show_.call("Me"); await click(sees.call("Me")); await wait(.2); check(Y.line == YardUI.NO.far and Y.n("Me")[0] == 0, "far off: " + Y.line); await snap("far")
+				await tap.call(Y.tabs[1]); await snap("shop"); check(Y.port.find_child("Buy", true, false).disabled, "we fly this one"); await tap.call(row.call("k", 6)); await snap("shop6"); check(Y.port.sel == 6 and Y.port.find_child("Buy", true, false).disabled, "too dear")
+				await tap.call(Y.tabs[2]); await snap("market"); await tap.call(row.call("q", "tbuy 0")); await wait(.3); check(int(Y.port.goods.L[0][2]) > 0, "%d t of food" % Y.port.goods.L[0][2]); await snap("loaded"); await tap.call(row.call("q", "tsell 0 all")); await wait(.3); check(int(Y.port.goods.L[0][2]) == 0, "sold")
+			else:
+				for q in Fleet.ORDER:
+					if q != Y.kind: await tap.call(Y.tabs[1]); await tap.call(row.call("k", q)); await snap("shop%d" % q); await tap.call(Y.port.find_child("Buy", true, false)); check(await until(func(): return Y.kind == q, 6.), "now the %s, %d cr" % [Fleet.NAME[q], Y.data.cr]); await wait(1.); check(main.net.kind(int(main.st.me.c)) == q, "and we sit in it")
+					await tap.call(Y.tabs[0]); await show_.call("Ea"); await snap("tree%d" % q)
+					if q == 0:
+						for key in ["Wa", "Wb", "Wc", "Da", "Db", "Ra", "Rf", "Rb", "Ga", "Gc"]: await pay.call(key); await wait(.5)
+						check(Y.fitted("Wc") and Y.fitted("Db") and Y.fitted("Rb") and not Y.fitted("W"), "the big ones are fitted"); await snap("rich"); await show_.call("W"); await click(Y.but.get_center()); check(await until(func(): return Y.fitted("W"), 3.), "the old gun back"); await show_.call("Wb"); await click(Y.but.get_center()); check(await until(func(): return not Y.fitted("Wb"), 3.), "switched off"); await show_.call("Dg"); await snap("relic")
+			await press(KEY_ESCAPE); await wait(.5); check(not Y.visible and not main.hud.sheet.visible, "closed"); await snap("home"); await press(KEY_0); await wait(.5); await snap("board"); await press(KEY_0); await wait(.3)
+		"toll":                      # pirates across the way: they call, wait, and are paid or not (SHIP_FATE=9)
+			var U: NavUI = main.hud.nav; var L: TollUI = main.hud.toll; await press(KEY_L); U._pick(find("목성")); await wait(.2); U._go(true); check(await until(func(): return L.visible, 60.), "they call after %.0f s" % total); await wait(2.); await snap("call"); check(L.sum > 0 and nav().tl[1] > 30., "%d cr, %.0f s left" % [L.sum, nav().tl[1]])
+			var pays: bool = "pay" in OS.get_cmdline_user_args(); var c0 := int(main.hud.yard.data.cr); if Gfx.touch: await click((L.pay if pays else L.no).get_global_rect().get_center())
+			else: await press(KEY_Y if pays else KEY_N)
+			check(await until(func(): return not L.visible, 3.), "answered"); await wait(3.); await snap("after"); check(int(main.hud.yard.data.cr) == c0 - (L.sum if pays else 0), "%d -> %d cr" % [c0, main.hud.yard.data.cr])
+		"jobs":                      # the board, work taken, and the way to it
+			var Q: MissionUI = main.hud.quests; await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.questb.visible, 3.), "made fast, a button for the board"); await snap("docked"); await press(KEY_0); await wait(.6); check(Q.visible and Q.offers.size() >= 3 and Q.jobs.is_empty(), "%d missions: %s" % [Q.offers.size(), Q.offers.map(func(m): return MissionUI.what(m))]); await snap("board")
+			var near: Array = Q.offers.filter(func(m): return int(m[0]) != 5); for k in 2: main.net.send("take %d %d %d" % near[k].slice(0, 3))
+			check(await until(func(): return Q.jobs.size() == 2, 3.), "two taken"); await wait(.3); await snap("taken"); var m: Array = Q.jobs[0]; Q.way(m); await wait(.8); check(not Q.visible and (main.hud.nav.route == [int(m[1])] if int(m[1]) != nav().sy else nav().di == m[2]), "the drive knows the way to " + MissionUI.what(m)); await snap("way")
+			await press(KEY_L); await wait(.8); await snap("map"); await press(KEY_0); await wait(.3); check(Q.visible and main.hud.nav.mode == "", "from the map to the board"); await press(KEY_ESCAPE); await wait(.2); check(not Q.visible and not main.hud.sheet.visible, "Esc puts only the board away"); await press(KEY_TAB); await wait(2.); await press(KEY_0); await wait(.4); await snap("inside"); await press(KEY_0); check(not Q.visible, "and again")
+		"berth":                     # alongside with the nozzles alone, seen from near; by hand for a while; through the lock; off again
+			var D: DockUI = main.hud.docking; var ph := func(): return D.ph()
+			await press(KEY_H); check(await until(func(): return D.busy(), 3.), "the pilot takes over"); await wait(1.); await snap("far"); fr.clear()
+			if big:
+				check(await until(func(): return D.moored(), 900.), "lies off after %.0f s" % total)
+			else:
+				check(await until(func(): return D.ph() == DockUI.LINE, 420.), "before the berth after %.0f s" % total); var P: Vector3 = main.space.port.basis * (Basis(Vector3.UP, int(nav().dk.b) * PI / 2) * Vector3(1, .35, .2)); main.look(-P); main.dist *= 1.2; await wait(4.); await snap("line")
+				await until(func(): return D.ph() == DockUI.SLIDE, 90.); fps("coming in"); main.look(-P + main.space.port.basis.y * -.3); main.dist *= .7; await wait(6.); await snap("slide"); await until(func(): return float(nav().dk.gap) < 30., 60.); await snap("near")
+				check(await until(func(): return D.ph() == DockUI.TOUCH, 60.), "touching soon"); D.hand(); check(await until(func(): return D.by_hand(), 2.), "by hand"); await wait(.5); await snap("hand"); D.hand(); check(await until(func(): return not D.by_hand(), 3.), "back to the pilot"); check(await until(func(): return D.ph() == DockUI.PULL, 80.), "caught"); await snap("pull"); check(await until(func(): return D.moored(), 30.), "made fast after %.0f s" % total)
+			await wait(1.); await snap("held"); fps("alongside"); check(main.hud.berthb.visible and main.hud.offb.visible, "yard, board, station, off"); await press(KEY_H)
+			if big: check(await until(func(): return main.ferry != null, 2.), "the shuttle"); await wait(1.6); await snap("ferry1"); await wait(4.); await snap("ferry2"); await wait(1.8); await snap("ferry3")
+			check(await until(func(): return main.inside.on and main.inside.port.size() > 0, 9.), "ashore"); await wait(1.2); await snap("lock"); check(main.inside.decks.shut == "airlock", "the inner door waits for the air"); fps("over"); check(await until(func(): return main.inside.decks.shut == "", 5.), "and opens"); await press(KEY_TAB); await wait(.6); check(not main.inside.on and not main.inside.away(), "home")
+			if not big: check(await until(func(): return main.hud.offb.visible, 2.), "still fast"); D.off(); await wait(5.); await snap("off"); check(await until(func(): return D.ph() < 0, 150.), "free after %.0f s" % total); fps("off")
+		"pier":                      # made fast at once: the arm, the collar and the nozzles from near, and off again
+			await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.docking.moored(), 3.), "made fast"); await wait(1.5); var B: Basis = main.space.port.basis * Basis(Vector3.UP, int(nav().dk.b) * PI / 2); await snap("a")
+			var k := 0; for v: Vector3 in [Vector3(1, .5, -.6), Vector3(.5, .25, -1), Vector3(-.6, .15, -.5), Vector3(1, .1, .4)]: main.look(-(B * v)); main.dist = [900., 420., 330., 260.][k] * main.U; await wait(1.5); await snap("b%d" % k); k += 1
+			fps("moored"); main.hud.docking.off(); main.look(-(B * Vector3(.6, .3, -1))); main.dist = 300 * main.U; await wait(1.); for j in 5: await wait(1.5); await snap("c%d" % j); print("GAP %.1f u %s" % [nav().dk.gap, nav().dk.u])
+			fps("leaving")
+		"mash":                      # H again and again: whatever comes of it, the screen has to fit the place where one is
+			var fits := func(n: String) -> void:
+				await wait(1.2); var out_: bool = not main.inside.on; var H: Hud = main.hud
+				check(H.ins == main.inside.on and H.side.visible == (out_ and not Gfx.touch) and H.offb.visible == (out_ and H.docking.moored()) and main.inside.layer.visible == not out_, "%s: %s" % [n, "outside, with its buttons" if out_ else "in the station" if main.inside.away() else "in the ship"])
+			await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.docking.moored(), 3.), "made fast"); await fits.call("H H"); await snap("moored")
+			await press(KEY_H); await fits.call("H"); check(main.inside.on and main.inside.away(), "in the station"); await press(KEY_H); await fits.call("H once more"); await snap("again")
+			for j in 5: await press(KEY_H)
+			await fits.call("five times H"); await press(KEY_TAB); await fits.call("Tab"); await snap("home"); await press(KEY_TAB); await fits.call("Tab"); await press(KEY_H); await fits.call("H from the bridge"); await press(KEY_TAB); await fits.call("Tab"); check(not main.inside.on and main.hud.docking.moored(), "home, still made fast")
+			main.hud.docking.off(); await fits.call("cast off")
+		"twoless":                     # off with two thrusters switched off, the way out skipped, and alongside again by itself
+			var D: DockUI = main.hud.docking; await press(KEY_H); await until(func(): return D.busy(), 3.); await press(KEY_H); check(await until(func(): return D.moored(), 3.), "made fast"); await wait(.5)
+			var S: SwitchUI = main.hud.sw; var J: Array = range(main.net.design.mods.size()).filter(func(i): return main.net.design.mods[i].type == "rcs"); S.put([J[0], J[3]], false); await wait(.6); check(main.net.last().me.get("off", []).size() == 2, "two of %d thrusters off" % J.size())
+			D.off(); check(await until(func(): return D.going(), 3.), "leaving"); await wait(2.); check(D.B.skip.visible, "a button to skip the way out"); await snap("leaving"); var t9 := Net.now()
+			if Gfx.touch: D.skip()
+			else: await press(KEY_H)
+			check(await until(func(): return D.ph() < 0, 3.), "free %.1f s after the skip" % (Net.now() - t9)); await wait(1.5); await snap("free"); t9 = Net.now()
+			await press(KEY_H); check(await until(func(): return D.busy(), 3.), "and in again"); await wait(12.); await snap("in"); check(await until(func(): return D.moored(), 400.), "alongside again after %.0f s with two thrusters off" % (Net.now() - t9)); await snap("fast"); t9 = Net.now()
+			D.off(); await wait(.5); check(await until(func(): return D.ph() < 0, 90.), "off without skipping after %.0f s" % (Net.now() - t9))
+		"oneside":                     # only the front left and the rear left thrusters, off and alongside again by itself
+			var D: DockUI = main.hud.docking; await press(KEY_H); await until(func(): return D.busy(), 3.); await press(KEY_H); check(await until(func(): return D.moored(), 3.), "made fast"); await wait(.5)
+			var S: SwitchUI = main.hud.sw; var mods: Array = main.net.design.mods; var J: Array = range(mods.size()).filter(func(i): return mods[i].type == "rcs" and not str(mods[i].name).ends_with("L")); S.put(J, false); await wait(.6); check(main.net.last().me.get("off", []).size() == J.size(), "only left ones on, %d off" % J.size())
+			D.off(); check(await until(func(): return D.going(), 3.), "leaving, phase %d" % D.ph()); await wait(2.); await press(KEY_H); check(await until(func(): return D.ph() < 0, 3.), "free"); await wait(1.5); var t8 := Net.now()
+			await press(KEY_H); check(await until(func(): return D.busy(), 3.), "and in again"); await wait(20.); await snap("a"); await wait(100.); await snap("b"); check(await until(func(): return D.moored(), 900.), "alongside after %.0f s with two thrusters on one side" % (Net.now() - t8)); await snap("fast"); t8 = Net.now()
+			D.off(); check(await until(func(): return D.ph() < 0, 150.), "off again after %.0f s" % (Net.now() - t8))
+		"swift":                       # from 60 km and fast: the main engine at full power, not the small nozzles
+			var D: DockUI = main.hud.docking; await press(KEY_X); await until(func(): return main.st.me.vel.length() > 5000., 40.); await press(KEY_Z); await until(func(): return main.st.me.vel.length() < 2300., 40.); var top := 0.; var back := 0.; print("TRIP at %.0f m/s" % main.st.me.vel.length()); var t8 := Net.now()
+			await press(KEY_H); check(await until(func(): return D.busy(), 3.), "docking begins"); var shot := false
+			while Net.now() - t8 < 300. and not D.moored():
+				top = maxf(top, float(main.net.last().me.get("thr", 0.))); back = maxf(back, float(main.net.last().me.get("ret", 0.)))
+				if not shot and float(main.net.last().me.get("thr", 0.)) > .9: shot = true; await wait(1.); await snap("full")
+				await get_tree().process_frame
+			check(maxf(top, back) > .9, "main engine up to %.0f %%, forward nozzles up to %.0f %%" % [top * 100, back * 100]); check(D.moored(), "alongside after %.0f s" % (Net.now() - t8)); await snap("fast")
+		"byhand":                     # the captain takes her over while far off, flies, gives her back, takes her again at the berth: every key must move her
+			var D: DockUI = main.hud.docking; var J := func(k: int, d: bool) -> void:
+				var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = d; Input.parse_input_event(e)
+			var vel := func() -> Vector3: return main.st.me.vel
+			var off := func() -> float: var x: Array = D.dk().e; return Vector3(x[0], x[1], x[2]).length()
+			await press(KEY_H); check(await until(func(): return D.busy(), 3.), "docking begins"); await wait(3.); check(D.ph() == DockUI.FAR and D.B.hand.visible, "on the way, with the button for the hand"); D.B.hand.pressed.emit()
+			check(await until(func(): return D.flying(), 2.), "taken over at once, %.0f m off" % off.call()); await wait(.5); await snap("fly"); var v0: Vector3 = vel.call(); J.call(KEY_SHIFT, true); await wait(3.); J.call(KEY_SHIFT, false); check((vel.call() - v0).length() > 40., "Shift drives her: %.0f m/s more" % (vel.call() - v0).length())
+			var f0: Vector3 = main.st.me.rot * Vector3.RIGHT; J.call(KEY_D, true); await wait(3.); J.call(KEY_D, false); var tu := rad_to_deg(f0.angle_to(main.st.me.rot * Vector3.RIGHT)); check(tu > (.5 if big else 8.), "D turns her by %.0f degrees" % tu); await snap("flown")
+			for i in 3:
+				D.B.hand.pressed.emit(); check(await until(func(): return not D.flying() and D.busy(), 2.), "given back"); await wait(2.5); if i == 2: break
+				D.B.hand.pressed.emit(); check(await until(func(): return D.flying() or D.by_hand(), 2.), "and taken again"); await wait(1.5)
+			var most := 0.; var t9 := Net.now(); var d0: float = off.call(); var gate := 0. if big else 500.
+			while Net.now() - t9 < 300. and not D.moored() and off.call() > gate: most = maxf(most, off.call()); await get_tree().process_frame
+			print("TRIP      from %.0f m, at most %.0f m off, %.0f s" % [d0, most, Net.now() - t9])
+			if not big:
+				check(D.busy(), "before the berth"); await wait(4.); D.B.hand.pressed.emit(); check(await until(func(): return D.by_hand() or D.flying(), 2.), "taken over at the berth in phase %d" % D.ph()); J.call(KEY_Z, true); check(await until(func(): return D.by_hand(), 25.), "the small nozzles"); check(await until(func(): return Vector3(D.dk().v[0], D.dk().v[1], D.dk().v[2]).length() < .5, 40.), "Z stops her"); J.call(KEY_Z, false); await snap("manual")
+				for q in [["W", KEY_W, 0], ["S", KEY_S, 0], ["A", KEY_A, 1], ["D", KEY_D, 1], ["R", KEY_R, 2], ["F", KEY_F, 2]]:
+					var a: Vector3 = main.st.me.rot.inverse() * vel.call()
+					if Gfx.touch and q[2] < 2: main.hud.tui._down(7, main.hud.tui.stick + main.hud.tui.sR * .95 * {"W": Vector2(0, -1), "S": Vector2(0, 1), "A": Vector2(-1, 0), "D": Vector2(1, 0)}[q[0]])
+					else: J.call(q[1], true)
+					await wait(1.5)
+					if Gfx.touch and q[2] < 2: main.hud.tui._up(7, main.hud.tui.stick)
+					J.call(q[1], false); var b: Vector3 = main.st.me.rot.inverse() * vel.call(); var c := b - a; print("TRIP      %s %s" % [q[0], c]); check(c.length() > .4, "%s pushes her: %.1f m/s" % [q[0], c.length()])
+				await snap("pushed")
+				for i in 3: D.B.hand.pressed.emit(); await wait(1.5)
+			d0 = off.call(); most = d0; t9 = Net.now(); await wait(1.); check(not D.by_hand() and not D.flying(), "the pilot has her")
+			while Net.now() - t9 < 300. and not D.moored(): most = maxf(most, off.call()); await get_tree().process_frame
+			check(D.moored(), "made fast %.0f s after the last change, from %.0f m, at most %.0f m off" % [Net.now() - t9, d0, most]); check(big or most < d0 + 600., "no strange way"); await wait(1.); await snap("fast")
+		"leave":                     # made fast, and simply told to go: off the berth first, then the drive
+			await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.docking.moored(), 3.), "made fast"); var U: NavUI = main.hud.nav; await press(KEY_L); U._pick(["p", 3]); U._go(false); await press(KEY_J)
+			check(await until(func(): return main.hud.docking.ph() == DockUI.LEAVE, 3.), "casts off by itself"); check(await until(func(): return md() == 2, 170.), "and is under way after %.0f s" % total)
+		"shuttle":
+			await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.docking.moored(), 3.), "lies off"); await wait(1.5); fr.clear(); await press(KEY_H); check(await until(func(): return main.ferry != null, 2.), "the shuttle")
+			for j in 6: await wait(1.3); await snap("%d" % j)
+			check(await until(func(): return main.inside.on and main.inside.port.size() > 0 and main.hud.visible, 9.), "ashore"); await wait(1.); await snap("lock"); fps("over")
+			await wait(3.); await press(KEY_TAB); await wait(.8); check(not main.inside.on and not main.inside.away(), "home"); main.board_port(); await wait(1.); await press(KEY_H); await wait(.3); check(main.inside.on and main.ferry == null, "H skips the flight")
 		"dock":
-			main.look(Space.off(Space.systems[0].sites[0].p, nav().at) + Vector3(0, -2500, 0)); main.dist = 700 * main.U; await wait(1.5); await snap("harbour"); fps("harbour"); await press(KEY_H); check(await until(func(): return main.hud.berthb.visible, 3.), "made fast"); await wait(.3); main.hud.berthb.pressed.emit(); check(main.hud.dock.visible, "the yard opens"); main.hud.dock.choose([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]); await wait(.5); await snap("yard"); main.hud.dock.launch.emit()
+			main.look(Space.off(Space.systems[0].sites[0].p, nav().at) + Vector3(0, -2500, 0)); main.dist = 700 * main.U; await wait(1.5); await snap("harbour"); fps("harbour"); await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.berthb.visible, 3.), "made fast"); await wait(.3); main.hud.berthb.pressed.emit(); check(main.hud.dock.visible, "the yard opens"); main.hud.dock.choose([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]); await wait(.5); await snap("yard"); main.hud.dock.launch.emit()
 			check(await until(func(): return main.net.design.opt.map(func(x): return int(x)) == ([1, 1, 2, 1] if not big else [1, 2, 2, 3, 1, 3, 0, 1]), 4.), "refitted"); await wait(1.5); await snap("refitted"); check(main.ships.has(main.my_id), "our new ship is drawn")
 	fin()

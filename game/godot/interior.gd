@@ -2,8 +2,8 @@ class_name Interior extends Node
 ## The inside of our own ship: bridge and reactor hall; the passages and rooms round them are in decks.gd. It has a world of its own, drawn over the battle with holes where the windows are,
 ## so what the crew sees through the glass is the real fight from the real place on the hull. Lamps, screens and the core follow the ship's state.
 const ROOMS := ["bridge", "reactor"]
-## which plan a kind of ship has (ship/deck_plan.py, ship/plan_ca.py, plan_dd.py, plan_sn.py). "": the big one, whose bridge and reactor hall are built here; elsewhere they are rooms like the others, in decks.gd
-const PLANS := {0: "_ca", 2: "_dd", 3: "_sn"}; var plan := ""; var halls: Array = ROOMS; var core := Vector3.ZERO
+## which plan a kind of ship has (ship/deck_plan.py, ship/plan_ca.py, plan_dd.py, plan_sn.py, plan_cv.py). "": the big one, whose bridge and reactor hall are built here; elsewhere they are rooms like the others, in decks.gd
+const PLANS := {0: "_ca", 2: "_dd", 3: "_sn", 4: "_cv", 5: "_dd", 6: "_dd", 7: "_ca", 8: "_dd", 9: "_ca", 10: "_dd"}; var plan := ""; var halls: Array = ROOMS; var core := Vector3.ZERO
 const Wreck := preload("res://wreck.gd"); var wreck: Node3D; const Wc := preload("res://wc.gd"); var wc: Node3D; var decks: Decks; var hurt := 0.; var alarm := false; var pmat: ShaderMaterial; var words := ""; var words_t := 0.; var stand := EYE
 const GLASS := ["bridge", "captain", "astronomy", "dome", "airlock", "wc5", "bridge_dd", "bridge_ca", "bridge_sn"]          ## from here one sees out
 const EYE := 1.66; const SIT := 1.20; const FOV := 68.
@@ -36,7 +36,9 @@ func _ready() -> void:
 	for p in [hum, hum2]: add_child(p)
 
 # ------------------------------------------------------------------ building it, the first time someone goes in
-func wanted() -> String: return PLANS.get(main.net.kind(int(main.st.me.c)), "")
+var hulk := {}; var port := {}; var visit: Node3D                    # not our ship but a dead one we went over to: {i, k, left, n}, or the station where we lie: {hb, n}
+func away() -> bool: return hulk.size() > 0 or port.size() > 0
+func wanted() -> String: return PLANS.get(int(hulk.k), "") if hulk else "_st" if port else PLANS.get(main.net.kind(int(main.st.me.c)), "")
 func _build() -> void:
 	made = true; plan = wanted(); decks = Decks.new(); decks.read(plan); var holo_at: Vector3; var holo_k := 1.; if plan: halls = []
 	for r in halls + (["wc"] if halls else []):                    # where one can walk
@@ -72,7 +74,7 @@ func _build() -> void:
 	# light that moves: the sun through the glass, gunfire, the core, turning red lamps
 	env.background_mode = Environment.BG_CLEAR_COLOR; env.background_color = Color.BLACK; env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED; env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.25; env.glow_enabled = true; env.glow_intensity = .6; env.glow_hdr_threshold = 1.; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE; env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.adjustment_saturation = 1.08
 	env.ssao_enabled = not Gfx.lean; env.ssao_radius = .6; env.ssao_intensity = 1.6; env.ssr_enabled = false          # with it the engine drops what the reflection probes know, and everything that shines goes black
-	cam.environment = env; cam.near = .06; cam.far = 90.; cam.fov = FOV; vp.add_child(cam); cam.current = true
+	cam.environment = env; cam.near = .06; cam.far = 160.; cam.fov = FOV; vp.add_child(cam); cam.current = true
 	sun.light_energy = 2.1; sun.light_color = Color(1, .95, .87); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 45; sun.shadow_bias = .09; sun.shadow_normal_bias = 3.4; sun.shadow_blur = 1.6; sun.light_angular_distance = .4; vp.add_child(sun)
 	if Gfx.lean: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 30; sun.light_energy = 1.5; sun.light_specular = .35          # thin bars in full sun break up into dots otherwise
 	flash.position = Vector3(23, 2.5, 0); flash.omni_range = 34; flash.omni_attenuation = .7; flash.shadow_enabled = not Gfx.lean; vp.add_child(flash)
@@ -89,7 +91,7 @@ func _build() -> void:
 	sm = ShaderMaterial.new(); sm.shader = load("res://shaders/screen.gdshader"); em = sm.duplicate(); sm.set_shader_parameter("tex", pvp.get_texture()); em.set_shader_parameter("tex", main.zoom.get_texture())
 	for r in halls: for q in A[r].screens: shows.append([screen(q, vp), r])
 	# the plot over the table
-	holo = Node3D.new(); holo.position = holo_at; holo.scale = Vector3.ONE * holo_k; holo.rotation.z = -.16; vp.add_child(holo); own = ShipView.holo(main.net.kind(int(main.st.me.c)), Color(.25, .7, 1, .55)); own.scale = Vector3.ONE * (.62 / ShipView.LEN[main.net.kind(int(main.st.me.c))]); own.material_override = ShipView.mats.holo.duplicate(); own.material_override.set_shader_parameter("pitch", [10., 260., 6., 23.][main.net.kind(int(main.st.me.c))]); holo.add_child(own)
+	holo = Node3D.new(); holo.position = holo_at; holo.scale = Vector3.ONE * holo_k; holo.rotation.z = -.16; vp.add_child(holo); own = ShipView.holo(main.net.kind(int(main.st.me.c)), Color(.25, .7, 1, .55)); own.scale = Vector3.ONE * (.62 / ShipView.LEN[main.net.kind(int(main.st.me.c))]); own.material_override = ShipView.mats.holo.duplicate(); own.material_override.set_shader_parameter("pitch", [10., 260., 6., 23., 48., 3.6, 5., 9.3, 6.6, 8., 5.3][main.net.kind(int(main.st.me.c))]); holo.add_child(own)
 	var lm := StandardMaterial3D.new(); lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; lm.vertex_color_use_as_albedo = true; lm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; lm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var li := MeshInstance3D.new(); li.mesh = lines; li.material_override = lm; holo.add_child(li); var sp := SphereMesh.new(); sp.radius = 1.; sp.height = 2.; sp.radial_segments = 8; sp.rings = 4; dots.transform_format = MultiMesh.TRANSFORM_3D; dots.use_colors = true; dots.mesh = sp; dots.instance_count = 220; dots.visible_instance_count = 0; var di := MultiMeshInstance3D.new(); di.multimesh = dots; di.material_override = lm; di.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4)); holo.add_child(di)
 	for r in halls:
@@ -98,6 +100,7 @@ func _build() -> void:
 	wreck = Wreck.new(); vp.add_child(wreck); wreck.setup(self, pmat); if halls: wc = Wc.new(); vp.add_child(wc); wc.setup(self)
 	vp.add_child(decks); decks.setup(self); map = DeckMap.new(); layer.add_child(map); map.setup(self); sun.light_cull_mask = 1; flash.light_cull_mask = 1; core_l.light_cull_mask = 1 if halls else Room.LAY
 	if plan: var r: Dictionary = decks.R[decks.D.bridge]; flash.position = r.T * Vector3(0, 2.5, r.box[3] + 3.)          # outside the bow window
+	if away(): visit = Hulk.new() if hulk else Harbour.new(); vp.add_child(visit); visit.setup(self)
 	main.sfx.bank.step = main.sfx.make(.16, func(q, n): return (sin(TAU * 92 * q) * .5 + sin(TAU * 410 * q) * .12 + n * .25) * exp(-q * 34), .3); main.sfx.bank.door = main.sfx.make(.6, func(q, n): return (n * .3 * sin(PI * minf(1, q / .5)) + sin(TAU * (60 * q + 50 * q * q)) * .2 * exp(-q * 4)) + sin(TAU * 74 * q) * exp(-absf(q - .5) * 40) * .4, .2); main.sfx.bank.hiss = main.sfx.make(1.4, func(q, n): return n * .5 * sin(PI * q / 1.4), .6)
 	hum.bus = "Hum"; hum2.bus = "Hum"
 	hum.stream = _loop(func(q, n): return sin(TAU * 50 * q) * .22 + sin(TAU * 100 * q) * .08 + sin(TAU * 27 * q) * .2 + n * .06, .2); hum2.stream = _loop(func(q, n): return (sin(TAU * 41 * q) * .4 + sin(TAU * 82 * q) * .2 + sin(TAU * 123 * q) * .13) * (.8 + .2 * sin(TAU * 3 * q)) + n * .07, .3)
@@ -124,15 +127,19 @@ func _puff(at: Vector3, c: Color, n: int, life: float, dir: Vector3, v: float, s
 	q.material = s; p.draw_pass_1 = q; vp.add_child(p); return p
 
 # ------------------------------------------------------------------ going in and out
+func prepare() -> void: if not made: _build(); decks._new(visit.door, decks.R[visit.door].T)          ## everything one needs at the first step, before one takes it
 func toggle() -> void:
+	if main.ferry: main.ferry.done(); return
 	if on: leave()
 	elif main.st.size() and main.st.me.alive and main.ships.has(main.my_id): enter()
 
 func enter() -> void:
 	if made and wanted() != plan: main.renew(); return          # another ship since: other rooms
 	if not made: _build()
-	decks.home()
-	in_t = 0.; main.xo_inside(true); on = true; seated = true; seat_k = 1.; vel = Vector3.ZERO; pos = chair; var l: Vector3 = main.st.me.rot.inverse() * main.fwd(); yaw = atan2(-l.z, l.x) if absf(atan2(-l.z, l.x)) < 1.2 else 0.; pitch = clampf(asin(clampf(l.y, -1, 1)), -.5, .5); eye_ship = _eye_on_hull(); layer.visible = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; main.hud.set_inside(true); main.loose = false; main.mouse(); Gfx.apply(main); hum.play(); hum2.play(); main.sfx.play("door"); main.cam.near = .5 if main.U < 2 else 3.
+	if away(): visit.entry()
+	else: decks.home()
+	in_t = 0.; main.xo_inside(true); on = true; seated = not away(); seat_k = float(seated); vel = Vector3.ZERO; if seated: pos = chair
+	var l: Vector3 = main.st.me.rot.inverse() * main.fwd(); yaw = atan2(-l.z, l.x) if absf(atan2(-l.z, l.x)) < 1.2 else 0.; pitch = clampf(asin(clampf(l.y, -1, 1)), -.5, .5); eye_ship = _eye_on_hull(); layer.visible = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; main.hud.set_inside(true); main.loose = false; main.mouse(); Gfx.apply(main); hum.play(); hum2.play(); main.sfx.play("door"); main.cam.near = .5 if main.U < 2 else 3.
 
 var catch_n := 999; var caught := 0.                                 # how bright the lamps were when the reflections were taken; 0: not taken yet
 func _catch(dark: bool, fl: float, cv: float) -> void:                ## what shines shows the rooms: caught once, with every room drawn and the lamps burning; after that only as bright as the lamps are
@@ -141,25 +148,29 @@ func _catch(dark: bool, fl: float, cv: float) -> void:                ## what sh
 	for p in probes: p.intensity = clampf((white * fl if absf(p.position.x + 54.) > 1. or p.position.z != 0 else cv * .6 + white * .4) / maxf(caught, .3) + .02, .02, 1.3)
 func leave() -> void:
 	if not on: return
-	map.close(); main.xo_inside(false); on = false; layer.visible = false; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED; main.hud.set_inside(false); main.mouse(); Gfx.apply(main); hum.stop(); hum2.stop(); main.get_viewport().disable_3d = false; main.cam.near = [2., 12., 1.5, 3.][main.net.kind(int(main.st.me.c))]; main.sfx.play("door", -4, 1.2)
+	map.close(); main.xo_inside(false); on = false; layer.visible = false; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED; main.hud.set_inside(false); main.mouse(); Gfx.apply(main); hum.stop(); hum2.stop(); main.get_viewport().disable_3d = false; main.cam.near = [2., 12., 1.5, 3., 4., 1.2, 1.4, 1.9, 1.6, 1.7, 1.4][main.net.kind(int(main.st.me.c))]; main.sfx.play("door", -4, 1.2)
+	if away(): main.net.send("exit"); main.ashore.call_deferred(self)
 
+func _over_there() -> void:                                          ## through the holes and windows of a dead ship one sees what is round her, not round us
+	if port: main.cam.position += visit.eye(); return
+	if hulk: for k in main.st.trk: if k.i == int(hulk.i) and k.has("pos"): main.cam.position += k.pos; return
 func _eye_on_hull() -> Vector3:                                       ## a spot on the upper hull with the forward deck in view
-	var v: ShipView = main.ships[main.my_id]; var tops := {}; var hw := 60. if v.big else 6.
+	var v: ShipView = main.ships[main.my_id]; var tops := {}; var hw := maxf(60. if v.big else 6., v.C * .6)
 	for i in v.tab.base.size():
 		if v.tab.base[i] > 0: var c := v.cell_pos(i); if absf(c.z) < hw: tops[roundi(c.x / v.C)] = maxf(tops.get(roundi(c.x / v.C), -1e9), c.y)
-	var x := roundi([25., 2600., -8., 112.][v.kind] / v.C); var bow: int = tops.keys().max(); var L := []; for k in range(x, bow + 1): if tops.has(k): L.append(tops[k])
+	var x := roundi([25., 2600., -8., 112., 380., 8., 30., 84., 10., 60., 10.][v.kind] / v.C); var bow: int = tops.keys().max(); var L := []; for k in range(x, bow + 1): if tops.has(k): L.append(tops[k])
 	L.sort(); var deck: float = L[L.size() / 2]                         # the usual height of the deck ahead; stand behind it, clear of towers
 	if v.big: deck = maxf(tops.get(x, deck), tops.get(x + 1, deck))        # right behind the second battery, looking up at it
 	else:
 		while x < bow and tops.get(x, 1e9) > deck: x += 1
-	return Vector3(x * v.C, deck + v.C * .5 + [3.5, -24., 2.5, 18.][v.kind], 0)
+	return Vector3(x * v.C, deck + v.C * .5 + [3.5, -24., 2.5, 18., 22., 1.6, 2.2, 3.5, 2.6, 2.4, 1.8][v.kind], 0)
 
 func input(e: InputEvent) -> bool:                                    ## true: handled here
 	if not on: return false
 	if map.input(e): return true
 	if map.on: return false
 	if e is InputEventMouseMotion:
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or e.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT): turn(e.relative)
+		if main.grip or e.button_mask & (MOUSE_BUTTON_MASK_LEFT | MOUSE_BUTTON_MASK_RIGHT): turn(e.relative)
 		return true
 	if e is InputEventMouseButton: return e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -184,7 +195,7 @@ func text() -> String:
 	if not made or seated: return ""
 	var h: Array = wc.at_hand() if wc else []; if h.is_empty(): h = decks.at_hand()
 	return "" if h.is_empty() else "E " + h[2]
-func near_chair() -> bool: return absf(pos.y) < 2. and (plan != "" or pos.z < 2.6) and Vector2(pos.x - chair.x, pos.z - chair.z).length() < 1.9
+func near_chair() -> bool: return not away() and absf(pos.y) < 2. and (plan != "" or pos.z < 2.6) and Vector2(pos.x - chair.x, pos.z - chair.z).length() < 1.9
 func room() -> String: return decks.place if made else "bridge"
 func seen(w: String) -> bool: return room_m[w].visible if halls else decks.seen(decks.D[w])          ## "bridge" or "reactor": drawn just now
 
@@ -224,8 +235,11 @@ func walk(dt: float, w: Vector2, run: bool) -> void:
 # ------------------------------------------------------------------ every frame while inside; sets the outside camera too
 var force := {}                                                       # tests put the ship in a state it would take minutes to reach
 func update(dt: float, m: Dictionary) -> void:
+	if hulk: m = m.merged({dark = 1., hurt = .74, hot = 0, dgr = [], spool = 0., e = 0., heat = 0., fuse = 0}, true)
 	if force.size(): m = m.merged(force, true)
 	t += dt; var s := Gfx.room(Vector2i(main.get_window().size)); if vp.size != s: vp.size = s
+	if port: m = m.merged({dark = 0., hurt = 0., hot = 0, dgr = [], spool = 0., e = 1., heat = .1, fuse = 0}, true)
+	if not m.alive and away(): leave(); return
 	if not m.alive and seated == false: seated = true; pos = chair
 	if hop > 0.:
 		hop_v -= 9.8 * dt; hop += hop_v * dt; if hop <= 0. or seated: hop = 0.; hop_v = 0.; main.sfx.play("step", -8, .8)
@@ -239,11 +253,12 @@ func update(dt: float, m: Dictionary) -> void:
 	was_shake = main.shake; jolt *= exp(-dt * 2.2); var sh: float = main.shake * .035 + jolt * .02 + (.004 if m.spool > 0 else 0.)
 	var j := Vector3(sin(t * 61) + sin(t * 97), sin(t * 73) + sin(t * 113), sin(t * 67) + sin(t * 89)) * sh * .5; var ph := step_d / .78 * PI; stand = lerpf(stand, .52 if decks.place == "duct" else EYE, 1 - exp(-dt * 9)); var up := Vector3(0, lerpf(stand, SIT, smoothstep(0, 1, seat_k)) + absf(sin(ph)) * .028 * bob - .014 * bob + hop, 0); cam.fov = Opt.v.fov
 	cam.position = pos + up + j; cam.basis = Basis(Vector3.UP, yaw - PI / 2) * Basis(Vector3.RIGHT, pitch + j.y * .5) * Basis(Vector3.BACK, j.x * .35)
-	var R := Basis(m.rot); main.cam.transform = Transform3D(R * cam.basis, R * (eye_ship + (cam.position - Vector3(chair.x - 4., 0, chair.z) * float(plan != "") if (pos.x > -3 and absf(pos.y) < 3 if halls else decks.place == decks.D.bridge) else Vector3(0, up.y, 0)))); main.cam.fov = Opt.v.fov; main.look(R * -cam.basis.z); main.fx.cam_pos = main.cam.position
+	var R: Basis = visit.turn() if port and visit else Basis(m.rot); main.cam.transform = Transform3D(R * cam.basis, R * (eye_ship + (cam.position - Vector3(chair.x - 4., 0, chair.z) * float(plan != "") if (pos.x > -3 and absf(pos.y) < 3 if halls else decks.place == decks.D.bridge) else Vector3(0, up.y, 0)))); _over_there(); main.cam.fov = Opt.v.fov; main.look(R * -cam.basis.z); main.fx.cam_pos = main.cam.position
 	var now_: bool = main.target().has("rot")                            # nothing to show on the camera screens: the plot instead
 	if now_ != see:
 		see = now_
 		for q in eyes: q[0].material_override = q[1] if see else q[2]; q[0].set_instance_shader_parameter("region", q[3] if see else Vector4(.5, 0, .5, 360. / 1280.))
+	if away(): visit.update(dt); if not on: return
 	decks.update(dt, m); map.update(dt); var hk := decks.hurt_at(m, broken(m)); hurt = lerpf(hurt, hk, 1 - exp(-dt * 1.6)) if in_t > .5 else hk; RenderingServer.global_shader_parameter_set("in_hurt", hurt); _torn(hurt > .02); wreck.update(dt, hurt, t, jolt, pos, m.dark <= 0 and m.alive); if wc: wc.update(dt, hurt, t)
 	words_t -= dt
 	_unseen(dt); _lamps(dt, m); _plot(m); tick -= dt; pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -288,7 +303,7 @@ func _lamps(dt: float, m: Dictionary) -> void:
 	RenderingServer.global_shader_parameter_set("in_white", Vector4(1, .90 - .06 * heat, .77 - .16 * heat, white * fl * 3.6)); RenderingServer.global_shader_parameter_set("in_red", Vector4(1, .10, .045, red * pulse * 2.2)); RenderingServer.global_shader_parameter_set("in_glow", Vector4(.30, .74, 1, glow)); RenderingServer.global_shader_parameter_set("in_glitch", glitch if not dark else maxf(glitch, .35))
 	var out := 0.; var net: Net = main.net; var n := 0.                          # the core burns as bright as the reactors that are left
 	for i in m.mods.size(): if net.design.mods[i].type == "reactor": n += 1; out += m.mods[i][0]
-	out = (out / maxf(1, n)) if m.alive else .04; var cc := Color(.34, .62, 1).lerp(Color(1, .42, .14), smoothstep(.45, 1., heat)); var cv := out * (1. - .6 * float(dark)) * (.92 + .08 * sin(t * 9) + .25 * charge); RenderingServer.global_shader_parameter_set("in_core", Vector4(cc.r, cc.g, cc.b, cv)); core_l.light_color = cc; core_l.light_energy = (2.2 if halls else .7) * cv; core_l.visible = seen("reactor"); _catch(dark, fl, cv)
+	out = (out / maxf(1, n)) if m.alive and hulk.is_empty() else .04; var cc := Color(.34, .62, 1).lerp(Color(1, .42, .14), smoothstep(.45, 1., heat)); var cv := out * (1. - .6 * float(dark)) * (.92 + .08 * sin(t * 9) + .25 * charge); RenderingServer.global_shader_parameter_set("in_core", Vector4(cc.r, cc.g, cc.b, cv)); core_l.light_color = cc; core_l.light_energy = (2.2 if halls else .7) * cv; core_l.visible = seen("reactor"); _catch(dark, fl, cv)
 	ring_v = lerpf(ring_v, .25 + 1.5 * out * (1.2 - m.e) + 5. * charge, 1 - exp(-dt)); spin += dt * ring_v * out
 	for k in rings.size(): var q: float = [1., -1.4, .8][k]; rings[k].basis = (Basis(Vector3.UP, spin * q) * Basis(Vector3.RIGHT, .16 + .1 * sin(spin * .7 + k)) * Basis(Vector3.UP, -spin * q * 2.2)).scaled(Vector3.ONE * [2.75, 2.2, 2.75][k])
 	for s in strobes: s.visible = (alarm or dark) and m.alive and absf(s.position.x - pos.x) < 26 and s.get_meta("wc") == (decks.place == "wc"); if s.visible: var a: float = t * 4.4 + s.get_meta("p"); s.light_energy = 7. if alarm else 2.; s.basis = Basis.looking_at(Vector3(cos(a), -.62, sin(a)))
@@ -296,7 +311,7 @@ func _lamps(dt: float, m: Dictionary) -> void:
 	if steamy != hot_was:
 		for v in steam: v.emitting = steamy
 		if steamy: main.sfx.play("hiss", -5)
-	hot_was = steamy; var S: Vector3 = Basis(m.rot).inverse() * main.SUN; sun.look_at_from_position(S * 40, Vector3.ZERO, Vector3.UP if absf(S.normalized().y) < .98 else Vector3.RIGHT)
+	hot_was = steamy; var S: Vector3 = (visit.turn() if port and visit else Basis(m.rot)).inverse() * main.SUN; sun.look_at_from_position(S * 40, Vector3.ZERO, Vector3.UP if absf(S.normalized().y) < .98 else Vector3.RIGHT)
 	flash.light_color = Color(.75, .85, 1); flash.light_energy = (main.white * 14. + muzzle) * float(seen("bridge")); muzzle *= exp(-dt * 14); flash.visible = flash.light_energy > .02
 	hum.volume_db = -60. if dark else -17. + 5. * charge; hum.pitch_scale = 1. + .25 * charge; hum2.volume_db = lerpf(-9., -26., clampf((Vector2(pos.x + 54., pos.z).length() + absf(pos.y) * 2. - 8.) / 45., 0, 1)) + linear_to_db(maxf(.02, out)); hum2.pitch_scale = clampf(.7 + ring_v * .25, .5, 2.)
 var eyes: Array = []; var see := true; var hot_was := false; var muzzle := 0.
@@ -375,11 +390,12 @@ class Overlay extends Control:
 	func _draw() -> void:
 		if not inside.on or inside.main.st.is_empty(): return
 		var m: Dictionary = inside.main.st.me; draw_circle(size / 2, 2, Color(.85, .93, .97, .5)); var y := size.y * .16
-		var said: Array = inside.main.hud.nav.said if inside.main.st.has("nav") else []; if said.size(): mid(30, said[0], Color(.83, .89, .92), 16); mid(52, said[1] + ("      " + said[2] if said[2] and not Gfx.touch else ""), Color(.56, .83, .91), 14); if said[3]: mid(76, said[3], Color(.5, 1, .6), 15)
+		var said: Array = inside.visit.words() + [""] if inside.away() else inside.main.hud.nav.said if inside.main.st.has("nav") else []; if said.size(): mid(30, said[0], Color(.83, .89, .92), 16); mid(52, said[1] + ("      " + said[2] if said[2] and not Gfx.touch else ""), Color(.56, .83, .91), 14); if said[3]: mid(76, said[3], Color(.5, 1, .6), 15)
 		if not m.alive: mid(y, "지휘실 상실", Color(1, .4, .3), 26); mid(y + 30, "아무 키나 눌러 다시 출격" if m.dead > 5 else "", Color(.8, .88, .92)); return
 		if inside.map.dest and not inside.seated: mid(104, inside.map.says(), Color(.45, .85, 1.), 16)
+		if inside.hulk and inside.visit.log_t > 0: var q: float = clampf(inside.visit.log_t, 0, 1); for i in 3: mid(size.y * .36 + i * 30, inside.visit.log[i], Color(1, .8, .55, q) if i == 0 else Color(.95, .95, .92, q), 17 if i == 0 else 21)
 		if m.dark > 0: mid(y, "정전 %.1f초" % m.dark, Color(1, .42, .32), 22); y += 30
-		if m.hot: mid(y, "과열: 무기와 특수 장비가 꺼졌습니다", Color(1, .6, .29), 18); y += 26
+		if m.hot: mid(y, "과열: 무기·특수 장비 정지", Color(1, .6, .29), 18); y += 26
 		var soon := 99.; for d in m.get("dgr", []): soon = minf(soon, d.t)
 		if soon < 90: mid(y, "피격까지 %.1f초" % soon, Color(1, .35, .28), 20); y += 28
 		if m.get("fuse", 0) > 0: mid(y, "보조 원자로 폭주: E로 떼어 내기", Color(1, .35, .28), 20); y += 28
@@ -391,8 +407,8 @@ class Overlay extends Control:
 		if inside.words_t > 0: mid(size.y * .62, inside.words, Color(.9, .92, .86, clampf(inside.words_t, 0, 1)), 18)
 		if inside.decks.black > 0: draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, inside.decks.black))
 		if inside.decks.said_t > 0 and not inside.seated: mid(size.y * .70, inside.decks.said, Color(.93, .95, .96, clampf(inside.decks.said_t, 0, 1) * clampf((3.2 - inside.decks.said_t) * 3., 0, 1)), 22)
-		mid(size.y - 48, "부함장 멈춤: 서버를 다시 켜세요" if inside.decks.faults().any(func(f): return int(f[0]) == 7) else "부함장 지휘 중" if m.get("xo", 0) else "부함장 대기: P로 맡기기", Color(.62, .95, .78, .8) if m.get("xo", 0) else Color(1, .68, .36, .9), 14)
+		mid(size.y - 48, "부함장 멈춤: 서버실 복구 필요" if inside.decks.faults().any(func(f): return int(f[0]) == 7) else "부함장 지휘 중" if m.get("xo", 0) else "부함장 대기: P로 맡기기", Color(.62, .95, .78, .8) if m.get("xo", 0) else Color(1, .68, .36, .9), 14)
 		if Gfx.touch: return
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not inside.map.on and Opt.v.hold and inside.main.loose: mid(size.y * .5, "화면을 누르면 다시 둘러봅니다", Color(.93, .95, .96, .9), 20)
+		if not inside.main.grip and not inside.map.on and Opt.v.hold and inside.main.loose: mid(size.y * .5, "클릭해서 계속", Color(.93, .95, .96, .9), 20)
 		if Gfx.speed and Gfx.show_speed: mid(20, Gfx.speed, Color(.5, 1, .6), 12)
-		var s: String = "WASD 조타   Shift/Ctrl 추력   E 일어서기   Tab 밖으로   Esc 메뉴" if inside.seated else "E 지휘석에 앉기   Tab 밖으로" if inside.near_chair() else inside.text() + "   Tab 밖으로" if inside.text() else "WASD 걷기   Shift 달리기   Space 점프   M 지도   Tab 밖으로   Esc 메뉴"; mid(size.y - 24, s, Color(.72, .82, .88, .75), 14)
+		var s: String = (inside.text() + "   M 지도   Tab 돌아가기" if inside.text() else "WASD 걷기   Shift 달리기   M 지도   Tab 우리 함선으로") if inside.away() else "WASD 조타   Shift/Ctrl 추력   E 일어서기   Tab 밖으로   Esc 메뉴" if inside.seated else "E 지휘석에 앉기   Tab 밖으로" if inside.near_chair() else inside.text() + "   Tab 밖으로" if inside.text() else "WASD 걷기   Shift 달리기   Space 점프   M 지도   Tab 밖으로   Esc 메뉴"; mid(size.y - 24, s, Color(.72, .82, .88, .75), 14)

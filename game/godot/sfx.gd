@@ -21,6 +21,10 @@ func _ready() -> void:
 	bank.pd = make(.12, func(t, n): return (signf(sin(TAU * 190 * t)) * .1 + n * .1) * exp(-t * 16), .6)
 	bank.field = make(1.4, func(t, _n): return (sin(TAU * (48 * t + 26 * t * t)) + sin(TAU * (72.5 * t + 38 * t * t)) * .6) * .32 * sin(PI * t / 1.4), .5)
 	bank.down = make(1.6, func(t, n): return (sin(TAU * (150 * t - 42 * t * t)) * .4 + n * .25 * exp(-t * 5)) * exp(-t * 1.6), .4)
+	bank.clank = make(1.1, func(t, n): return (sin(TAU * 143 * t) * .5 + sin(TAU * 391 * t) * .28 + sin(TAU * 617 * t) * .14) * exp(-t * 7) + sin(TAU * (41 * t + 3 * exp(-t * 20))) * exp(-t * 5) * .7 + n * exp(-t * 40) * .5, .4)
+	bank.clamp = make(1.3, func(t, n): var q: float = t if t < .32 else t - .32; return (sin(TAU * 88 * q) * .6 + sin(TAU * 247 * q) * .3) * exp(-q * 12) + n * exp(-q * 45) * .6 + sin(TAU * 33 * t) * exp(-t * 4) * .4, .4)
+	bank.jets = make(.4, func(t, n): return n * .5 * sin(PI * t / .4), .22)
+	bank.air = make(3.2, func(t, n): return n * .5 * minf(1, t * 6) * exp(-t * .9) + sin(TAU * (900 - 120 * t) * t) * .015 * exp(-t), .45)
 	bank.groan = make(1.8, func(t, n): return (sin(TAU * (38 * t + 1.6 * sin(t * 19))) + sin(TAU * (91 * t + 2.2 * sin(t * 13))) * .35 + n * .15) * .55 * exp(-t * 1.4), .25)
 func make(sec: float, f: Callable, lp: float) -> AudioStreamWAV:
 	var n := int(sec * R); var b := PackedByteArray(); b.resize(n * 2); var y := 0.

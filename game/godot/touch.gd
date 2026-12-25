@@ -1,6 +1,6 @@
 class_name TouchUI extends HudBase
 ## The screen for fingers: a stick on the left, the guns under the right thumb, special gear along the bottom. Every finger is followed by itself, so one can steer, aim and shoot at once.
-const NAMES := {spinal = "주포", missile = "미사일", torp = "어뢰", free = "포탑\n사격", field = "왜곡장", inertia = "관성\n저장", nano = "나노\n재건", phantom = "허상", oracle = "예측핵", warp = "워프", jam = "전파\n방해", dash = "돌진", radar = "레이더", gun = "기수\n추적", aim = "시선\n으로", match = "속도\n맞춤", threat = "위협\n지정", xo = "부함장", eject = "원자로\n분리", brake = "제동"}
+const NAMES := {spinal = "주포", missile = "미사일", torp = "어뢰", free = "포탑\n사격", field = "왜곡장", inertia = "관성\n저장", nano = "나노\n재건", phantom = "허상", oracle = "예측핵", warp = "워프", wing = "함재기", jam = "전파\n방해", dash = "돌진", radar = "레이더", gun = "기수\n추적", aim = "시선\n으로", match = "속도\n맞춤", threat = "위협\n지정", xo = "부함장", eject = "원자로\n분리", brake = "제동"}
 const LIT := {warn = OR, ready = GR}
 var hud: Hud; var edge := [0., 0., 0., 0.]; var K := 1.; var phone := false; var B: Array = []; var stick := Vector2.ZERO; var sR := 62.; var knob := Vector2.ZERO; var bar_ := Rect2(); var tv := Rect2(); var parts_on := false; var low := 0.
 var f := {}; var pinch := 0.                          # finger -> [what it holds, where it came down, when, how far it went]
@@ -11,7 +11,7 @@ static func scale_for(w: Window) -> float:           ## one unit is about 1/160 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
-func active() -> bool: return main.started and main.st.size() > 0 and hud.nav.mode == "" and not (main.inside.on and main.inside.map.on) and not hud.dock.visible and not hud.sheet.visible and not hud.helpp.visible
+func active() -> bool: return main.started and not main.ferry and main.st.size() > 0 and hud.nav.mode == "" and not (main.inside.on and main.inside.map.on) and not hud.at_yard() and not hud.sheet.visible and not hud.quests.visible and not hud.sw.visible and not hud.helpp.visible
 
 # ------------------------------------------------------------------ where everything is
 func lay(s: Vector2) -> float:                       ## returns how wide the target view is
@@ -33,6 +33,7 @@ func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> v
 	if in_: x = r - u - 4
 	_add("menu", Vector2(x, t + u), u, "메뉴"); _add("inside", Vector2(x, t + u + gap), u, "밖으로" if in_ else "함교"); if main.st.has("nav") or in_ and not main.inside.seated: _add("map", Vector2(x, t + u + gap * 2), u, "지도")
 	if main.st.has("nav"): if int(main.st.nav.md) in [0, 2]: _add("roam", Vector2(x, t + u + gap * 3), u, "항행", int(main.st.nav.md) == 2)
+	if not in_: _add("switch", Vector2(x, t + u + gap * (4 if main.st.has("nav") else 2)), u, "장치", false, 1., Color(OR, .9) if m.get("off", []).size() else Color(0, 0, 0, 0))
 	if m.get("fuse", 0) > 0: _of("eject", Vector2(hud.cx, s.y * .46), 38 * k)
 	var h: String = hud.nav.said[2] if main.st.has("nav") and hud.nav.said.size() else ""; low = b
 	if hud.nav.asked.size(): _add("yes", Vector2(hud.cx + hud.cw / 2 - 36, t + 116), 30, "함께\n가기", false, 1, Color(GR, .9))
@@ -44,20 +45,23 @@ func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> v
 			var at: int = main.inside.decks.lifts[main.inside.decks.place].goal; for i in 5: _add("lift%d" % (4 - i), Vector2(r - (40 + (i % 3) * 58) * k, b - (190 + (i / 3) * 58) * k), 25 * k, "%d층" % (i + 1), at == 4 - i)
 		_of("xo", Vector2(r - 40 * k, b - 122 * k), 28 * k); return
 	_of("brake", Vector2(bar_.end.x + 14 + 21 * k, bar_.position.y + 16 * k), 21 * k)
+	if hud.docking.by_hand() and hud.docking.visible:          # the nozzles under the right thumb: the stick pushes ahead and sideways, these up and down
+		var q := Vector2(r - 54 * k, b - 60 * k); _add("dkup", q - Vector2(0, 100 * k), 38 * k, "위로", _held("dkup") > 0, 1, CY); _add("dkdown", q, 38 * k, "아래로", _held("dkdown") > 0, 1, CY); _add("dkstop", q - Vector2(92 * k, 50 * k), 38 * k, "멈춤", hud.docking.stop, 1, OR); return
 	# guns, under the right thumb
-	var c := Vector2(r - 54 * k, b - 54 * k); _of("spinal", c, 42 * k); var L := ["missile", "torp", "free"].filter(func(i): return hud.btn[i].visible)
+	var c := Vector2(r - 54 * k, b - 54 * k); var big := "free"; for i in ["wing", "spinal", "torp", "missile"]: if hud.btn[i].visible: big = i; break
+	_of(big, c, 42 * k); var L := ["missile", "torp", "free"].filter(func(i): return hud.btn[i].visible and i != big)
 	for i in L.size(): _of(L[i], c + Vector2.from_angle(PI + (.02 + i * .74) * (1. if L.size() > 2 else 1.25)) * 90 * k, 29 * k)
 	# how the ship flies and looks, above the stick
 	var y := stick.y - sR - (48. if phone else 60.); var q := ["gun", "aim", "match", "radar", "threat", "xo"]; var g := 25. * (1. if phone else 1.15); for i in q.size(): _of(q[i], Vector2(l + g + 2 + (i % 3) * (g * 2 + 8), y - (1 - i / 3) * (g * 2 + 6)), g)
 	# special gear
-	var G := ["field", "inertia", "nano", "phantom", "oracle", "warp", "jam", "dash"].filter(func(i): return hud.btn[i].visible); var x0 := bar_.end.x + 14; var x1 := c.x - 90 * k - 29 * k - 10; var e := minf(27 * k, (x1 - x0) / maxf(1, G.size()) / 2 - 3); var mx := (x0 + x1) / 2
+	var G := ["field", "inertia", "nano", "phantom", "oracle", "warp", "jam", "dash", "wing"].filter(func(i): return hud.btn[i].visible and i != big); var x0 := bar_.end.x + 14; var x1 := c.x - 90 * k - 29 * k - 10; var e := minf(27 * k, (x1 - x0) / maxf(1, G.size()) / 2 - 3); var mx := (x0 + x1) / 2
 	for i in G.size(): _of(G[i], Vector2(mx + (i - (G.size() - 1) / 2.) * (e * 2 + 6), b - e), e)
 	low = b - (e * 2 + 8 if G.size() else 0.)
 	if tv.size.x and main.target().size(): _add("next", Vector2(tv.end.x - 20, tv.end.y + 27), 22, "다음"); if main.target().has("mods"): _add("parts", Vector2(tv.end.x - 68, tv.end.y + 27), 22, "부위", parts_on)
 
 # ------------------------------------------------------------------ fingers
 func _gui(p: Vector2) -> bool:                       ## a real button lies there: leave it to that
-	for c in [hud.berthb] + hud.parts.get_children(): if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
+	for c in [hud.berthb, hud.questb, hud.hulkb, hud.offb, hud.toll] + hud.docking.B.values() + hud.parts.get_children(): if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
 	return false
 func _input(e: InputEvent) -> void:
 	var go_ := active(); var take := false
@@ -122,10 +126,11 @@ func _press(id: String) -> void:
 	if OS.has_feature("mobile"): Input.vibrate_handheld(12)
 	match id:
 		"menu": release(); hud.pause(true)
-		"photo", "chase": pass
+		"photo", "chase", "dkup", "dkdown", "dkstop": pass
 		"map": release(); (main.inside.map.open() if main.inside.on and not main.inside.seated else hud.nav.open("sys"))
 		"nav": hud.nav.press()
 		"roam": hud.nav.roam()
+		"switch": release(); hud.sw.open()
 		"yes": hud.nav.follow()
 		"seat": main.inside.seat()
 		"lift0", "lift1", "lift2", "lift3", "lift4": main.inside.decks.ride(int(id.substr(4)))

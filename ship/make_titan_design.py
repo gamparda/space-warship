@@ -127,6 +127,7 @@ param tip 4000
 param ammo 2400
 param mass_k 1500
 param hp_k 40
+param hold 120
 param sig 6
 param heat_j 5e13
 param rad_w 1.2e12

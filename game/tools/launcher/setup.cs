@@ -11,11 +11,12 @@ static class App {
     public static string User { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Godot", "app_userdata", NAME); } }
 #endif
     public static string Data { get { return Path.Combine(User, "data"); } }
+    public static string Self { get { return Path.Combine(User, "launcher"); } }                       // a launcher that renewed itself where its own folder was locked
     public static string Desk { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), NAME + ".lnk"); } }
     public static string Menu { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), NAME + ".lnk"); } }
     public static string Installed() { using (var k = Registry.CurrentUser.OpenSubKey(KEY)) return k == null ? null : k.GetValue("InstallLocation") as string; }
     public static bool Running(string dir) {
-        foreach (var p in Process.GetProcesses()) using (p) try { string f = p.MainModule.FileName; if (Same(f, Path.Combine(dir, EXE)) || f.StartsWith(Data + "\\", StringComparison.OrdinalIgnoreCase)) return true; } catch (Exception) { }
+        foreach (var p in Process.GetProcesses()) using (p) try { string f = p.MainModule.FileName; if (Same(f, Path.Combine(dir, EXE)) || f.StartsWith(Data + "\\", StringComparison.OrdinalIgnoreCase) || f.StartsWith(Self + "\\", StringComparison.OrdinalIgnoreCase)) return true; } catch (Exception) { }
         return false;
     }
     public static bool Same(string a, string b) { return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
@@ -123,7 +124,7 @@ class Remover : Page {
         if (App.Running(dir)) throw new IOException("게임이 켜져 있습니다.");
         string reg = App.Installed(); bool mine = reg != null && App.Same(reg, dir);
         for (int i = 0; ; i++) try { foreach (var f in App.FILES) File.Delete(Path.Combine(dir, f)); break; } catch (Exception) { if (i > 15) throw; Thread.Sleep(200); }        // the first uninstaller may still be closing
-        if (Directory.Exists(App.Data)) Directory.Delete(App.Data, true); if (all && Directory.Exists(App.User)) Directory.Delete(App.User, true);
+        if (Directory.Exists(App.Data)) Directory.Delete(App.Data, true); if (Directory.Exists(App.Self)) Directory.Delete(App.Self, true); File.Delete(Path.Combine(dir, App.EXE + ".old")); if (all && Directory.Exists(App.User)) Directory.Delete(App.User, true);
         if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
         if (mine) { File.Delete(App.Desk); File.Delete(App.Menu); Registry.CurrentUser.DeleteSubKeyTree(App.KEY, false); }
     }

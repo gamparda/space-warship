@@ -1,7 +1,7 @@
 class_name ShipView extends Node3D
 ## One ship: Blender hull with live damage, aiming turrets, plumes, and the big ship's exotic systems.
-const BODY := ["Hull", "Titan", "Dagger", "Longbow"]; const LEN := [300., 8000., 182., 700.]          # cruiser, the 8 km ship, destroyer, sniper: how the mesh is called, how long it is in metres
-static func kind_of(d: Dictionary) -> int: var k := int(d.get("k", 0)); return 0 if k > 1 and absf(float(d.get("cell", 5.)) - 5.) < .1 else k          # an older server builds these two from the cruiser
+const BODY := ["Hull", "Titan", "Dagger", "Longbow", "Quiver", "Sparrow", "Mule", "Ox", "Aegis", "Heron", "Wasp"]; const LEN := [300., 8000., 182., 700., 1500., 110., 150., 280., 200., 240., 160.]          # cruiser, the 8 km ship, destroyer, sniper, carrier, then the small ones (fleet.gd): how the mesh is called, how long it is in metres
+static func kind_of(d: Dictionary) -> int: var k := int(d.get("k", 0)); return 0 if k in [2, 3] and absf(float(d.get("cell", 5.)) - 5.) < .1 else k          # an older server builds these two from the cruiser
 static var parts := {}
 static var tables := {}                 # shared per design: cell maps, exposed look-ups, machinery blocks
 static var mats := {}
@@ -11,7 +11,7 @@ var nx := 1; var ny := 1; var nz := 1
 var tab: Dictionary; var alive := PackedByteArray(); var ver := -1
 var mat: ShaderMaterial; var vol := ImageTexture3D.new(); var img: Array[Image] = []; var bytes: Array[PackedByteArray] = []
 var hot := {}; var hot_t := 0.0; var hot_k := []; var hot_n := 0; var hot_dt := 0.; var dirty := PackedByteArray()         # texture cell -> heat (dead) or fresh growth (alive)
-var turrets: Array = []; var plumes: Array = []; var puffs: Array = []; var pds := {}; var coils: Array = []
+var turrets: Array = []; var plumes: Array = []; var puffs: Array = []; var small: Array = []; var pds := {}; var coils: Array = []
 var lamp: OmniLight3D; var hull: Node3D; var skins: Array = []; var shell: MeshInstance3D; var muzzle: MeshInstance3D; var muzzle_light: OmniLight3D
 var guts: Array[MultiMeshInstance3D] = []; var seen := {}; var blocks: Array[MultiMesh] = []; var mods: Array = []; var throttle := 0.0
 var sound: ShaderMaterial; var known := {}               # sound: the hull material for slices without holes
@@ -48,7 +48,7 @@ func cell_pos(i: int) -> Vector3:          # local, Godot axes
 	return Vector3(i / (nz * ny) + .5 - nx * .5, i % nz + .5 - nz * .5, -((i / nz) % ny + .5 - ny * .5)) * C
 
 func setup(design: Dictionary) -> void:
-	load_parts(); D = design; N = D.n; nx = int(N[0]); ny = int(N[1]); nz = int(N[2]); C = D.get("cell", 5.0); S = C / 5.0; big = C > 40.; cls = 1 if big else int(D.get("k", D.get("c", 0))); kind = kind_of(D); K = [1., 9., .6, 2.][kind]
+	load_parts(); D = design; N = D.n; nx = int(N[0]); ny = int(N[1]); nz = int(N[2]); C = D.get("cell", 5.0); S = C / 5.0; big = C > 40.; cls = 1 if big else int(D.get("k", D.get("c", 0))); kind = kind_of(D); K = [1., 9., .6, 2., 3.6, .42, .52, .8, .65, .65, .52][kind]
 	prepare(D); prepared(D, true)
 	tab = tables[D.name]; alive = tab.base.duplicate()
 	for z in nz:
@@ -58,7 +58,7 @@ func setup(design: Dictionary) -> void:
 	for g in D.get("gone", []): for j in tab.near.get(int(g), []): bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2] = 0
 	if D.has("gone"): for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
 	dirty.resize(nz); vol.create(Image.FORMAT_RG8, nx, ny, nz, false, img)
-	mat = make_mat([26., 230., 20., 60.][kind]); mat.shader = load(HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
+	mat = make_mat([26., 230., 20., 60., 96., 13., 16., 26., 20., 20., 16.][kind]); mat.shader = load(HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
 	sound = mat.duplicate(); sound.shader = load(WHOLE); hull = Node3D.new(); add_child(hull)
 	var hn: String = BODY[kind] + "_%d"; var hk := 0
 	while parts.has(hn % hk): var hs := MeshInstance3D.new(); hs.mesh = parts[hn % hk]; hull.add_child(hs); _skin(hs, hn % hk); hk += 1
@@ -112,12 +112,13 @@ func _fitout() -> void:
 	fitout = Node3D.new(); add_child(fitout); count += 1
 	for q in [[.46, Vector3.BACK, Color(.15, 1., .35), 0], [.46, Vector3.FORWARD, Color(1., .10, .06), 0], [.30, Vector3.UP, Color(1., 1., 1.), 1], [.30, Vector3.DOWN, Color(1., 1., 1.), 1], [.92, Vector3.UP, Color(1., .75, .45), 2], [.10, Vector3.UP, Color(1., .10, .06), 2]]:
 		var g := FX.glow(Color(q[2], 0.)); g.position = edge(q[0], q[1]) + q[1] * C * .25; g.scale = Vector3.ONE * (11. * minf(S, 1.6) if not big else 150.); fitout.add_child(g); lights.append([g, q[2], q[3], g.scale.x])
-	aerial = Node3D.new(); fitout.add_child(aerial); aerial.position = edge(.74, Vector3.UP); var z := S if not big else 9.
+	aerial = Node3D.new(); fitout.add_child(aerial); aerial.position = edge(.74, Vector3.UP); var z := (S if kind < 5 else S * .55) if not big else 9.
 	for b in [[Vector3(.8, 5, .8), Vector3(0, 2.5, 0)], [Vector3(1.2, 3., 13.), Vector3(.4, 5.6, 0)], [Vector3(2.6, .5, .5), Vector3(1.6, 5.6, 0)]]: var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = b[0] * z; m.mesh = bm; m.position = b[1] * z; m.material_override = mats.hatch; aerial.add_child(m)
 	if kind > 1: return
 	var p := edge(.62 if not big else .74, Vector3.BACK); if big: p.y = 330.
 	for q in [mat, sound]: q.set_shader_parameter("tex_mark", load("res://textures/marks/n%d.png" % (count % 12))); q.set_shader_parameter("mark", Vector3(p.x, p.y, 27. if not big else 560.))
-func hostile() -> void: if cls > 1: _look("livery", Vector3(.5, .012, .012) if cls == 2 else Vector3(.10, .05, .34))          ## the enemy flies these two in its own colours
+const PAINT := {2: Vector3(.5, .012, .012), 3: Vector3(.10, .05, .34), 4: Vector3(.02, .22, .10), 5: Vector3(.42, .17, .01), 6: Vector3(.30, .26, .03), 7: Vector3(.22, .07, .02), 8: Vector3(.01, .17, .24), 9: Vector3(.28, .02, .14), 10: Vector3(.55, .05, .0)}
+func hostile() -> void: if PAINT.has(cls): _look("livery", PAINT[cls])          ## the enemy flies all but the cruiser in its own colours
 func _lamps(alive_: bool, dark: bool, away: float) -> void:
 	fitout.visible = alive_ and parted < 0. and away < 60000. * S; if not fitout.visible: return
 	var t := Net.now() + float(get_instance_id() % 97) * .1; aerial.rotation.y = fposmod(t * (1.3 if not big else .5), TAU)
@@ -222,9 +223,11 @@ func _plume(i: int, at: Vector3, r0: float, r1: float, rings: int) -> void:
 	var p := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = r0; cy.bottom_radius = r1; cy.height = 1.; cy.cap_top = false; cy.cap_bottom = false; cy.radial_segments = 32; cy.rings = rings
 	p.mesh = cy; p.material_override = mats.plume; p.set_meta("m", i); p.set_meta("at", at); add_child(p); plumes.append(p)
 
-const JETS := {"ENG_L": [-91.5, 9.4, 14., .8], "ENG_R": [-91.5, 9.4, 14., .8], "ENG_U": [-81.5, 3.2, 5., .35], "ENG_D": [-81.5, 3.2, 5., .35], "ENG_M": [-349., 25., 44., 2.2], "ENG_A": [-315., 8.6, 14., .9], "ENG_B": [-315., 8.6, 14., .9], "ENG_C": [-315., 8.6, 14., .9], "ENG_D3": [-315., 8.6, 14., .9]}
+const JETS := {"ENG_L": [-91.5, 9.4, 14., .8], "ENG_R": [-91.5, 9.4, 14., .8], "ENG_U": [-81.5, 3.2, 5., .35], "ENG_D": [-81.5, 3.2, 5., .35], "ENG_M": [-349., 25., 44., 2.2], "ENG_A": [-315., 8.6, 14., .9], "ENG_B": [-315., 8.6, 14., .9], "ENG_C": [-315., 8.6, 14., .9], "ENG_D3": [-315., 8.6, 14., .9],
+	"ENG_LU": [-704., 29., 48., 2.6], "ENG_LM": [-704., 33., 54., 2.9], "ENG_LD": [-704., 29., 48., 2.6], "ENG_RU": [-704., 29., 48., 2.6], "ENG_RM": [-704., 33., 54., 2.9], "ENG_RD": [-704., 29., 48., 2.6]}
+const JETS2 := {5: {"ENG_L": [-48., 5.2, 8., .5], "ENG_R": [-48., 5.2, 8., .5], "ENG_M": [-54., 3.1, 5., .3]}, 6: {"": [-70., 7.9, 12., .7]}, 7: {"ENG_L": [-162., 12.5, 19., 1.1], "ENG_R": [-162., 12.5, 19., 1.1], "": [-152., 5., 8., .5]}, 8: {"": [-95., 6.6, 10., .7]}, 9: {"": [-124., 9.2, 14., .9]}, 10: {"": [-76.5, 5.2, 8., 1.]}}          # by hull; "": all others
 func _nozzle(i: int, d: Dictionary) -> void:                   ## where the bell of this engine ends, how wide it is, how wide and long its flame
-	var j: Array = JETS[String(d.name) + ("3" if kind == 3 and d.name == "ENG_D" else "")]; var c := Net.g(d.c); _plume(i, Vector3(j[0], c.y, c.z), j[1], j[2], 8); plumes[-1].set_meta("len", j[3])
+	var j: Array = JETS2[kind].get(String(d.name), JETS2[kind].get("", [])) if kind > 4 else JETS[String(d.name) + ("3" if kind == 3 and d.name == "ENG_D" else "")]; var c := Net.g(d.c); _plume(i, Vector3(j[0], c.y, c.z), j[1], j[2], 8); plumes[-1].set_meta("len", j[3])
 
 func _root(d: Dictionary, lift: float) -> Node3D:
 	var n := Net.g(d.n); var side := Net.g(v3(d.n).cross(Vector3(1, 0, 0)).normalized()); var r := Node3D.new(); r.transform = Transform3D(Basis(n.cross(-side), n, -side).orthonormalized(), Net.g(d.c) + n * lift); add_child(r); return r
@@ -238,7 +241,7 @@ func _gun(i: int, d: Dictionary, lift: float, py: Vector3, set_: Array, m: Shade
 	return t
 
 func _turret(i: int, d: Dictionary) -> void:
-	var k: float = [1., 1., .55, 1.45][kind]; var t := _gun(i, d, 1.15 * k if kind == 0 else 0., Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; t.root.basis = t.root.basis.scaled_local(Vector3.ONE * k); turrets.append(t)
+	var k: float = [1., 1., .55, 1.45, 3., .55, .55, .68, .72, .55, .55][kind]; var t := _gun(i, d, 1.15 * k if kind == 0 else 0., Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; t.root.basis = t.root.basis.scaled_local(Vector3.ONE * k); turrets.append(t)
 
 func _battery(i: int, d: Dictionary) -> void:
 	turrets.append(_gun(i, d, 0., Vector3(0, D.pivot, 0), [["BBase", 0, 0.], ["BHouse", 1, 0.], ["BGun", 2, 0.]], mats.battery))
@@ -248,7 +251,7 @@ func _pd(i: int, d: Dictionary) -> void:
 		var t := _gun(i, d, 0., Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; t.tip = 27.; pds[i] = t
 		for m in t.meshes: m.visibility_range_end = 7000.
 	else:
-		var root := _root(d, 2.2 if kind == 0 else .4); root.basis = root.basis.scaled_local(Vector3.ONE * [1., 1., .6, 1.7][kind]); var yaw := Node3D.new(); root.add_child(yaw); var pitch := Node3D.new(); pitch.position.y = 1.7; yaw.add_child(pitch); var b := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 1.5; c.bottom_radius = 2.; c.height = 1.8; b.mesh = c; b.material_override = mats.steel; root.add_child(b)
+		var root := _root(d, 2.2 if kind == 0 else .4); root.basis = root.basis.scaled_local(Vector3.ONE * [1., 1., .6, 1.7, 2.8, .45, .55, .8, .7, .55, .5][kind]); var yaw := Node3D.new(); root.add_child(yaw); var pitch := Node3D.new(); pitch.position.y = 1.7; yaw.add_child(pitch); var b := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 1.5; c.bottom_radius = 2.; c.height = 1.8; b.mesh = c; b.material_override = mats.steel; root.add_child(b)
 		var s := MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1.4; sp.height = 2.8; s.mesh = sp; s.material_override = mats.hatch; pitch.add_child(s); var l := MeshInstance3D.new(); var lc := CylinderMesh.new(); lc.top_radius = .7; lc.bottom_radius = .8; lc.height = 1.2; l.mesh = lc; l.material_override = mats.lens; l.rotation.z = -PI / 2; l.position.x = 1.3; pitch.add_child(l)
 		pds[i] = {m = i, root = root, yaw = yaw, pitch = pitch, meshes = [], dead = false, tip = 2.}
 
@@ -380,7 +383,8 @@ func _big_kit(o: Array) -> void:
 	if me and me.get_surface_count(): tab.kit = me; _fitting(me)
 
 func _launcher(d: Dictionary) -> void:
-	var root := _root(d, 0. if big else C * .5 + .3); var lk := "launcher%d" % int(big); if mats.has(lk): var q := MeshInstance3D.new(); q.mesh = mats[lk]; q.set_surface_override_material(0, mats.steel); q.set_surface_override_material(1, mats.hatch); root.add_child(q); return
+	var root := _root(d, 0. if big else C * .5 + .3); if kind > 1: root.scale = Vector3.ONE * (.45 if kind == 5 else .8)
+	var lk := "launcher%d" % int(big); if mats.has(lk): var q := MeshInstance3D.new(); q.mesh = mats[lk]; q.set_surface_override_material(0, mats.steel); q.set_surface_override_material(1, mats.hatch); root.add_child(q); return
 	var w := 190. if big else 13.; var nn := 6 if big else 3; var st := SurfaceTool.new(); var a := BoxMesh.new(); var th := .5 if big else .11; a.size = Vector3(w, w * th, w * .7); st.append_from(a, 0, Transform3D(Basis(), Vector3(0, w * (.085 - th * .5), 0)))
 	var m := st.commit(); st = SurfaceTool.new(); var b := BoxMesh.new(); b.size = Vector3(w / nn * .78, w * .02, w * .7 / 4 * .78)
 	for i in nn: for j in 4: st.append_from(b, 0, Transform3D(Basis(), Vector3((i + .5) * w / nn - w * .5, w * .09, (j - 1.5) * w * .7 / 4)))
@@ -473,13 +477,23 @@ func _guts(ch: Array) -> void:
 				var x := Vector3.RIGHT if absf(u.x) < .5 else Vector3.UP; x = x.rotated(u, h % 4 * PI / 2); mm.set_instance_transform(i, Transform3D(Basis(x, u, x.cross(u)).scaled(Vector3.ONE * .78), p + u * 8)); continue
 			var r := Vector2(p.y, p.z); r = r.limit_length(maxf(0, r.length() - 1.6 * S)); mm.set_instance_transform(i, Transform3D(Basis(Vector3.RIGHT, h % 4 * PI / 2).scaled(Vector3.ONE * .93 * S), Vector3(p.x, r.x, r.y)))
 
+func _small(u: String) -> void:                      ## the small nozzles as they are open just now, each where it sits, blowing the other way
+	if small.is_empty():
+		for z in D.get("noz", []):
+			if int(z[6]): continue
+			var p := MeshInstance3D.new(); var cy := CylinderMesh.new(); cy.top_radius = .6 * S; cy.bottom_radius = 3.6 * S; cy.height = 1.; cy.cap_top = false; cy.cap_bottom = false; cy.radial_segments = 12; p.mesh = cy; p.material_override = mats.plume; p.visible = false
+			p.set_instance_shader_parameter("tint", Vector3(.75, .85, 1.)); p.set_instance_shader_parameter("gain", 1.5); p.set_meta("p", Net.g([z[0], z[1], z[2]])); p.set_meta("d", Net.g([z[3], z[4], z[5]])); p.set_meta("i", D.noz.find(z)); add_child(p); small.append(p)
+	for p in small:
+		var i: int = p.get_meta("i"); var k := (u.unicode_at(i) - 48) / 40. if i < u.length() else 0.; p.visible = k > .02; if not p.visible: continue
+		var F: Vector3 = p.get_meta("d"); var x := F.cross(Vector3.UP if absf(F.y) < .9 else Vector3.RIGHT).normalized(); var L := S * (15. + 30. * k) * randf_range(.85, 1.1); p.transform = Transform3D(Basis(x, F, x.cross(F)) * Basis.from_scale(Vector3(1, L, 1)), p.get_meta("p") - F * L * .5); p.set_instance_shader_parameter("power", .35 + .65 * k)
+
 # ------------------------------------------------------------------ every frame
 func update(dt: float, st: Dictionary, away := 0.) -> void:
 	## away: distance to the camera, if known
 	throttle = st.get("thr", 0.0); var firing := st.get("spool", 0.0) as float; var full: float = D.get("spool", 3.0); var ch := 0. if firing <= 0 or not D.get("has", {}).get("spinal", 1) else clampf(1. - firing / full, 0, 1) + .1
 	_lamps(st.get("alive", 1) != 0, st.get("dark", 0.) > 0., away); after = maxf(0., after - dt * .45); ch = maxf(ch, after * after * 1.3); _marks(dt); _apart(dt); if parted >= 0. and st.get("alive", 0): whole()
 	if st.has("mods"): mods = st.mods
-	for x in [["drive", .012 + throttle], ["heat", st.get("heat", 0.0)], ["charge", ch]]:
+	for x in [["drive", .012 + throttle if st.get("alive", 1) else -.001], ["heat", st.get("heat", 0.0)], ["charge", ch]]:
 		_look(x[0], x[1])
 	var total := 0.0
 	for p in plumes:
@@ -495,7 +509,10 @@ func update(dt: float, st: Dictionary, away := 0.) -> void:
 	lamp.light_energy = total * (20. if big else 5.)
 	muzzle.set_instance_shader_parameter("tint", Color(.5, .75, 1, ch * 3. * (.7 + randf() * .5))); muzzle.visible = ch > 0
 	muzzle_light.light_energy = ch * 18.; muzzle_light.visible = ch > 0
-	if st.has("alpha"):
+	if st.has("u"): _small(st.u)
+	elif small.size(): for p in small: p.visible = false
+	if st.has("u"): for p in puffs: p.visible = false
+	elif st.has("alpha"):
 		var al: Vector3 = st.alpha
 		for p in puffs:
 			var c: Vector3 = p.get_meta("at"); var F := al.cross(c); F.x = 0; var s := clampf(al.length() / (.0002 if big else .0035), 0, 1)

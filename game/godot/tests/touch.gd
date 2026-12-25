@@ -72,7 +72,7 @@ func trip(H: Hud, T: TouchUI, port: int) -> void:     ## a voyage by touch: map,
 	await press(H.nav, "출발"); await wait(3.); check(int(main.net.last().nav.md) == 1, "the drive charges"); await snap("v5_charge"); for w in 40: if int(main.net.last().nav.md) != 2: await wait(1.)
 	await wait(2.); check(int(main.net.last().nav.md) == 2, "under way"); laid(); await snap("v6_cruise"); await tap(btn("nav")); await wait(1.); check(int(main.net.last().nav.md) == 0, "stops from the strip")
 	await wait(1.); H.nav.open("star"); H.nav.kind(4); await wait(.2); for q in Space.systems: if q.name == "히아데스성단": H.nav._pick(q.id)
-	await press(H.nav, "3"); await press(H.nav, "공간 접기 시작"); await wait(1.5); check(int(main.net.last().nav.md) == 3, "space is gathered"); await snap("v7_gather"); for w in 40: if int(main.net.last().nav.md) != 4: await wait(.5)
+	await press(H.nav, "3"); await press(H.nav, "도약"); await wait(1.5); check(int(main.net.last().nav.md) == 3, "space is gathered"); await snap("v7_gather"); for w in 40: if int(main.net.last().nav.md) != 4: await wait(.5)
 	await wait(1.5); await tap(btn("nav")); await wait(.7); check(int(main.net.last().nav.fo) == 4, "folded harder from the strip"); laid(); await snap("v8_fold"); for w in 60: if int(main.net.last().nav.md) == 4: await wait(.5)
 	await wait(2.); check(int(main.net.last().nav.sy) > 0, "arrived at %s" % Space.systems[int(main.net.last().nav.sy)].name); laid(); await snap("v9_there")
 	print("HANDS DONE ", "PASSED %d" % n if bad == 0 else "FAILED %d of %d" % [bad, n]); main.net.quit_server(); get_tree().quit(bad)

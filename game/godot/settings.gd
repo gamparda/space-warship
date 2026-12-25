@@ -9,13 +9,13 @@ func setup(m: Node3D, h: Control) -> void:
 		var v := VBoxContainer.new(); v.add_theme_constant_override("separation", 9); body.add_child(v); tabs[n] = v
 	var P: VBoxContainer = tabs["조작"]
 	_slide(P, "시선 감도, 함선 안", "look_in", .1, 3., .05, _times); _slide(P, "시선 감도, 함선 밖", "look_out", .1, 3., .05, _times); _switch(P, "위아래 뒤집기", "invert")
-	if not Gfx.touch: _switch(P, "함선 안에서 마우스 가두기", "hold", func(): main.mouse(), "끄면 마우스를 누른 채 끌어서 둘러봅니다. 켜져 있어도 Alt를 누르는 동안은 마우스가 나옵니다"); _pick(P, "주포 발사 키", "fire", Opt.FIRE.map(func(q): return [q[0], q[1]]), func(): hud.keys())
+	if not Gfx.touch: _switch(P, "함선 안에서 마우스 고정", "hold", func(): main.mouse(), "끄면 끌어서 시점 이동. Alt를 누르는 동안 해제"); _pick(P, "주포 발사 키", "fire", Opt.FIRE.map(func(q): return [q[0], q[1]]), func(): hud.keys())
 	P = tabs["화면"]; hud._quality(P); _slide(P, "시야각, 함선 안", "fov", 55., 100., 1., func(x): return "%d°" % x)
 	if not Gfx.touch:
-		_slide(P, "해상도 배율", "scale", 0., 2., .25, func(x): return "화질에 맞춤" if x < .5 else "%d%%" % roundi(x * 100), _draw_)
-		_pick(P, "계단 현상 줄이기", "aa", [[0, "화질에 맞춤"], [1, "끔"], [2, "약하게"], [3, "보통"], [4, "강하게"]], _draw_); _slide(P, "선명하게, 함선 안", "sharp", 0., 1., .05, _part, Opt.sharpen)
-		_switch(P, "전체 화면", "full", Opt.window, "F11로도 바꿉니다"); _switch(P, "수직 동기화", "vsync", Opt.window); _pick(P, "초당 장수 제한", "cap", [[0, "없음"], [60, "60"], [120, "120"], [144, "144"]], _draw_)
-	var sp := CheckButton.new(); sp.text = "속도 표시"; sp.button_pressed = Gfx.show_speed; sp.focus_mode = FOCUS_NONE; P.add_child(sp); sp.toggled.connect(func(on): Gfx.speedo(on); Gfx.apply(main))
+		_slide(P, "해상도 배율", "scale", 0., 2., .25, func(x): return "자동" if x < .5 else "%d%%" % roundi(x * 100), _draw_)
+		_pick(P, "안티에일리어싱", "aa", [[0, "자동"], [1, "끔"], [2, "약하게"], [3, "보통"], [4, "강하게"]], _draw_); _slide(P, "선명하게, 함선 안", "sharp", 0., 1., .05, _part, Opt.sharpen)
+		_switch(P, "전체 화면", "full", Opt.window, "F11로도 바꿉니다"); _switch(P, "수직 동기화", "vsync", Opt.window); _pick(P, "프레임 제한", "cap", [[0, "없음"], [60, "60"], [120, "120"], [144, "144"]], _draw_)
+	var sp := CheckButton.new(); sp.text = "프레임 표시"; sp.button_pressed = Gfx.show_speed; sp.focus_mode = FOCUS_NONE; P.add_child(sp); sp.toggled.connect(func(on): Gfx.speedo(on); Gfx.apply(main))
 	P = tabs["소리"]; for q in [["전체", "vol"], ["효과음", "fx"], ["함선 안 소음", "hum"]]: _slide(P, q[0], q[1], 0., 1., .05, _part, Opt.sound)
 	var low := HBoxContainer.new(); low.add_theme_constant_override("separation", 6); all.add_child(low)
 	for q in [["처음 값으로", _reset], ["닫기", close]]: var b := Button.new(); b.text = q[0]; b.focus_mode = FOCUS_NONE; b.size_flags_horizontal = SIZE_EXPAND_FILL; low.add_child(b); b.pressed.connect(q[1])

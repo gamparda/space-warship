@@ -1,0 +1,121 @@
+# What a dockyard sells for every hull but the 300 m cruiser. The same rules as cruiser.ups, and:
+#   needs spinal|torpedo|missiles|pd|decoys|locks|hold|survey|salvage     only shown for hulls that have it
+node W root needs spinal
+node T root needs torpedo
+node S root needs missiles
+node G root
+node E root
+node D root
+node P root
+node R root
+node M root
+node H root needs hold
+# main gun
+node Wa 220 480 900 needs spinal
+  spin_spool *.95
+node Wb 1400 needs spinal
+  dark_guns =2
+  spin_dmg *.98
+node Wd relic needs spinal
+  pierce =1
+  spin_dmg *1.06
+# torpedoes
+node Ta 950 needs torpedo
+  torp_cold =1
+  torp_reload *1.05
+node Tb 1300 needs torpedo
+  torp_decoy =1
+  torp_dmg *.95
+node Tc 300 560 980 needs torpedo
+  torp_reload *.95
+# missiles
+node Sa 240 500 920 needs missiles
+  m_reload *.95
+node Sb 260 520 needs missiles
+  m_ammo *1.25
+node Sc 1100 needs missiles
+  m_dmg *1.1
+  m_reload *1.04
+# turrets
+node Ga 180 360 700
+  tur_j *.96
+node Gc 850
+  flak =1
+node Gd 1200
+  slug_v *1.15
+  tur_j *1.04
+# electronics
+node Ea 200 420 820
+  lock_k *1.04
+  radar_k *1.05
+node Ec 900 needs locks
+  share =1
+  radar_w *1.2
+node Ef 1100 needs decoys
+  ghost_hot =1
+  phantom_cd +30
+node Eg 450 800
+  fold_k *.8
+node Eh 400 760 needs survey
+  survey +.5
+# hull
+node Da 190 400 760
+  tough *1.05
+node Dc 1000
+  slope =.45
+  mass_k *1.04
+node De 700 needs pd
+  pd_torp =1.35
+node Dh 210 440 860 needs pd
+  pd_dps *1.07
+# hold
+node Ha 260 480 860 needs hold
+  hold *1.15
+node Hb 600 needs salvage
+  salvage +.6
+# tanks
+node Pa 1600
+  puff =1
+node Pb 650
+  tank_k =3
+# reactor and radiators
+node Ra 170 350 690
+  rad_w *1.05
+node Rc 1200
+  purge =1
+node Rf 240 500 940
+  reactor_w *1.03
+# engines
+node Ma 210 430 800
+  rcs_n *1.05
+node Mc 180 380 720
+  engine_n *1.03
+  eng_heat *.96
+node Md 900
+  drift =1.25
+node Me 1100
+  tail =1
+  eng_heat *1.08
+node Mf 750
+  retro_k =1.5
+link W Wa
+link Wa Wb
+link Wb Wd
+link T Ta Tc
+link Tb Ta Tc
+link S Sa Sb
+link Sc Sa Sb
+link G Ga
+link Ga Gc Gd
+link E Ea Eg
+link Ea Ec Ef Eh
+link D Da
+link Da Dc De Dh
+link H Ha
+link Ha Hb
+link P Pa Pb
+link R Ra
+link Ra Rc Rf
+link M Ma Mc
+link Ma Mf Md
+link Mc Me

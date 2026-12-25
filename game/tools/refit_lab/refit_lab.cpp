@@ -1,5 +1,5 @@
 // Balance lab: AI captains in random refits fight each other under the real rules.
-//   refit_lab DATA_DIR FIGHTS duel|team|preset|ships SEED [NAME=VALUE ...]      NAME=VALUE: extra `param` for the option, e.g. E3.aux_w=2e9
+//   refit_lab DATA_DIR FIGHTS duel|team|preset|ships|ups|kit SEED [NAME=VALUE ...]      NAME=VALUE: extra `param` for the option, e.g. E3.aux_w=2e9
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -7,6 +7,7 @@
 #include <mutex>
 #include <thread>
 #include "refit.h"
+#include "ups.h"
 #include "world.h"
 using P = std::shared_ptr<const Design>;
 static const char* NM[4][4] = {{"spinal", "torpedo", "guns", "sniper"}, {"plain", "armour", "lasers", "field"}, {"std", "thrust", "cooling", "reactor"}, {"aim", "multi", "phantom", "oracle"}};
@@ -58,6 +59,42 @@ int main(int c, char** v) {
     std::string dir = v[1], mode = v[3]; Refit rf = Refit::load(dir + "/spine.ship", dir + "/cruiser.refit"); int N = atoi(v[2]), seed = atoi(v[4]);
     for (int i = 5; i < c && mode != "ships"; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); rf.option[std::string("KDES").find(s[0])][s[1] - '0'] += "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"; }
     std::vector<P> D(256); for (int i = 0; i < 256; i++) D[i] = rf.make(i);
+    if (mode == "fleet" || mode == "fleetkit") {                                  // every hull against every other one (both with TEAM ships); or with all it can buy against itself bare
+        static const char* F[] = {"spine", "destroyer", "sniper", "patrol", "tug", "freighter", "frigate", "survey", "interceptor"}; std::vector<P> H; for (auto f : F) H.push_back(std::string(f) == "spine" ? D[0] : Design::load(dir + "/" + f + ".ship"));
+        size_t size = getenv("TEAM") ? atoi(getenv("TEAM")) : 1; Ups U = Ups::load(dir + "/common.ups"), C = Ups::load(dir + "/cruiser.ups"); if (mode == "fleet") { printf("%12s", ""); for (auto f : F) printf("%7.6s", f); puts(""); }
+        for (size_t x = 0; x < H.size(); x++) {
+            printf("%12s", F[x]); double all = 0;
+            for (size_t y = 0; y < H.size(); y++) {
+                if (mode == "fleetkit" && y > 2) break;
+                P one = H[x], two = H[y]; if (mode == "fleetkit") { two = one; auto& u = x ? U : C; auto k = u.fresh(); for (size_t i = 0; i < u.nodes.size(); i++) if (u.nodes[i].slot < 0 && !u.nodes[i].relic && u.suits(*one, int(i)) && (y == 0 || (y == 1) == (u.nodes[i].levels() > 1))) k.lv[i] = u.nodes[i].levels(); one = u.fit(one, k); }
+                double w = 0; std::mutex mu; parallel(N, [&](int i) { auto r = fight(std::vector<P>(size, one), std::vector<P>(size, two), seed + i + 1); std::lock_guard<std::mutex> l(mu); w += r.s / N; }); printf("%6.0f%%", 100 * w); all += w; fflush(stdout);
+            }
+            printf(mode == "fleet" ? "   %.0f%%\n" : "   (all, numbers, abilities)\n", 100 * all / H.size());
+        }
+        return 0;
+    }
+    if (mode == "ups" || mode == "kit") {                                         // what a node is worth: the same fights with and without it (all levels). KEY=ONLY picks some; extra arguments KEY.name=value set one of its numbers
+        Ups U = Ups::load(dir + "/cruiser.ups"); std::string only = getenv("KEY") ? std::string(",") + getenv("KEY") + "," : "";
+        for (int i = 5; i < c; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); int k = U.find(s.substr(0, d)); if (k < 0) return 1; bool f = false; for (auto& q : U.nodes[k].sets) if (q.what == s.substr(d + 1, e - d - 1)) q.by = atof(s.c_str() + e + 1), f = true; if (!f) U.nodes[k].sets.push_back({s.substr(d + 1, e - d - 1), '=', atof(s.c_str() + e + 1)}); }
+        static const std::map<std::string, std::array<int, 4>> FOR = {{"Wa", {0, -1, -1, -1}}, {"Wb", {0, -1, -1, -1}}, {"Wd", {0, -1, -1, -1}}, {"Ta", {1, -1, -1, -1}}, {"Tb", {1, -1, -1, -1}}, {"Tc", {1, -1, -1, -1}}, {"Ec", {-1, -1, -1, 1}}, {"Ef", {-1, -1, -1, 2}}, {"De", {-1, 2, -1, -1}}, {"Dg", {-1, 3, -1, -1}}, {"Re", {-1, -1, 3, -1}}};
+        static const std::map<std::string, int> FOE = {{"Gc", 1}, {"De", 1}, {"Me", 1}, {"Dg", 0}, {"Pa", 0}, {"Dc", 2}};          // only of use against this weapon: 0 spinal 1 torpedo 2 guns
+        int size = getenv("TEAM") ? 3 : 1;
+        auto run = [&](const std::string& key, std::array<int, 4> own, int foe, const Ups::Kit& kit) {
+            double w0 = 0, w1 = 0, up = 0, dn = 0, k0 = 0; std::mutex mu;
+            parallel(N, [&](int i) {
+                Rng rg; rg.s = (seed + i) * 7919ull + 13; std::vector<P> a, a2, b;
+                for (int k = 0; k < size; k++) { std::array<int, 4> x, y; for (int g = 0; g < 4; g++) x[g] = own[g] >= 0 ? own[g] : int(rg.uni() * 4) & 3, y[g] = !g && foe >= 0 ? foe : int(rg.uni() * 4) & 3; if (key == "kit" && getenv("SAME")) y = x; P q = D[Refit::code(x)]; a.push_back(q); a2.push_back(U.fit(q, kit)); b.push_back(D[Refit::code(y)]); }
+                Res p = fight(a, b, seed + i + 1), q = fight(a2, b, seed + i + 1); std::lock_guard<std::mutex> l(mu); w0 += p.s / N; w1 += q.s / N; up += q.s > p.s; dn += q.s < p.s; k0 += double(q.kill) / N;
+            });
+            printf("  %-4s %3.0f%% -> %3.0f%%   %+5.1f  (+-%.1f)   better %3.0f worse %3.0f   killed %.0f%%\n", key.c_str(), 100 * w0, 100 * w1, 100 * (w1 - w0), 200 * std::sqrt(up + dn) / N, up, dn, 100 * k0); fflush(stdout);
+        };
+        if (mode == "kit") {                                                      // everything there is, everything that only turns a number, everything that does something
+            for (int m = 0; m < 3; m++) { Ups::Kit k = U.fresh(); for (size_t i = 0; i < U.nodes.size(); i++) if (U.nodes[i].slot < 0 && !U.nodes[i].relic && (m == 0 || (m == 1) == (U.nodes[i].levels() > 1))) k.lv[i] = U.nodes[i].levels(); printf("%s\n", m == 0 ? "all" : m == 1 ? "numbers" : "abilities"); run("kit", {-1, -1, -1, -1}, -1, k); }
+            return 0;
+        }
+        for (size_t i = 0; i < U.nodes.size(); i++) { auto& n = U.nodes[i]; if (n.root || n.slot >= 0 || (!only.empty() && only.find("," + n.key + ",") == std::string::npos)) continue; Ups::Kit k = U.fresh(); k.lv[i] = n.levels(); auto f = FOR.find(n.key); auto o = FOE.find(n.key); run(n.key, f == FOR.end() ? std::array<int, 4>{-1, -1, -1, -1} : f->second, o == FOE.end() ? -1 : o->second, k); }
+        return 0;
+    }
     if (mode == "preset") {
         const int pr[4] = {Refit::code({0, 1, 0, 3}), Refit::code({1, 0, 1, 0}), Refit::code({2, 2, 3, 1}), Refit::code({3, 1, 3, 2})}; const int A[6] = {0, 0, 0, 1, 1, 2}, B[6] = {1, 2, 3, 2, 3, 3}; double X[4][4] = {}; std::mutex mu;
         parallel(6 * N, [&](int i) { int a = A[i % 6], b = B[i % 6]; Res r = fight({D[pr[a]]}, {D[pr[b]]}, seed + i / 6); std::lock_guard<std::mutex> l(mu); X[a][b] += 100 * r.s / N; X[b][a] += 100 * (1 - r.s) / N; });

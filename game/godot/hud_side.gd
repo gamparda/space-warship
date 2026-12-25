@@ -23,7 +23,7 @@ func _draw() -> void: if main and main.st.size(): status(main.st.me, main.target
 func turret_state(m: Dictionary, t: Dictionary, u: Array) -> Array:       ## [in one word, colour, how far loaded]
 	var x: Array = m.mods[u[0]]
 	if x[0] <= 0: return ["파괴", RD, 0.]
-	if not x[1]: return ["정전", RD, 0.]
+	if not x[1]: return ["꺼짐", DIM, 0.] if m.get("off", []).has(float(u[0])) else ["정전", RD, 0.]
 	if m.hot: return ["과열", RD, 0.]
 	if m.dark > 0 or m.spool > 0: return ["차단", DIM, 0.]
 	if u[3] < 1: return ["장전", CY, u[3]]
@@ -32,18 +32,23 @@ func turret_state(m: Dictionary, t: Dictionary, u: Array) -> Array:       ## [in
 	if not u[4] or u[6]: return ["사각", OR, 1.]
 	return ["조준", CY, 1.] if u[5] else ["선회", TX, 1.]
 
+const FIRST := ["배선", "추진제", "방열판", "탄약고", "미사일", "주포", "축전기", "엔진", "반응로", "지휘실", "센서"]
 func status(m: Dictionary, t: Dictionary) -> void:
 	var D: Array = main.net.design.mods; var N: Array = main.net.design.n; var W := 312.; var H := clampf(W * float(N[2]) / float(N[0]), 64., 130.); var o := Vector2(30, size.y - 104 - H); top = o.y; sil.position = o; sil.size = Vector2(W, H); shade(Rect2(0, o.y - 30, size.x, size.y - o.y + 30), Vector2.DOWN, .8)
 	sm.set_shader_parameter("heat", m.heat); sm.set_shader_parameter("field", m.get("fld", 0.)); sm.set_shader_parameter("alive", 1. if m.alive and m.dark <= 0 else 0.)
 	var C: float = main.net.design.get("cell", 5.); var at := func(i: int) -> Vector2: var c := Net.g(D[i].c); return o + Vector2((c.x / (float(N[0]) * C) + .5) * W, (.5 - c.y / (float(N[2]) * C)) * H)
 	var tot := 0.; for i in D.size(): tot += m.mods[i][0]
-	tot = minf(tot / D.size(), m.get("hl", 1.)); var bad := {}
+	tot = minf(tot / D.size(), m.get("hl", 1.)); var bad := {}; var away: Array = m.get("off", []); var shut := 0
 	for i in D.size():
+		if away.has(float(i)): shut += 1; if m.mods[i][0] > 0: continue
 		if D[i].type in ["turret", "pd", "coil", "decoy", "rcs"] or m.mods[i][0] > 0 and m.mods[i][1]: continue
 		var p: Vector2 = at.call(i); draw_colored_polygon(PackedVector2Array([p + Vector2(0, -4.5), p + Vector2(4.5, 0), p + Vector2(0, 4.5), p + Vector2(-4.5, 0)]), RD if m.mods[i][0] <= 0 else OR); var n: String = main.part_name(D[i]).get_slice(" ", 0) + (" 파괴" if m.mods[i][0] <= 0 else " 정전"); bad[n] = bad.get(n, 0) + 1
 	for u in m.tur: var q := turret_state(m, t, u); var p: Vector2 = at.call(int(u[0])); draw_circle(p, 4.6, Color(0, 0, 0, .55), true, -1, true); draw_arc(p, 4.6, -PI / 2, -PI / 2 + TAU * (q[2] if q[2] > 0 else 1.), 20, q[1], 1.7, true); if q[0] == "조준": draw_circle(p, 1.9, q[1], true, -1, true)
 	var k := 0
-	for n in bad: if k < 4: put(font, Vector2(o.x, o.y - 8 - k * 17), n + (" ×%d" % bad[n] if bad[n] > 1 else ""), RD if "파괴" in n else OR, 12); k += 1
+	var ks: Array = bad.keys(); ks.sort_custom(func(a, b): return FIRST.find(a.get_slice(" ", 0)) > FIRST.find(b.get_slice(" ", 0)))          # what matters most stands lowest, where the eye is
+	if shut: put(font, Vector2(o.x + W, o.y - 8), "꺼 둔 장치 %d   F2" % shut, OR, 12, 2)
+	if ks.size() > 5: put(font, Vector2(o.x, o.y - 8 - 5 * 17), "그 밖에 %d가지" % (ks.size() - 5), Color(TX, .5), 12)
+	for n in ks: if k < 5: put(font, Vector2(o.x, o.y - 8 - k * 17), n + (" ×%d" % bad[n] if bad[n] > 1 else ""), RD if "파괴" in n else OR, 12); k += 1
 	# hull, heat, charge: a number and a hairline
 	var y := size.y - 60.; var L := [["함체", tot, RD if tot < .4 else OR if tot < .7 else TX], ["열", m.heat, RD if m.heat > .8 else OR if m.heat > .5 else TX], ["전력", m.e, RD if m.dark > 0 else CY]]
 	for i in 3: var p := Vector2(o.x + i * 74, y); put(font, p - Vector2(0, 20), L[i][0], Color(TX, .5), 11); var w := put(num, p, "%d" % roundi(L[i][1] * 100), L[i][2], 22); put(num, p + Vector2(w + 2, 0), "%", Color(TX, .45), 12); gauge(p + Vector2(0, 7), 60, L[i][1], L[i][2])

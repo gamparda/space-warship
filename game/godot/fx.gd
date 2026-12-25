@@ -125,12 +125,12 @@ func debris(p: Vector3, v: Vector3, s: float) -> void:
 func beam(p: Vector3, d: Vector3, v: Vector3, w := 1.) -> void:
 	mats(); var m := rod(); m.material_override = beam_mat; add_child(m); m.set_instance_shader_parameter("tint", Color(.5, .76, 1., 2.4)); beams.append([m, p, d, v, 3.2, w, randf() * 9.])
 
-func missile(id: int, p: Vector3, plume: Vector3, mv: Vector3, side: int, dt: float, seen: float, torp := false) -> void:
+func missile(id: int, p: Vector3, plume: Vector3, mv: Vector3, side: int, dt: float, seen: float, torp := false, craft := false) -> void:
 	## exhaust plus a fading ion trail left in the frame the missile was launched from
 	if not trails.has(id):
 		var n := MeshInstance3D.new(); n.mesh = ArrayMesh.new(); n.material_override = trail_mat; n.layers = 4; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(-Vector3.ONE * 3e5, Vector3.ONE * 6e5); add_child(n)
 		var c := Color(.45, .75, 1.) if side == 1 else Color(1, .3, .14) if side == 2 else Color(1, .65, .35); n.set_instance_shader_parameter("tint", Vector3(c.r, c.g, c.b))
-		trails[id] = {p = PackedVector3Array(), n = n, c = c, first = 0, v = PackedVector3Array(), d = PackedVector3Array(), u = PackedVector2Array(), mv = mv, torp = torp, t = 0., head = p, burn = false}
+		trails[id] = {p = PackedVector3Array(), n = n, c = c, first = 0, v = PackedVector3Array(), d = PackedVector3Array(), u = PackedVector2Array(), mv = mv, fat = 2.6 if torp else .32 if craft else 1., small = craft, t = 0., head = p, burn = false}
 	var t: Dictionary = trails[id]; t.seen = seen; t.head = p; t.burn = plume.length() > .5; t.t -= dt
 	if t.t <= 0: t.t = .06; _lay(t, p - t.n.position)
 
@@ -157,16 +157,16 @@ func _draw_trails(dt: float, mv: Vector3, seen: float) -> void:
 		if not live:
 			if t.p.size() > 2: _drop(t, 2); _ribbon(t)
 			else: t.n.queue_free(); trails.erase(id); continue
-		t.n.position += (t.mv - mv) * dt; var c: Color = t.c; var fat := 2.6 if t.torp else 1.; var m: int = t.p.size(); var N := m + int(live)
+		t.n.position += (t.mv - mv) * dt; var c: Color = t.c; var fat: float = t.fat; var thin := maxf(fat, .8); var m: int = t.p.size(); var N := m + int(live)
 		t.n.set_instance_shader_parameter("span", Vector3(t.first, N, fat))
 		if not live: continue
 		if m:                                                                        # from the last point to the missile itself
 			if not any: any = true; tm.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-			var a: Vector3 = t.p[m - 1] + t.n.position; var b: Vector3 = t.head; var k0 := float(m - 1) / N; var k1 := float(m) / N; var s := (b - a).cross(a - cam_pos).normalized(); var w0 := maxf(1.2, a.distance_to(cam_pos) * .0009) * fat; var w1 := maxf(1.2, b.distance_to(cam_pos) * .0009) * fat
+			var a: Vector3 = t.p[m - 1] + t.n.position; var b: Vector3 = t.head; var k0 := float(m - 1) / N; var k1 := float(m) / N; var s := (b - a).cross(a - cam_pos).normalized(); var w0 := maxf(1.2 * fat, a.distance_to(cam_pos) * .0009 * thin); var w1 := maxf(1.2 * fat, b.distance_to(cam_pos) * .0009 * thin)
 			var c0 := c * (k0 * k0 * 1.6); var c1 := c * (k1 * k1 * 1.6); var A := a - s * w0; var B := a + s * w0; var C := b + s * w1; var E := b - s * w1
 			for v in [[A, c0], [B, c0], [C, c1], [A, c0], [C, c1], [E, c1]]: tm.surface_set_color(v[1]); tm.surface_add_vertex(v[0])
 		if n >= heads.size(): var g := glow(Color.WHITE); g.layers = 4; add_child(g); heads.append(g)
-		var g: MeshInstance3D = heads[n]; n += 1; g.visible = true; g.position = t.head; g.scale = Vector3.ONE * maxf(22, t.head.distance_to(cam_pos) * .013) * (1.9 if t.torp else 1.); g.set_instance_shader_parameter("tint", Color(c.r, c.g, c.b, 5. if t.burn else 1.2))
+		var g: MeshInstance3D = heads[n]; n += 1; g.visible = true; g.position = t.head; g.scale = Vector3.ONE * (maxf(5.5, t.head.distance_to(cam_pos) * .010) if t.small else maxf(22, t.head.distance_to(cam_pos) * .013) * maxf(1., fat * .73)); g.set_instance_shader_parameter("tint", Color(c.r, c.g, c.b, 5. if t.burn else 1.2))
 	if any: tm.surface_end()
 	for i in range(n, heads.size()): heads[i].visible = false
 

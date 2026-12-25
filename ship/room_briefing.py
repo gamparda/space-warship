@@ -50,6 +50,7 @@ for k in range(8):
         [R.box((q * .27, .28, .0), (.035, .56, .40), 'steel', (.4, .4, .42), .008) for q in (-1, 1)]; R.box((0, .44, .06), (.50, .09, .44), 'plastic', (.10, .13, .19), .03, seg=3) if k not in (2, 5) else R.box((0, .62, -.09), (.50, .42, .09), 'plastic', (.10, .13, .19), .03, Matrix.Rotation(-.1, 3, 'X'), 3); R.box((0, .80, -.20), (.50, .62, .08), 'plastic', (.10, .13, .19), .03, Matrix.Rotation(-.16, 3, 'X'), 3); R.box((.27, .58, .03), (.05, .03, .34), 'rubber', WHITE, .010); R.cyl((0, 1.0, -.182), (0, 1.0, -.176), .018, 'steel', BRASS, n=14)
         if k in (1, 6): folder(R, .02, .487, .06, 12)
 R.block(-7.95, -7.1, 3.2, 8.2)
+R.block(-3.85, 3.85, 11.15, 11.4)          # not nose to glass with the big screens
 R.M = at(X0, 0, 5.7, 90); [R.box((x, 1.75, .045), (1.5, .85, .035), 'cloth', (.10, .15, .22), .012) for x in (-2.4, -.8, .8, 2.4)]
 for i in range(4):                                         # emblems of the ships sailed with
     x = -2.4 + i * 1.6; R.lathe((x, 1.80, .062), (0, 0, 1), [(.21, 0), (.22, .006), (.20, .014), (.185, .008), (0, .008)], 'steel', BRASS, 36); k = 3 + i; R.add([(x + math.sin(t) * r, 1.80 + math.cos(t) * r, .078) for t, r in ((j * pi / k, .15 if j % 2 == 0 else .06) for j in range(2 * k))] + [(x, 1.80, .088)], [[(j + 1) % (2 * k), j, 2 * k] for j in range(2 * k)], 'paint', ((.5, .08, .04), (.08, .2, .35), (.5, .35, .08), (.08, .25, .15))[i]); R.box((x, 1.47, .066), (.30, .05, .006), 'steel', BRASS, .002)

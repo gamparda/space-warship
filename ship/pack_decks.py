@@ -3,8 +3,8 @@ import json, os, glob, re
 H = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(H, '../game/godot'); L = lambda p: json.load(open(p, encoding='utf8'))
 P, F = L(os.path.join(H, 'deck_plan.json')), L(os.path.join(H, 'room_facts.json'))
 CRAWL = eval(re.search(r"^CRAWL = (.*)$", open(os.path.join(H, "room_dress.py"), encoding="utf8").read(), re.M).group(1))
-FAULT = dict(breaker=('switchgear', 'reactor'), pump=('pumps', 'coolant', 'reactor'), engine=('engine_ctl', 'reactor'), fire=('magazine', 'torpedoes', 'gun'), loader=('missiles', 'torpedoes', 'shell_lift'), arc=('capacitors',), sensor=('sensors', 'radar', 'comms'), server=('servers', 'navcomp', 'comms'), gun=('turret', 'gun')); SHIPS = dict(_ca='spine.ship', _dd='destroyer.ship', _sn='sniper.ship')
-for SET in ('_dd', '_ca', '_sn', ''):          # every kind of ship with rooms of its own; the big ship last, its rooms are counted below
+FAULT = dict(breaker=('switchgear', 'reactor'), pump=('pumps', 'coolant', 'reactor'), engine=('engine_ctl', 'reactor'), fire=('magazine', 'torpedoes', 'gun'), loader=('missiles', 'torpedoes', 'shell_lift'), arc=('capacitors',), sensor=('sensors', 'radar', 'comms'), server=('servers', 'navcomp', 'comms'), gun=('turret', 'gun')); SHIPS = dict(_ca='spine.ship', _dd='destroyer.ship', _sn='sniper.ship', _cv='carrier.ship')
+for SET in ('_dd', '_ca', '_sn', '_cv', '_st', ''):          # every kind of ship with rooms of its own; the big ship last, its rooms are counted below
     P = L(os.path.join(H, 'deck_plan%s.json' % SET)); F2 = dict(F, **(L(os.path.join(H, 'room_facts%s.json' % SET)) if SET else {})); F_ = F2
     rooms = [dict({k: r[k] for k in ('slug', 'deck', 'yaw', 'at', 'door', 'cell', 'side', 'dw', 'name', 'rect')}, box=[F_[r['slug']]['lo'][0], F_[r['slug']]['hi'][0], F_[r['slug']]['lo'][2], F_[r['slug']]['hi'][2], F_[r['slug']]['hi'][1]]) for r in P['rooms']]
     # which room breaks down when it is hit (sim/faults.cpp): the first of these that the ship has. The three smaller ships tell the server where they lie
@@ -12,7 +12,7 @@ for SET in ('_dd', '_ca', '_sn', ''):          # every kind of ship with rooms o
     for k, L_ in FAULT.items():
         q = next((s for s in L_ if s in has or s == 'reactor' and not SET), None) or next((s + SET for s in L_ if SET and s + SET in has), None)
         if q: fault[k] = q
-    if SET:
+    if SET in SHIPS:          # a station has no hull the server could hit
         f = os.path.join(H, '../game/data', SHIPS[SET]); t = open(f, encoding='utf8').read().split('\n# rooms')[0].rstrip('\n') + '\n# rooms: fault, name, place in the hull, reach (written by ship/pack_decks.py)\n'; dx, dy = P.get('shift', 0.), P.get('floor2', 0.)
         for k, q in fault.items(): b = has[q]['rect']; x0, x1, z0, z1 = P['x0'] + b[0] * 6, P['x0'] + b[2] * 6, P['z0'] + b[1] * 6, P['z0'] + b[3] * 6; t += 'room  %-8s %-12s %7.1f %6.1f %6.1f %5.1f\n' % (k, q, (x0 + x1) / 2 + dx, (z0 + z1) / 2, (2 - has[q]['deck']) * 5 + dy + 1.3, max(10, ((x1 - x0) ** 2 + (z1 - z0) ** 2) ** .5 / 2 + 3))
         open(f, 'w', encoding='utf8', newline='\n').write(t)

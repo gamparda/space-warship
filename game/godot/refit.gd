@@ -4,32 +4,30 @@ signal launch
 signal back
 const SLOT := ["주무장", "방어", "기관", "전자"]
 const NAME := [["중심축 주포", "어뢰", "포격", "저격 주포"], ["경량 선체", "중장갑", "요격 레이저", "소형 왜곡장"], ["표준 기관", "고출력 엔진", "대형 방열판", "보조 원자로"], ["정밀 조준기", "다중 락온", "소형 허상", "예측핵"]]
-const GAIN := [["한 발이 강합니다. 70 km 안에서 겨루기 좋습니다", "큰 어뢰 4발. 45 km 안에서 쏘세요", "포탑 8문이 쉬지 않고 쏩니다", "아주 강하고 빠른 한 발"],
-	["가볍고 빠릅니다", "옆면에 장갑판을 한 겹 더 두릅니다", "레이저 16문, 요격 거리 13 km", "주포탄이 오면 저절로 켜져 휘게 합니다"],
-	["열이 적고 고장에 강합니다", "추력 1.4배, 회전력 1.5배", "열을 1.8배 빨리 식히고 더 오래 버팁니다", "전력 1.5배"],
-	["적이 피해도 조준이 덜 흔들립니다", "4척을 함께 락온합니다", "가짜를 띄워 적의 조준을 절반으로 떨어뜨립니다", "적의 움직임을 미리 읽습니다"]]
-const COST := [["쏘면 6초 정전, 뱃머리로 겨눠야 합니다", "주포 없음, 무거움, 어뢰통은 맞으면 터집니다", "주포 없음, 전력을 많이 먹습니다", "충전 5초, 정전 12초, 옆의 충전통이 약점"],
-	["장갑이 얇습니다", "무게 32% 증가", "포탄은 막지 못합니다", "켜져 있으면 내 포도 막힙니다"],
-	["평범한 추력", "열이 3배, 부서지면 진로가 틀어집니다", "넓어서 잘 맞습니다", "부서지면 3초 뒤 폭발, E로 떼어 내세요"],
-	["한 척만 락온합니다", "레이더가 전력을 더 먹습니다", "축전기 30%, 다시 쓰기까지 3분", "켜면 전력 12%를 계속 씁니다"]]
-const HULL := ["300 m 순양함", "8 km 최종 함선", "180 m 구축함", "700 m 저격함"]
-const ABOUT := ["빠르게 파고들어 큰 어뢰 4발을 쏘고 빠져나옵니다. 돌진하면 6초 동안 추력이 2.5배가 됩니다. 장갑이 얇고, 어뢰통에 맞으면 터집니다", "배 전체가 주포 하나입니다. 300 km 밖에서도 부위를 골라 한 발로 꿰뚫습니다. 쏘고 나면 14초 동안 정전되고, 둔해서 가까이 온 적에게 약합니다"]
+const GAIN := [["한 방. 70 km 안쪽 결투용", "대형 어뢰 4발. 45 km 안쪽", "포탑 8문 상시 사격", "초고속 한 발"],
+	["가볍고 빠름", "측면 장갑 한 겹 추가", "레이저 16문, 요격 거리 13 km", "주포탄 자동 굴절"],
+	["발열 적음, 고장 적음", "추력 1.4배, 회전력 1.5배", "냉각 1.8배", "전력 1.5배"],
+	["회피하는 적 조준", "동시 락온 4척", "적 조준 절반", "적 기동 예측"]]
+const COST := [["발사 후 정전 6초, 뱃머리 조준", "주포 없음, 무거움, 어뢰통 유폭", "주포 없음, 전력 소모 큼", "충전 5초, 정전 12초, 옆의 충전통이 약점"],
+	["얇은 장갑", "무게 +32%", "포탄은 못 막음", "켜지면 내 포도 막힘"],
+	["추력 보통", "발열 3배, 파손 시 진로 이탈", "피탄 면적 큼", "파손 3초 뒤 폭발 (E 투기)"],
+	["락온 1척", "레이더 전력 증가", "축전기 30%, 재충전 3분", "전력 12% 상시"]]
 const PRESET := [["결투함", [0, 1, 0, 3]], ["어뢰 돌격함", [1, 0, 1, 0]], ["포격함", [2, 2, 3, 1]], ["저격함", [3, 1, 3, 2]]]
 const BNAME := [["중심축 주포", "포탑 갑판", "미사일 갑판", "공성 어뢰"], ["왜곡장", "중장갑", "요격 레이저 군", "나노 재건"], ["워프 고리", "관성 저장", "보조 원자로", "대형 방열판"], ["24척 락온", "허상 함대", "예측핵", "전파 방해"]]
-const BGAIN := [["큰 배도 꿰뚫는 한 발", "포탑이 8문에서 16문으로", "미사일 48발씩 960발", "4발. 터진 곳 4 km 안을 함께 칩니다"],
-	["주포탄을 휘게 하고 어뢰를 흩뜨립니다", "장갑 3배, 선체도 더 튼튼합니다", "레이저 44문, 요격 거리 22 km", "부서진 곳을 스스로 다시 짓습니다"],
-	["600 km까지 뛰어넘습니다", "작은 배처럼 빨리 돕니다", "전력 1.5배", "열을 2배 빨리 식힙니다"],
-	["24척을 동시에, 두 배 빨리 락온합니다", "가짜 배 3척으로 락온을 끊습니다", "적의 움직임과 탄착점을 미리 봅니다", "적의 락온을 늦추고 부위 락온을 막습니다"]]
-const BCOST := [["쏘면 정전, 뱃머리로 겨눠야 합니다", "전력과 탄약을 많이 씁니다", "요격 레이저에 막힙니다", "느려서 요격당하고, 어뢰통은 터집니다"],
-	["켜지면 내 포도 막힙니다", "가장 무겁습니다", "포탄은 막지 못합니다", "열과 재료를 씁니다"],
-	["축전기 60%, 열 30%", "빚진 만큼 열이 됩니다", "부서지면 폭발, E로 떼어 내세요", "넓어서 잘 맞습니다"],
-	["레이더가 전력을 먹습니다", "축전기 30%, 다시 쓰기까지 2분 반", "전력 12%를 계속 씁니다", "전력 10%, 내 방향이 모두에게 드러납니다"]]
+const BGAIN := [["대형함 관통", "포탑이 8문에서 16문으로", "미사일 48발씩 960발", "4발, 폭발 반경 4 km"],
+	["주포탄 굴절, 어뢰 분산", "장갑 3배, 선체 강화", "레이저 44문, 요격 거리 22 km", "자가 복구"],
+	["최대 600 km 도약", "급선회", "전력 1.5배", "냉각 2배"],
+	["동시 락온 24척, 2배 속도", "가짜 3척, 적 락온 해제", "적 기동·탄착 예측", "적 락온 지연, 부위 락온 차단"]]
+const BCOST := [["발사 후 정전, 뱃머리 조준", "전력·탄약 소모 큼", "요격 레이저에 약함", "느림, 어뢰통 유폭"],
+	["켜지면 내 포도 막힘", "최대 중량", "포탄은 못 막음", "열·재료 소모"],
+	["축전기 60%, 열 30%", "부채만큼 열", "파손 시 폭발 (E 투기)", "피탄 면적 큼"],
+	["레이더 전력 증가", "축전기 30%, 재충전 150초", "전력 12% 상시", "전력 10%, 내 방향 노출"]]
 const BPRESET := [["원형함", []], ["함대 사냥", [1, 2, 2, 3, 1, 3, 0, 1]], ["공성함", [0, 3, 1, 3, 0, 2, 2, 3]], ["돌격함", [1, 3, 0, 1, 0, 1, 1, 3]], ["요새", [1, 2, 0, 3, 2, 3, 0, 2]]]
 var kind := 0; var hrow := HFlowContainer.new(); var opts: Array = []; var bopt: Array = []; var head := Label.new(); var prow := HFlowContainer.new()
 var opt: Array = [0, 0, 0, 0]; var cur := {}; var old := {}; var main: Node3D; var btn := []; var pre := []; var hint := Label.new(); var hov := []; var go := Button.new(); var col := VBoxContainer.new()
 
 static func title(o: Array) -> String:                     ## what the other captain can read at a component lock
-	if o.is_empty(): return "원형함: 모든 장비를 갖춘 시제함"
+	if o.is_empty(): return "원형함"
 	var p := PackedStringArray(); for i in o.size(): p.append(BNAME[i / 2][int(o[i])] if o.size() == 8 else NAME[i][int(o[i])])
 	return " · ".join(p)
 
@@ -38,7 +36,7 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 6); add_child(col); head.add_theme_font_size_override("font_size", 30); col.add_child(head)
 	if Gfx.touch and not wide(): head.visible = false; col.add_theme_constant_override("separation", 3)
 	hrow.custom_minimum_size.x = 398 if wide() else 476; col.add_child(hrow)
-	for k in Hud.KIND: var b := Button.new(); b.text = HULL[k] if wide() else HULL[k].get_slice(" ", 2 if k == 1 else 1) if k != 1 else "8 km"; b.toggle_mode = true; b.set_meta("k", k); hrow.add_child(b); b.pressed.connect(func(): open(k); if not main.started: main.hud.choose_hull(k))
+	for k in Hud.KIND: var b := Button.new(); b.text = Fleet.NAME[k]; b.toggle_mode = true; b.set_meta("k", k); hrow.add_child(b); b.pressed.connect(func(): open(k); if not main.started: main.hud.choose_hull(k))
 	prow.custom_minimum_size.x = 398 if wide() else 476; col.add_child(prow)
 	for g in 4:
 		var l := Label.new(); l.text = SLOT[g]; l.add_theme_font_size_override("font_size", 17 if wide() else 13); l.add_theme_color_override("font_color", Hud.CY); col.add_child(l); var gr := GridContainer.new(); gr.columns = 2 if wide() else 4; gr.add_theme_constant_override("h_separation", 6); gr.add_theme_constant_override("v_separation", 6); col.add_child(gr); opts.append_array([l, gr]); btn.append([])
@@ -53,7 +51,7 @@ func now() -> Array: return bopt if kind == 1 else opt if kind == 0 else []
 func open(k := 0) -> void:
 	kind = k; visible = true; go.text = "이대로 개조" if main.started else "출격"; if main.started: var o: Array = main.net.design.get("opt", []); if k == 1 and ShipView.kind_of(main.net.design) == 1: bopt = o.map(func(x): return int(x))
 	if main.started and k == 0 and main.net.design.get("opt", []).size() == 4: opt = main.net.design.opt.map(func(x): return int(x))
-	cur = {}; old = {}; head.text = ["순양함 개조", "8 km 최종 함선 개조", "구축함", "저격함"][kind]; for b in hrow.get_children(): b.set_pressed_no_signal(b.get_meta("k") == k)
+	cur = {}; old = {}; head.text = Fleet.NAME[kind]; for b in hrow.get_children(): b.set_pressed_no_signal(b.get_meta("k") == k)
 	for v in opts + [prow]: v.visible = k < 2
 	for c in prow.get_children(): c.free()
 	pre.clear(); var pl := Label.new(); pl.text = "추천"; pl.add_theme_color_override("font_color", Hud.DIM.lightened(.3)); prow.add_child(pl)
@@ -93,7 +91,7 @@ func _wear(o: Array) -> void:
 	if kind == 1: bopt = o
 	else: opt = o
 func _take(o: Array, d: Dictionary) -> void:
-	if d.is_empty(): sorry = "서버에 닿지 못해 이 조합을 계산하지 못했습니다" if Net.alone() else "전투 서버를 찾지 못해 개조할 수 없습니다"
+	if d.is_empty(): sorry = "서버 응답 없음. 계산 불가" if Net.alone() else "서버 없음. 개조 불가"
 	else:
 		sorry = ""
 		if cur.size(): old = cur
@@ -113,13 +111,13 @@ func warnings() -> Array:
 	var w := []
 	if sorry: w.append(sorry)
 	if cur.is_empty(): return w
-	if cur.need > cur.power + .05: w.append("포탑을 모두 쉬지 않고 충전하려면 전력이 %.1f %s 모자랍니다. 그만큼 천천히 쏩니다" % [(cur.need - cur.power) / (1000. if kind == 1 else 1.), "TW" if kind == 1 else "GW"])
-	if cur.heat > cur.cool: w.append("최대 추력으로 계속 쏘면 과열됩니다. 가끔 추력을 줄이세요")
+	if cur.need > cur.power + .05: w.append("전력 %.1f %s 부족. 포탑 연사 저하" % [(cur.need - cur.power) / (1000. if kind == 1 else 1.), "TW" if kind == 1 else "GW"])
+	if cur.heat > cur.cool: w.append("최대 추력 사격 시 과열")
 	if kind == 1:
-		if bopt.size() and not 3 in [int(bopt[2]), int(bopt[3])] and not 1 in [int(bopt[2]), int(bopt[3])]: w.append("나노 재건도 중장갑도 없어 한번 다치면 오래 버티지 못합니다")
+		if bopt.size() and not 3 in [int(bopt[2]), int(bopt[3])] and not 1 in [int(bopt[2]), int(bopt[3])]: w.append("방어·복구 수단 없음")
 		return w
 	if kind > 1: return w
-	if int(opt[0]) == 1 and int(opt[1]) == 1: w.append("무거운 조합입니다. 45 km까지 다가가는 데 오래 걸립니다")
+	if int(opt[0]) == 1 and int(opt[1]) == 1: w.append("무거움. 45 km 접근이 느림")
 	return w
 
 func _draw() -> void:
@@ -128,7 +126,7 @@ func _draw() -> void:
 		if sorry: _para(H, Vector2(s.x - 400, base() + 20), sorry, Hud.OR, 372.)
 		return
 	var o := Vector2(s.x - 400, base()); var w := 372.; draw_rect(Rect2(o, Vector2(w, 300)), Hud.BG); draw_rect(Rect2(o, Vector2(w, 300)), Hud.LN, false, 1)
-	var bars := [["가속", "g", 4., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 2.6, ""], ["식히는 힘", "ht", 3.2, ""], ["포탑 화력", "guns", 3200., "초당 %d"]] if kind == 1 else [["가속", "g", 16., "%.1f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 4., ""], ["식히는 힘", "ht", 3.2, ""], ["포탑 화력", "guns", 260., "초당 %d"]] if kind > 1 else [["가속", "g", 3., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 1.2, ""], ["식히는 힘", "ht", 2.6, ""], ["포탑 화력", "guns", 260., "초당 %d"]]; var y := 34.
+	var bars := [["가속", "g", 4., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 2.6, ""], ["냉각", "ht", 3.2, ""], ["포탑 화력", "guns", 3200., "초당 %d"]] if kind == 1 else [["가속", "g", 16., "%.1f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 4., ""], ["냉각", "ht", 3.2, ""], ["포탑 화력", "guns", 260., "초당 %d"]] if kind > 1 else [["가속", "g", 3., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 1.2, ""], ["냉각", "ht", 2.6, ""], ["포탑 화력", "guns", 260., "초당 %d"]]; var y := 34.
 	for b in bars:
 		var v := []
 		for q in [cur, old]: v.append(0. if q.is_empty() else q.power / q.need if b[1] == "pw" else q.cool / q.heat if b[1] == "ht" else q[b[1]])
@@ -141,11 +139,11 @@ func _draw() -> void:
 		if b[1] in ["pw", "ht"]: draw_line(at + Vector2(170 / b[2], -2), at + Vector2(170 / b[2], 13), Color(1, 1, 1, .5), 1)          # enough for everything at once
 		H_txt(H, o + Vector2(276, y), "%d%%" % (v[0] * 100) if b[3] == "" else b[3] % v[0], c if low else Hud.TX); y += 34
 	if kind == 1:
-		var a0: Array = ["주포 한 발 %d" % cur.main] if bopt.is_empty() else (["주포"] if int(bopt[0]) == 0 else []) + (["공성 어뢰 4발"] if int(bopt[1]) == 3 else []); H_txt(H, o + Vector2(14, y + 4), "포탑 %d문   미사일 %d   레이저 %d문" % [cur.tur, cur.mis, cur.pd], Hud.TX); H_txt(H, o + Vector2(14, y + 28), "동시 락온 %d척   %s" % [cur.locks, "   ".join(a0)], Hud.TX); H_txt(H, o + Vector2(14, y + 52), "무게   %.2f억 t" % (cur.mass / 1e5) + "      흐린 막대는 바꾸기 전 값", Hud.TX, 13)
-	elif kind > 1: H_txt(H, o + Vector2(14, y + 4), "주무장   " + ("어뢰 4발, 발당 %d" % (cur.main / 4.) if kind == 2 else "주포 한 발 %d" % cur.main), Hud.TX); H_txt(H, o + Vector2(14, y + 28), "무게   %d,000 t" % cur.mass, Hud.TX); H_txt(H, o + Vector2(14, y + 52), "포탑 %d문   레이저 %d문" % [cur.tur, cur.pd], Hud.TX)
-	else: H_txt(H, o + Vector2(14, y + 4), "주무장   " + (["한 발 %d", "4발, 발당 %d", "", "한 발 %d"][int(opt[0])] % (cur.main / (4. if int(opt[0]) == 1 else 1.)) if int(opt[0]) != 2 else "포탑 8문"), Hud.TX); H_txt(H, o + Vector2(14, y + 28), "무게   %d,000 t" % cur.mass, Hud.TX); H_txt(H, o + Vector2(14, y + 52), "흐린 막대는 바꾸기 전 값입니다", Hud.DIM, 12)
+		var a0: Array = ["주포 한 발 %d" % cur.main] if bopt.is_empty() else (["주포"] if int(bopt[0]) == 0 else []) + (["공성 어뢰 4발"] if int(bopt[1]) == 3 else []); H_txt(H, o + Vector2(14, y + 4), "포탑 %d문   미사일 %d   레이저 %d문" % [cur.tur, cur.mis, cur.pd], Hud.TX); H_txt(H, o + Vector2(14, y + 28), "동시 락온 %d척   %s" % [cur.locks, "   ".join(a0)], Hud.TX); H_txt(H, o + Vector2(14, y + 52), "무게   %.2f억 t" % (cur.mass / 1e5) + "      흐린 막대: 변경 전", Hud.TX, 13)
+	elif kind > 1: H_txt(H, o + Vector2(14, y + 4), Fleet.ROLE[kind], Hud.TX); H_txt(H, o + Vector2(14, y + 28), "무게   %d,000 t" % cur.mass, Hud.TX); H_txt(H, o + Vector2(14, y + 52), "포탑 %d문   레이저 %d문   화물 %d t" % [cur.tur, cur.pd, cur.get("hold", 10)], Hud.TX)
+	else: H_txt(H, o + Vector2(14, y + 4), "주무장   " + (["한 발 %d", "4발, 발당 %d", "", "한 발 %d"][int(opt[0])] % (cur.main / (4. if int(opt[0]) == 1 else 1.)) if int(opt[0]) != 2 else "포탑 8문"), Hud.TX); H_txt(H, o + Vector2(14, y + 28), "무게   %d,000 t" % cur.mass, Hud.TX); H_txt(H, o + Vector2(14, y + 52), "흐린 막대: 변경 전", Hud.DIM, 12)
 	y = 322
-	if kind > 1: y = _para(H, o + Vector2(0, y), ABOUT[kind - 2], Hud.TX, w) + 6
+	if kind > 1: y = _para(H, o + Vector2(0, y), Fleet.TIP[kind], Hud.TX, w) + 6
 	for t in warnings(): y = _para(H, o + Vector2(0, y), t, Hud.OR, w) + 6
 	# what the pointed-at choice (or each fitted one) means
 	var L := [hov] if hov.size() and kind < 2 else [] if kind > 0 else [[0, int(opt[0])], [1, int(opt[1])], [2, int(opt[2])], [3, int(opt[3])]]; if L.is_empty(): return

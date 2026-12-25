@@ -28,7 +28,8 @@ func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); var i := a.find("--decks"); dir = a[i + 1]; var what := a[i + 3]; var only: Array = Array(a.slice(i + 4)).filter(func(x): return not x.begins_with("--")); DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	main.play.call_deferred("127.0.0.1", "시험", true, 0, int(a[i + 2]), int(OS.get_environment("SHIP")), "spine", [0, 0, 0, 0], "new")
 	while main.st.is_empty(): await get_tree().process_frame
-	await wait(1.5); var u := Time.get_ticks_msec(); main.inside.enter(); print("DECKS built in %d ms" % (Time.get_ticks_msec() - u)); main.inside.force = FORCE.duplicate(); var I: Interior = main.inside; var K: Decks = I.decks; check(await until(func(): return K.passage[2] and K.passage[2].ready_, 20.), "the passages stand"); await wait(1.); main.hud.visible = false
+	await wait(1.5); if OS.get_environment("SHIP_PLAN") == "_st": main.inside.port = {hb = 0, n = "정박지"}
+	var u := Time.get_ticks_msec(); main.inside.enter(); print("DECKS built in %d ms" % (Time.get_ticks_msec() - u)); main.inside.force = FORCE.duplicate(); var I: Interior = main.inside; var K: Decks = I.decks; check(await until(func(): return K.passage[2] and K.passage[2].ready_, 20.), "the passages stand"); await wait(1.); main.hud.visible = false
 	await call(what, I, K, only); print("DECKS DONE ", "PASSED" if ok else "FAILED"); main.net.quit_server(); get_tree().quit(0 if ok else 1)
 func rooms(I: Interior, K: Decks, only: Array) -> void:
 	for r in K.D.rooms:
@@ -43,6 +44,34 @@ func rooms(I: Interior, K: Decks, only: Array) -> void:
 		if OS.has_environment("DBG"): var rr: Room = K.rooms.get(s); print("DBG ", rr.visible, " ", rr.is_visible_in_tree(), " ", rr.global_transform, " cam ", I.cam.global_position, " kids ", rr.get_child_count(), " first ", rr.get_child(0).get_aabb(), rr.get_child(0).global_position, " layers ", rr.get_child(0).layers, " mask ", I.cam.cull_mask)
 		var c: bool = await go(out, 5.); var y: float = K.D.y[r.deck]; var e := I.room() == "deck" or I.room() == "bridge"
 		check(a and b and c and e and absf(I.pos.y - y) < .3, "%s: read in %d ms, in %s %s, out %s %s" % [s, ms, a, b, c, I.room()])
+func crew(I: Interior, K: Decks, only: Array) -> void:                 ## the people aboard: they walk, keep out of the furniture and of each other, run when the alarm sounds, and let one through
+	var C: Crew = K.crew; pose(Vector3(-20, 0, 0), PI); check(await until(func(): return Crew.load_() and C.walkers.size() >= 2, 20.), "%d walk the passages" % C.walkers.size())
+	var at := {}; for p in C.walkers: at[p] = p.position
+	await wait(6.); var moved := 0; for p in at: if is_instance_valid(p) and p.position.distance_to(at[p]) > 1.5: moved += 1
+	check(moved >= 2, "%d of them got on" % moved); var bad := 0; for p in C.walkers: for b in K.bins[K.deck].get(K.cell_at(p.position), {blocks = []}).blocks: if p.position.x > b[0] and p.position.x < b[1] and p.position.z > b[2] and p.position.z < b[3]: bad += 1
+	check(bad == 0, "%d in the wall" % bad)
+	if C.walkers.size(): var w = C.walkers[0]; I.pos = w.position + Vector3(2.6, 0, .9); I.yaw = aim(w.position - I.pos); I.pitch = -.2; await wait(.25); await snap("c_walk")
+	for s in only if only.size() else ["bridge_ca" if I.plan == "_ca" else "medbay", "mess"]:
+		if not K.R.has(s): continue
+		var r: Dictionary = K.R[s]; K._deck(r.deck); await until(func(): return K.passage[r.deck] and K.passage[r.deck].ready_, 15.); var o: Vector3 = Decks.OUT[r.side]; pose(r.D + o * 1.3, aim(o)); if not await until(func(): return C.nets.has(s) and C.nets[s].want > 0 and C.nets[s].people.size() == C.nets[s].want, 15.): check(false, "nobody in " + s); continue
+		var n = C.nets[s]; var seen := {}; var clash := 0; var wall := 0; var far := 0.; var was := {}
+		for i in 30:
+			await wait(.25)
+			for p in n.people:
+				seen[p.clip] = true; var q := Vector2(p.position.x, p.position.z); if p.job.has("seat") and p.path.is_empty(): continue
+				if not n.ok(q): wall += 1
+				if was.has(p): far += q.distance_to(was[p])
+				was[p] = q; for e in n.people: if e != p and Vector2(e.position.x, e.position.z).distance_to(q) < .22: clash += 1
+			if i == 16: I.force.dgr = [{k = 1}]
+		check(wall == 0 and clash < 6, "%s: %d people, %d jobs, %d in the furniture, %d in each other, %.0f m walked, %s" % [s, n.people.size(), n.jobs.size(), wall, clash, far, " ".join(seen.keys())]); I.force = FORCE.duplicate()
+		var from := Vector3.INF; var got := false
+		for p in n.people: for y in 8: var P: Vector3 = n.T * p.position + Vector3(.2, 0, 0).rotated(Vector3.UP, y * TAU / 8); P.y = K.D.y[r.deck]; I.pos = P; if from == Vector3.INF and not K.stops(P, P.y): from = P
+		if from == Vector3.INF: print("DECKS      nobody here with room beside them"); continue
+		I.pos = from
+		var most := 0.
+		for y in 8:
+			I.pos = from; I.vel = Vector3.ZERO; I.yaw = y * TAU / 8; key(KEY_W, true); await wait(.6); key(KEY_W, false); most = maxf(most, I.pos.distance_to(from)); if most > .7: got = true; break
+		check(got, "one gets away from somebody in the way: %.2f m, from %s in the room" % [most, r.I * from])
 func small(I: Interior, K: Decks, _o: Array) -> void:                  ## the destroyer: from the chair down to the reactor and back, on foot
 	I.over.visible = true; check(I.plan == "_dd" and I.halls.is_empty(), "its own rooms"); I.seated = true; await wait(.6); await snap("s_chair"); check(K.place == "bridge_dd" and I.sun.visible and I.holo.visible and K.sees_out(), "on the bridge, the sun and the plot with us")
 	I.seat(); await wait(.5); check(not I.seated and I.near_chair(), "up from the chair"); I.yaw = PI; await wait(.3); await snap("s_up"); check(await go(Vector3(.6, 0, 1.45)) and await go(Vector3(-.4, 0, 0)) and await go(Vector3(-2.9, 0, 0)), "out of the bridge"); check(K.place == "deck", K.place); await wait(1.); check(not I.seen("bridge") and not I.sun.visible and I.get_viewport().disable_3d, "behind its door nothing is drawn")
@@ -63,7 +92,9 @@ func small(I: Interior, K: Decks, _o: Array) -> void:                  ## the de
 var ft: Array = []; var last_f := 0
 func _process(_d: float) -> void: var u := Time.get_ticks_usec(); ft.append((u - (last_f if last_f else u)) / 1000.); last_f = u
 func along(I: Interior, K: Decks, slug: String) -> bool:               ## follows the light on the floor to a room, by the stairs where it must
-	await wait(.6); ft = []; I.map.choose(slug); var u := Time.get_ticks_msec()
+	await wait(.6); ft = []; I.map.way = []
+	if K.R.has(K.place) and K.place != slug: await go(K.R[K.place].D - K.OUT[K.R[K.place].side] * 1.2, 5.)
+	I.map.choose(slug); var u := Time.get_ticks_msec()
 	while I.map.dest == slug and Time.get_ticks_msec() - u < 80000:
 		await get_tree().process_frame; var W: Array = I.map.way; if W.size() < 2 and not K.towers.has(K.place): continue
 		if K.towers.has(K.place):                                      # down or up, one landing after another
@@ -75,6 +106,7 @@ func along(I: Interior, K: Decks, slug: String) -> bool:               ## follow
 		while W.size() > 2 and Vector2(W[1].x - I.pos.x, W[1].z - I.pos.z).length() < .4: W = W.slice(1)
 		var q: Vector3 = W[1]; if W.size() == 2: var d: Vector3 = K.OUT[K.R[slug].side]; if I.map.word == "": q += d * 1.3; if K.R[slug].D.distance_to(I.pos) < 2.2: await until(func(): return K.rooms.has(slug) and K.rooms[slug].ready_ and K.rooms[slug].open > .9, 10.)
 		if W.size() == 2 and I.map.word != "": for k in K.towers: if K.towers[k].T.origin.distance_to(Vector3(q.x, 0, q.z)) < .3: await until(func(): return K.towers[k].open[K.deck] > .9, 8.); q = K.towers[k].T * Vector3(0, 0, .75) + Vector3(0, I.pos.y, 0); break
+		if OS.has_environment("DBG"): print("DBG at %.1v -> %.1v, %s, %d points, %s" % [I.pos, q, K.place, W.size(), I.map.word])
 		await go(q, 4., true)
 	var there: bool = K.place == slug; print("DECKS   %s: %d s on foot" % [slug, (Time.get_ticks_msec() - u) / 1000]); ft.sort(); print("DECKS   frames %d, middle %.1f ms, slowest 1%% %.1f ms, over 25 ms: %d, longest %.0f ms" % [ft.size(), ft[ft.size() / 2], ft[int(ft.size() * .99)], ft.filter(func(x): return x > 25.).size(), ft[-1]]); return there
 func mend(I: Interior, K: Decks, _o: Array) -> void:                   ## SHIP_FAULT=3: something is broken; there and repaired by hand
@@ -89,7 +121,7 @@ func mend(I: Interior, K: Decks, _o: Array) -> void:                   ## SHIP_F
 func ship(I: Interior, K: Decks, only: Array) -> void:                ## a ship of the middle sizes: from the chair on foot to its great rooms and back, following the light
 	var B: String = K.D.bridge; I.over.visible = true; check(I.plan != "" and I.halls.is_empty(), "its own rooms " + I.plan); I.seated = true; await wait(.8); await snap("s_chair"); check(K.place == B and I.sun.visible and I.holo.visible and K.sees_out(), "on the bridge, the sun and the plot with us")
 	I.seat(); await wait(.5); check(not I.seated and I.near_chair(), "up from the chair"); I.yaw = PI; await wait(.3); await snap("s_up"); main.st.me.xo = 1; pose(K.R[B].T * Vector3(0, 0, .9), PI)
-	for s in only if only.size() else {_ca = ["galley", "missiles", "reactor_ca"], _sn = ["galley", "gun_sn", "reactor_sn"], _dd = ["galley", "reactor_dd"]}[I.plan]:
+	for s in only if only.size() else {_cv = ["galley", "hangar", "medbay"], _ca = ["galley", "missiles", "reactor_ca"], _sn = ["galley", "gun_sn", "reactor_sn"], _dd = ["galley", "reactor_dd"]}[I.plan]:
 		check(await along(I, K, s), "on foot to " + s + " " + K.place); await wait(.5); await snap("s_" + s); if s == K.D.reactor: check(I.core_l.visible, "the core shines")
 		var o: Vector3 = K.OUT[K.R[s].side]; check(await go(K.R[s].D - o * 1.2, 6.), "out of it"); await wait(.8); check(not I.seen("bridge") and not I.sun.visible and I.get_viewport().disable_3d, "behind its door nothing is drawn")
 	I.map.open(); await wait(.3); await snap("s_map"); I.map.close(); check(await along(I, K, B), "back to the bridge"); pose(I.chair + Vector3(-1.2, 0, 0), 0.); await wait(.3); check(I.near_chair() and I.seat() and I.seated, "back in the chair")
@@ -226,3 +258,31 @@ func eyes(I: Interior, K: Decks, only: Array) -> void:          ## from places i
 			for z in 2: pose(foot, aim(d), atan2(d.y, Vector2(d.x, d.z).length())); I.pos = foot; K.place = s; await wait(1. if z == 0 else .15)
 			await snap("e_%s_%d" % [s, n]); n += 1
 		print("DECKS eyes ", s)
+
+func flick(I: Interior, K: Decks, only: Array) -> void:          ## two surfaces in one place: drawn twice with the near plane moved by a hair, only what fights for the same depth changes, and changes back in the third picture; what moves by itself does not.   flick [decks, rooms, "way"]
+	I.over.visible = false; main.hud.visible = false; Crew.none = true; var bad := 0; var seen_ := 0; var P: Array = []; await wait(1.5)
+	for d in 5:
+		if (only.is_empty() or str(d) in only or "way" in only) and K.has_deck(d): for c in K.sees[d]: P.append(["way%d_%d_%d" % [d, c.x, c.y], Vector3(K.D.x0 + (c.x + .5) * K.D.cell, K.D.y[d], K.D.z0 + (c.y + .5) * K.D.cell), "", d])
+		if not "way" in only:
+			for r in K.D.rooms:
+				if r.deck != d or r.slug == "wc" or not Room.exists(r.slug) or only.size() and not (str(d) in only or r.slug in only): continue
+				var A := Interior.anchors(r.slug); P.append([r.slug + "_door", r.T * Vector3(0, 0, .8), r.slug, d]); var F: Array = A.floors.filter(func(f): return f[1] - f[0] > 1.4 and f[3] - f[2] > 1.4)
+				for f in F: for u in [.15, .85]: for v in [.3, .88]: P.append(["%s_%d%d" % [r.slug, u * 100, v * 100], r.T * Vector3(lerpf(f[0], f[1], u), f[4], lerpf(f[2], f[3], v)), r.slug, d])
+	for q in P:
+		K._deck(q[3]); if not K.passage[q[3]] or not K.passage[q[3]].ready_: await until(func(): return K.passage[q[3]] and K.passage[q[3]].ready_, 15.)
+		if q[2] != "": K._new(q[2], K.R[q[2]].T).poll(true)
+		pose(q[1], 0.); I.pos = q[1]; for z in 3: await get_tree().process_frame
+		if q[2] != "" and (K.stops(q[1], q[1].y) or I.room() != q[2]): continue
+		if q[2] == "" and K.stops(q[1], q[1].y): continue
+		Gfx.frozen = true; await wait(.7); pose(q[1], .2, -.55); I.pos = q[1]; seen_ += 1; Engine.time_scale = 0.; for z in 4: await get_tree().process_frame
+		var near0 := I.cam.near; var worst := 0; var how := ""; var pic: Image
+		for pt in [-.55, -.05, .5]: for k in 6:
+			var im: Array = []; pose(q[1], k * PI / 3 + .2, pt); await get_tree().process_frame
+			for z in 3: I.cam.near = near0 * (1.013 if z == 1 else 1.); pose(q[1], k * PI / 3 + .2, pt); await get_tree().process_frame; await RenderingServer.frame_post_draw; var g := I.vp.get_texture().get_image(); g.convert(Image.FORMAT_RGB8); im.append(g)
+			var m: Dictionary = im[0].compute_image_metrics(im[1], false); if m.max < 28: continue
+			var a: PackedByteArray = im[0].get_data(); var b: PackedByteArray = im[1].get_data(); var c: PackedByteArray = im[2].get_data(); var w: int = im[0].get_width(); var n := 0; var lo := Vector2i(9999, 9999); var hi := Vector2i.ZERO
+			for z in range(1, a.size(), 3): if absi(a[z] - b[z]) > 24 and absi(a[z] - c[z]) < 9 and absi(b[z] - c[z]) > 24: n += 1; var x := (z / 3) % w; var y := (z / 3) / w; lo = Vector2i(mini(lo.x, x), mini(lo.y, y)); hi = Vector2i(maxi(hi.x, x), maxi(hi.y, y))
+			if n > worst: worst = n; how = "yaw %.2f pitch %.2f, from %s to %s" % [k * PI / 3 + .2, pt, lo, hi]; pic = im[0]; for x in range(lo.x, hi.x + 1): for y in [lo.y, hi.y]: pic.set_pixel(x, y, Color.RED)
+		I.cam.near = near0; Engine.time_scale = 1.
+		if worst > 25: bad += 1; print("DECKS flick %s at %.2v, %s: %d points" % [q[0], q[1], how, worst]); pic.save_png("%s/flick_%s.png" % [dir, q[0]])
+	check(bad == 0, "%d of %d places have something that flickers" % [bad, seen_])

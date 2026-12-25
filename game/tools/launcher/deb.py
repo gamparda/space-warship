@@ -15,7 +15,8 @@ Terminal=false
 '''
 README = '''함선 전투 (우분투)
 
-앱 목록에서 "함선 전투"를 켭니다. 처음 켤 때 게임 데이터 1.6 GB를 받고, 다음부터는 바뀐 것만 받습니다.
+앱 목록에서 "함선 전투"를 켭니다. 처음 켤 때 게임 데이터 1.6 GB를 받고, 다음부터는 바뀐 것만 알아서 받습니다.
+실행기의 새 버전은 사용자 폴더(~/.local/share/godot/app_userdata/"함선 전투"/launcher)에 받아 그것으로 켭니다.
 제거: sudo apt remove space-warship
       내려받은 데이터와 여행 기록은 사용자 폴더에 남습니다. 데이터만 지우려면
       rm -r ~/.local/share/godot/app_userdata/"함선 전투"/data

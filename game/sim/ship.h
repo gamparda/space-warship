@@ -4,7 +4,7 @@
 #include <vector>
 #include "vec.h"
 
-enum class Mod : uint8_t { Empty, Hull, Armor, Conduit, Reactor, Capacitor, Engine, Rcs, Tank, Radiator, Magazine, Sensor, Core, Turret, Spinal, Pd, Launcher, Ring, Coil, Foundry, Decoy, Oracle, Jammer, Count };
+enum class Mod : uint8_t { Empty, Hull, Armor, Conduit, Reactor, Capacitor, Engine, Rcs, Tank, Radiator, Magazine, Sensor, Core, Turret, Spinal, Pd, Launcher, Ring, Coil, Foundry, Decoy, Oracle, Jammer, Bay, Count };
 struct ModInfo { const char* name; double tonnes; double hp; bool conducts; bool needsPower; };
 const ModInfo& info(Mod m);
 
@@ -32,7 +32,14 @@ struct Spec {
     double jam_r = 0;                 // reach of the jammer
     double dash = 0, dash_t = 6, dash_cd = 40;     // the drives at `dash` times their thrust for a few seconds, then a rest
     double scope = 1.2e5;             // how far off single parts of a target can be told apart
-    double role = 0, torp_dmg = 0, torp_hp = 4500, torp_reload = 45, over = 1;          // captain: 0 brawler 1 torpedo raider 2 lancer
+    double role = 0, torp_dmg = 0, torp_hp = 4500, torp_reload = 45, over = 1;          // captain: 0 brawler 1 torpedo raider 2 lancer 3 carrier
+    double craft = 0, craft_t = 30, craft_dmg = 380, bay_y = 0, bay_z = 0;                     // how many craft a carrier has, seconds to arm one again, what one of their missiles does
+    // bought at a dockyard (ups.h); 0 or 1: the ship does not have it
+    double radar_k = 1, tough = 1, tank_k = 1, retro_k = 1, drift = 1, pd_torp = 1;     // reach of the sensors; strength of all cells, of the tanks; brakes; turning with the engines off; lasers against torpedoes
+    double dark_guns = 0, flak = 0, slope = 0, share = 0, ghost_hot = 0;                 // turrets that go on in a blackout; turrets shoot at missiles; light shots glance off below this cosine; further locks as quick as the first; phantoms as warm as the ship
+    double pierce = 0, turnback = 0, torp_cold = 0, torp_decoy = 0, aux_throw = 0;       // the main shot goes on through; the field sends it back; torpedoes coast unseen; each brings a false one; the runaway reactor flies at the target
+    double salvage = 1, hold = 10, survey = 1, fold_k = 1, threat = 1;                    // what boats bring from a wreck; t of cargo; pay for a survey; how hard space lets go after a fold; how strong pirates think we are
+    double puff = 0, purge = 0, tail = 0;                                                // a jump aside before a heavy shot; heat let out at once; the exhaust burns what comes from behind
     double power() const { return reactor_w + aux_w; }
     double* get(const std::string& k);
 };
@@ -74,7 +81,8 @@ struct Design {
     void prune();                   // removes cells that hang in space, and modules that lost every cell
 };
 
-struct ModuleState { int alive = 0; double eff = 1; bool powered = true; bool working() const { return eff > 0 && powered; } };
+struct ModuleState { int alive = 0; double eff = 1; bool powered = true, off = false;       // off: switched off by the captain; then it is never `powered`
+    bool working() const { return eff > 0 && powered; } };
 
 struct DamageResult {
     std::vector<int> killed;            // destroyed directly
@@ -97,7 +105,7 @@ struct Hull {
     explicit Hull(std::shared_ptr<const Design> design);
     bool alive(int i) const { return hp[i] > 0; }
     // Walk a segment (local grid-centred coordinates) and spend `energy` on what it meets.
-    double full(int i) const { return info(d->type[i]).hp * d->spec.hp_k; }
+    double full(int i) const { return info(d->type[i]).hp * d->spec.hp_k * d->spec.tough * (d->type[i] == Mod::Tank ? d->spec.tank_k : 1); }
     bool trace(V3 a, V3 b, V3& at) const;                    // first live cell on a segment
     DamageResult penetrate(V3 a, V3 b, double energy);
     bool blocked(V3 from, V3 dir, int ignoreModule) const;   // own hull in the line of fire?
@@ -105,6 +113,8 @@ struct Hull {
     mutable double leftN = 1; mutable long long leftV = -1;
     double efficiency(Mod t) const;                          // 0..1 over all modules of a type
     void damageCell(int i, double dmg, DamageResult& r);
+    bool canSwitch(int m) const { Mod t = d->modules[m].type; return t != Mod::Core && t != Mod::Conduit && t != Mod::Tank && t != Mod::Magazine; }
+    double switchedOn(Mod t) const { int n = 0, on = 0; for (size_t k = 0; k < mods.size(); k++) if (d->modules[k].type == t) n++, on += !mods[k].off; return n ? double(on) / n : 0; }
     double cellMass(int i) const;
     void refresh(DamageResult& r);                           // severing, power, mass after damage
 };

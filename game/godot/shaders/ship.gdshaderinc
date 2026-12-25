@@ -140,6 +140,7 @@ void fragment() {
 		vec2 ce = floor(u), fr = (fract(u) - .5) * vec2(15., 10.); float r = max(1.1, px0 * .8), on = step(.85, hh(vec3(ce, float(id)))) * step(.46, texture(tex_a, u / 90.0).r);
 		em += vec3(1., .66, .36) * on * smoothstep(r, r * .4, length(fr)) * 5.0 * (1.1 / r) * (1.0 - wreck);
 	}
+	if (drive < 0.0) em = vec3(0.0);                           // nobody aboard any more: every lamp and window is dark
 #ifdef DAMAGE
 	if (cell > 40.0 && length(lp.yz) > 420.0) {
 		float rr = length(lp.yz), flick = .75 + .25 * sin(TIME * 9.0 + lp.x * .05 + atan(lp.y, lp.z) * 12.0);

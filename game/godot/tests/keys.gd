@@ -12,7 +12,7 @@ func press(n: Node, t: String) -> void:
 	for b in n.find_children("*", "BaseButton", true, false): if b.is_visible_in_tree() and b.text == t: await click(b.get_global_transform_with_canvas() * (b.size / 2)); return
 	check(false, "button %s is there" % t)
 func snap(n: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, n])
-func held() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+func held() -> bool: return main.grip
 func bar(k: String) -> HSlider:
 	for s in main.hud.opts.find_children("*", "HSlider", true, false): if s.get_meta("k") == k: return s
 	return null
@@ -55,5 +55,5 @@ func _ready() -> void:
 	for n in 60: fired = fired or main.st.me.spool > 0 or main.st.me.dark > 0; await wait(.05)
 	check(fired, "outside Enter charges the main gun")
 	# 1: leaving takes two presses on the button
-	await key(KEY_ESCAPE); await press(H.sheet, "출격 준비 화면으로"); check(main.started, "one press only asks"); await snap("k8_sure"); print("KEYS DONE ", "PASSED" if bad == 0 else "FAILED"); main.net.quit_server(); get_tree().quit(bad)
+	await key(KEY_ESCAPE); await press(H.sheet, "메인 메뉴로"); check(main.started, "one press only asks"); await snap("k8_sure"); print("KEYS DONE ", "PASSED" if bad == 0 else "FAILED"); main.net.quit_server(); get_tree().quit(bad)
 func press_help(H: Hud) -> void: await key(KEY_ESCAPE); await press(H.sheet, "조작법"); check(H.helpp.visible and not held(), "help inside"); await snap("k9_help"); await key(KEY_ESCAPE); check(not H.helpp.visible and held(), "Esc closes the help")

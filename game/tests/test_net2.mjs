@@ -6,7 +6,7 @@ const client = (name, pre) => new Promise((res, rej) => { const w = new WebSocke
   w.onmessage = e => { const m = JSON.parse(e.data); c.bytes += e.data.length; if (m.t === 's') { c.s = m; c.n++; c.max = Math.max(c.max, e.data.length); } else if (m.t === 'hello') c.id = m.i; else if (m.t === 'design') c.d[m.c] = m; else if (m.t === 'e') c.ev.push(m);
     else if (m.t === 'mask') { if (!c.d[m.c]) c.bad++; c.live[m.i] = new Set([...m.b].flatMap((h, i) => [0, 1, 2, 3].filter(b => parseInt(h, 16) >> b & 1).map(b => i * 4 + b))); }
     else if (m.t === 'flip') { const L = c.live[m.i]; if (!L) c.bad++; else for (const i of m.f) L.has(i) ? L.delete(i) : L.add(i); } }; });
-const a = await client('TITAN', ['delta', 'class 1', 'class 9', 'class x']), b = await client('CRUISER', ['delta', 'class 0']);
+const a = await client('TITAN', ['delta', 'class 1', 'class 99', 'class x']), b = await client('CRUISER', ['delta', 'class 0']);
 ok(await until(() => a.s && b.s && a.d[1] && b.d[0], 3000), 'both joined in their classes'); ok(a.s.me.c === 1 && b.s.me.c === 0 && a.s.me.tur.length === 16, 'titan has 16 batteries');
 ok(!b.d[1], 'nobody is told a titan is here yet'); for (const c of [a, b]) c.send('radar 1');
 const T = c => c.s.trk.find(t => t.l >= 1);
