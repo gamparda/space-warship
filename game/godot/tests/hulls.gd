@@ -5,7 +5,13 @@ func check(ok: bool, s: String) -> void: print("HULLS ", "ok   " if ok else "FAI
 func wait(s: float) -> void: await get_tree().create_timer(s).timeout
 func key(k: int) -> void:
 	for d in [true, false]: var e := InputEventKey.new(); e.keycode = k as Key; e.physical_keycode = k as Key; e.pressed = d; Input.parse_input_event(e); await get_tree().process_frame
-func pic(n: String) -> void: await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, n])
+func price(n: String) -> void:                      ## what a frame costs the card (SHIP_GAUGE)
+	var v := get_viewport().get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(v, true); var g := []; await wait(.3)
+	for i in 60: await get_tree().process_frame; g.append(RenderingServer.viewport_get_measured_render_time_gpu(v))
+	g.sort(); print("PRICE %-12s gpu %.1f ms, the worst tenth %.1f" % [n, g[30], g[54]])
+func pic(n: String) -> void:
+	if OS.has_environment("SHIP_GAUGE"): await price(n)
+	await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_png("%s/%s.png" % [dir, n])
 func until(f: Callable, s: float) -> bool:
 	var t := Time.get_ticks_msec() + int(s * 1000)
 	while Time.get_ticks_msec() < t:
