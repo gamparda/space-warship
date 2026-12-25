@@ -47,7 +47,7 @@ struct Turret { int module; double az = 0, el = 0, charge = 0; bool onTarget = f
 struct HitRecord { uint64_t tick; int shooter; V3 entry, exit; std::vector<int> cells; int spinal; };   // for X-ray replay
 
 struct Ship {
-    int id; std::string name; bool bot = false, truce = false, wanted = false; int chief = -1; bool lastFollow = false;      // truce: holds its fire and only waits; wanted: neither runs nor gives up
+    int id; std::string name; bool bot = false, truce = false, wanted = false; int chief = -1; bool led = false; double juryT = 0; bool lastFollow = false;      // truce: holds its fire and only waits; wanted: neither runs nor gives up
     Hull hull;
     V3 pos, vel, w; Q4 q;       // pos = grid centre; w in body axes
     V3 acc;                     // last tick, world
@@ -148,7 +148,7 @@ public:
     void step();
     std::unique_ptr<Ship> release(int id);                             // a ship leaves for another place ...
     Ship* adopt(std::unique_ptr<Ship> s);                              // ... and arrives there, knowing nobody
-    int prey(const Ship&) const; void follow(Ship&); void leash(Ship&);                     // a ship that goes along with `chief`: whom it fights, and how it keeps its place when there is nobody
+    int prey(const Ship&) const; double mortar(int owner, const Ship& s); void jury(Ship&); void follow(Ship&); void leash(Ship&);                     // a ship that goes along with `chief`: whom it fights, and how it keeps its place when there is nobody
     bool mend(Ship&, int cells, double heal);                          // damage control: false when there is nothing left to do
     void shear(Ship&, double share); void gash(Ship&, double over); void rip(Ship&, double dmg);                                       // the hull itself gives way somewhere
     void fault(Ship&, V3 a, V3 b, int killed, double extra = 0); void tend(Ship&);     // rooms along the way of a shot

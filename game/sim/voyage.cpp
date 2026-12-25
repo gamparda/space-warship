@@ -65,7 +65,7 @@ void Voyage::settle() {                                                         
 void Voyage::hazards() {
     if (mode == Free) for (auto& t : here().stars) if (t.dense() && len(t.pos - origin) < t.r * 60 + 1e6) for (auto& up : w.ships) {      // near a hole or a neutron star one end of the ship is pulled harder than the other
         Ship& s = *up; if (!s.real() || !s.alive) continue;
-        double q = len(origin + s.pos - t.pos) / t.r; if (q > (t.cls == "BH" ? 5 : 12)) continue;
+        double q = len(origin + s.pos - t.pos) / t.r; if (q > (t.cls == "BH" ? 5 : 12) * s.spec().shade + (1 - s.spec().shade)) continue;      // behind a parasol nearly to the edge
         if (!s.bot && tideT <= 0) { notes.push_back({"tide", 0, s.id}); tideT = 6; }
         if (int(w.tick) % 24 == 0) w.rip(s, 300);
         if (q < 1.05) { w.crash(s); notes.push_back({"crash", -1, s.id}); }

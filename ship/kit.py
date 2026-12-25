@@ -294,6 +294,11 @@ class Kit:
               for i in range(4) for j in range(n)]
         self._faces(self.bm(g, mat, fine), pts, fs)
 
+    def shell(self, g, mat, rings, t, fine=False):
+        """A dish or a cone of sheet metal, t thick towards the stern. An open surface is turned one way by the export and cannot be seen from the other side."""
+        rs = list(rings) + [[p - V((t, 0, 0)) for p in r] for r in reversed(rings)]; n, m = len(rs[0]), len(rs)
+        self._faces(self.bm(g, mat, fine), [p for r in rs for p in r], [(i * n + j, i * n + (j + 1) % n, (i + 1) % m * n + (j + 1) % n, (i + 1) % m * n + j) for i in range(m) for j in range(n)])
+
     def pipe(self, g, mat, pts, r, seg=12, bend=0.35, fine=True):
         """Swept pipe with rounded elbows."""
         pts = [V(p) for p in pts]

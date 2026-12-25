@@ -39,9 +39,22 @@ int main(int c, char** v) {
         }
         CHECK(left[0] > 20 && left[1] <= 0 && left[2] <= 0, "in a minute the repair ship puts back %d of a friend, %d from too far off, %d of an enemy", left[0], left[1], left[2]);
     }
+    {   // a mortar is made for walls
+        World w(3); int a = w.spawn("a", L("tortoise"), {}, {1, 0, 0}), b = w.spawn("b", L("mammoth"), {5e4, 0, 0}, {-1, 0, 0}), c = w.spawn("c", L("frigate"), {5e4, 9e3, 0}, {-1, 0, 0}), d = w.spawn("d", L("sniper"), {-5e4, 0, 0}, {1, 0, 0});
+        CHECK(w.mortar(a, *w.find(b)) > 2 && w.mortar(a, *w.find(c)) < 1 && w.mortar(d, *w.find(b)) == 1, "a freighter gets %.1f times its shot, a frigate %.1f, a sniper's shot stays %.1f", w.mortar(a, *w.find(b)), w.mortar(a, *w.find(c)), w.mortar(d, *w.find(b)));
+    }
+    {   // near the flagship friends shoot faster
+        int n[3]; for (int k = 0; k < 3; k++) { World w(5); int g = w.spawn("g", L("gunboat"), {}, {1, 0, 0}), f = w.spawn("f", L("mastiff"), {k == 1 ? -6e4 : -8e3, 0, 0}, {1, 0, 0}), t = w.spawn("t", L("mammoth"), {2e4, 0, 0}, {0, 1, 0}); w.find(g)->team = 2; w.find(f)->team = k == 2 ? 3 : 2; w.find(t)->team = 1; w.find(f)->in.weaponsFree = w.find(t)->in.weaponsFree = false; w.find(g)->in.weaponsFree = w.find(g)->in.radar = true; w.find(g)->in.target = t; n[k] = 0;
+            for (int i = 0; i < 60 * 60; i++) { w.find(g)->in.target = t; w.step(); for (auto& e : w.events) n[k] += e.type == Event::Fire && e.from == g; } }
+        CHECK(n[0] > n[1] * 1.08 && n[2] <= n[1] * 1.03 && n[1] > 20, "a gunboat fires %d times a minute beside its flagship, %d too far off, %d beside somebody else's", n[0], n[1], n[2]);
+    }
+    {   // the patchwork ship comes back to life piece by piece
+        int back[2], lost[2]; for (int k = 0; k < 2; k++) { World w(6); int h = w.spawn("h", L(k ? "wolfhound" : "hyena"), {}, {1, 0, 0}); Ship& s = *w.find(h); auto dead = [&] { int n = 0; for (size_t m = 0; m < s.hull.mods.size(); m++) n += !s.hull.mods[m].working(); return n; }; DamageResult r; for (size_t m = 0; m < s.hull.d->modules.size(); m++) if (Mod t = s.hull.d->modules[m].type; t == Mod::Turret || t == Mod::Pd || t == Mod::Sensor) for (int c : s.hull.d->modules[m].cells) s.hull.damageCell(c, 1e12, r); s.hull.refresh(r); lost[k] = dead(); for (int i = 0; i < 60 * 60; i++) w.step(); back[k] = lost[k] - dead(); CHECK(s.alive, "alive"); }
+        CHECK(back[0] >= 5 && back[1] <= 0, "of %d broken systems %d work again after a minute; on a battlecruiser %d of %d", lost[0], back[0], back[1], lost[1]);
+    }
     {   // each has a node nobody else has
-        Ups U = Ups::load(dir + "/common.ups"); struct { const char *hull, *key; } Q[] = {{"privateer", "Gj"}, {"jammer", "Ej"}, {"armored", "Dj"}, {"courier", "Hj"}, {"greyhound", "Mk"}, {"wolfhound", "Ek"}, {"hermit", "Dk"}, {"mammoth", "Hk"}};
-        for (auto& q : Q) { int n = 0; for (auto h : {"privateer", "jammer", "armored", "courier", "gunboat", "missile", "patrol", "survey", "greyhound", "wolfhound", "hermit", "mammoth", "tug", "freighter"}) n += U.suits(*L(h), U.find(q.key)); CHECK(n == 1 && U.suits(*L(q.hull), U.find(q.key)), "%s: %s", q.hull, q.key); }
+        Ups U = Ups::load(dir + "/common.ups"); struct { const char *hull, *key; } Q[] = {{"privateer", "Gj"}, {"jammer", "Ej"}, {"armored", "Dj"}, {"courier", "Hj"}, {"greyhound", "Mk"}, {"wolfhound", "Ek"}, {"hermit", "Dk"}, {"mammoth", "Hk"}, {"crane", "Ep"}, {"tortoise", "Wk"}, {"mastiff", "En"}, {"hyena", "Dn"}};
+        for (auto& q : Q) { int n = 0; for (auto h : {"privateer", "jammer", "armored", "courier", "gunboat", "missile", "patrol", "survey", "greyhound", "wolfhound", "hermit", "mammoth", "tug", "freighter", "crane", "tortoise", "mastiff", "hyena"}) n += U.suits(*L(h), U.find(q.key)); CHECK(n == 1 && U.suits(*L(q.hull), U.find(q.key)), "%s: %s", q.hull, q.key); }
         CHECK(L("courier")->spec.fold_k < .5 * L("survey")->spec.fold_k, "the courier folds softer than the survey ship"); CHECK(L("courier")->spec.post > 1, "and is paid more for the mail");
     }
     printf(bad ? "%d FAILED\n" : "PASSED\n", bad); return bad != 0;

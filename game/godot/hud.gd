@@ -146,6 +146,15 @@ func _choice(v: Control, name_: String, L: Array, k: int) -> void:
 	for i in L.size():
 		var b := Button.new(); b.text = L[i]; b.toggle_mode = true; b.button_group = g; b.button_pressed = i == 0; h.add_child(b); (foes if k == 1 else hulls).append(b)
 		b.pressed.connect(_picked.bind(k, i))
+	if k == 0:                                         # too many for one screen: a shelf at a time
+		var tabs := HBoxContainer.new(); var tg := ButtonGroup.new(); v.add_child(tabs); v.move_child(tabs, h.get_index()); l.visible = false
+		for q in Fleet.GROUP.size(): var t := Button.new(); t.text = Fleet.GROUP[q][0]; t.toggle_mode = true; t.button_group = tg; t.size_flags_horizontal = SIZE_EXPAND_FILL; tabs.add_child(t); shelf.append(t); t.pressed.connect(_shelf.bind(q))
+		_shelf_of(kind())
+var shelf: Array[Button] = []
+func _shelf(q: int) -> void:
+	for i in hulls.size(): hulls[i].visible = KIND[i] in Fleet.GROUP[q][1]
+	for i in shelf.size(): shelf[i].set_pressed_no_signal(i == q)
+func _shelf_of(k: int) -> void: for q in Fleet.GROUP.size(): if k in Fleet.GROUP[q][1]: _shelf(q)
 
 func _place_menu(s: Vector2) -> void:
 	var m: Array = tui.edge if tui else [0., 0., 0., 0.]; var h: float = s.y - m[1] - m[3]; var x: float = m[0] + (30. if tui else 84.); var w1 := 190. if tui else 250.; col.position = Vector2(x, m[1]); col.size = Vector2(w1, h)
@@ -153,14 +162,14 @@ func _place_menu(s: Vector2) -> void:
 func _picked(k: int, i: int) -> void:
 	pick[k] = i
 	if k == 0:
-		_fit()
+		_shelf_of(kind()); _fit()
 		var f: int = 0 if i == 0 else 4; pick[1] = f; for b in foes.size(): foes[b].set_pressed_no_signal(b == f)          # a fair opponent for this size
 		_ship_view()
 
 func choose_hull(k: int) -> void:                    ## the yard picked another ship: the start screen follows
 	var i := KIND.find(k); if i == pick[0]: return
 	pick[0] = i; for b in hulls.size(): hulls[b].set_pressed_no_signal(b == i)
-	_fit()
+	_shelf_of(k); _fit()
 
 func _ship_view() -> void:
 	var k := kind(); if k > 1 or k == 1 and dock.bopt.is_empty() and main.title[1].D.get("opt", []).is_empty(): main.show_title(k); return
@@ -190,16 +199,20 @@ func _process(dt: float) -> void:
 	var none := Color(0, 0, 0, 0); var ready := Color(OR, .95); var pulse := Color(RD, .45 + .55 * absf(sin(Net.now() * 4.5))); var gun_ := false; btn.chase.set_pressed_no_signal(false); var torp_ := false
 	for d in m.get("dgr", []): gun_ = gun_ or d.k < 2; torp_ = torp_ or d.k == 2
 	var D: Dictionary = main.net.design; var only: bool = main.net.has("torp") and not main.net.has("spinal"); var tw: float = 1. - m.trl / maxf(1, D.get("trm", 35.)); var tok: bool = m.trl <= 0 and m.trn > 0 and t.get("l", 0) >= 2; var aligned: bool = m.gerr >= 0 and t.has("pos") and m.gerr * t.pos.length() < 20
-	btn.eject.visible = m.get("fuse", 0) > 0; btn.eject.show_("원자로 분리", 1, pulse)
+	var out := {}; btn.eject.visible = m.get("fuse", 0) > 0; btn.eject.show_("원자로 분리", 1, pulse)
 	btn.torp.show_("어뢰" if m.trl <= 0 else "%d초" % ceili(m.trl), tw, ready if tok else none, str(int(m.trn)))
 	if only: btn.spinal.show_("어뢰" if m.trl <= 0 else "%d초" % ceili(m.trl), tw, ready if tok else none)
+	elif m.dark <= 0 and main.gone("spinal"): btn.spinal.show_(main.gone("spinal"), 0., none)
 	else: btn.spinal.show_("충전 중" if m.spool > 0 else "정전" if m.dark > 0 else "주포", minf(1, m.e / .8) if m.dark <= 0 else 0., Color(CY, .95) if aligned and m.e > .5 and m.dark <= 0 else none)
 	btn.missile.show_("%d초" % ceili(m.mrl) if m.mrl > 0 else "미사일" if m.mis > 0 else "없음", 1. if m.mrl <= 0 and m.mis > 0 else .35, none, str(int(m.mis))); btn.free.show_("포탑 사격", 1., none, str(int(m.ammo)))
+	if m.dark <= 0:
+		for q in [["missile", "launcher"], ["free", "turret"], ["oracle", "oracle"], ["phantom", "decoy"]]: if btn[q[0]].visible and main.gone(q[1]): out[q[0]] = main.gone(q[1])
 	btn.threat.show_("위협 지정", 1, pulse if gun_ or torp_ else none); btn.field.show_("%d초" % ceili(m.col) if m.col > 0 else "부하 %d%%" % (m.load * 100) if m.fld > .05 and m.get("load", 0) > .02 else "왜곡장", .3 if m.col > 0 else maxf(.02, 1. - m.get("load", 0)) if m.fld > .05 and m.get("load", 0) > .02 else 1., pulse if gun_ and not m.field and m.col <= 0 else none)
 	btn.phantom.show_("%d초" % ceili(m.pcd) if m.pcd > 0 else "허상", 1. - m.pcd / maxf(1, D.get("pcm", 180.)), pulse if (gun_ or torp_) and m.pcd <= 0 else none); btn.inertia.show_("부채 %d%%" % (m.debt * 100) if m.debt > .02 else "관성 저장", maxf(.02, 1. - m.debt) if m.debt > .02 else 1., pulse if m.debt > .85 else none); btn.nano.show_("나노 재건", 1., none, "%d%%" % (m.mat * 100) if m.has("mat") and big else ""); btn.oracle.show_("예측핵", 1, pulse if torp_ and not m.oracle else none)
 	if btn.wing.visible: btn.wing.show_(["함재기", "공격", "호위", "공격·호위"][int(m.get("wing", 0))], (m.get("rdy", 0) + m.get("out", 0)) / maxf(1., float(D.has.wing)), pulse if torp_ and int(m.get("wing", 0)) < 2 else ready if m.get("out", 0) > 0 else none, "%d" % (int(m.get("rdy", 0)) + int(m.get("out", 0))))
 	var aim_t: bool = t.has("pos") and t.pos.normalized().dot(main.fwd()) > .985          # same cone as the server
 	btn.dash.show_("돌진 중" if m.get("dt", 0) > 0 else "%d초" % ceili(m.dcd) if m.get("dcd", 0) > 0 else "돌진", 1. - m.get("dcd", 0.) / 40., ready if m.get("dt", 0) > 0 else pulse if gun_ and m.get("dcd", 1) <= 0 else none)
+	for q in out: btn[q].show_(out[q], 0., none)          # nothing of it left: said on the button itself
 	btn.warp.show_("%d초" % ceili(m.wcd) if m.get("wcd", 0) > 0 else "표적 워프" if aim_t else "워프 %dkm" % (D.get("warp", 0) / 4000.), .3 if m.get("wcd", 0) > 0 else minf(1, m.e / .6), Color(.6, .72, 1, .9) if m.get("wt", 0) > 0 else none)
 	parts.visible = t.has("mods") and not ins and nav.mode == "" and not at_yard() and (not tui or tui.parts_on)
 	if parts.visible:

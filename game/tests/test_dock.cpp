@@ -65,14 +65,14 @@ int main(int argc, char** argv) {
     if (argc > 3 && !strcmp(argv[1], "home")) return home_(argv[2], atoi(argv[3]));
     if (argc > 4 && !strcmp(argv[1], "round")) return round_(atoi(argv[2]), atoi(argv[3]), argv[4]);
     static const char* P[] = {"far", "line", "slide", "touch", "pull", "held", "leave", "back", "hold", "hand"}; bool loud = argc > 1; char b[300];
-    if (!halt) for (const char* n : {"spine", "destroyer", "sniper", "carrier", "titan", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth"}) {
-        auto d = Design::load(std::string(DATA_DIR) + "/" + n + ".ship"); auto rig = rigOf(d); int k0 = 0; for (auto& z : rig->noz) k0 += !z.kind; printf("== %s: %d small nozzles, lock at %.0f %.0f %.0f, bow %.0f\n", n, k0, rig->port.x, rig->port.y, rig->port.z, rig->bow);
+    if (!halt) for (const char* n : {"spine", "destroyer", "sniper", "carrier", "titan", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth", "crane", "tortoise", "mastiff", "hyena"}) {
+        if (const char* o = getenv("ONLY"); o && strcmp(o, n)) continue; auto d = Design::load(std::string(DATA_DIR) + "/" + n + ".ship"); auto rig = rigOf(d); int k0 = 0; for (auto& z : rig->noz) k0 += !z.kind; printf("== %s: %d small nozzles, lock at %.0f %.0f %.0f, bow %.0f\n", n, k0, rig->port.x, rig->port.y, rig->port.z, rig->bow);
         for (int hurt = 0; hurt < 2; hurt++) {
             World w(7); int id = w.spawn(n, d, {0, 0, 0}, {.3, 1, 0}); Ship& s = *w.find(id); auto k = std::make_shared<Dock>(); k->rig = rig; k->site = 0; V3 far = norm(V3{-.7, .5, -.2}) * 2.2e4; k->at = far; k->berth = Dock::nearest(far, {}); k->cx = std::max(3400., 2850 + rig->bow - rig->port.x); s.dk = k; s.push = 5; s.vel = {30, -20, 10};
             if (hurt) { DamageResult r; for (size_t m = 0; m < d->modules.size(); m++) if (d->modules[m].type == Mod::Rcs) { for (int c : d->modules[m].cells) s.hull.damageCell(c, 1e12, r); break; } s.hull.refresh(r); }
             int was = -1, done = -1; double fastest = 0, jolt = 0; V3 v0; bool still = true;
             for (int i = 0; i < 60 * 900; i++) {
-                v0 = s.vel; auto mid = [&] { return s.pos + rot(s.q, s.hull.com); }; V3 p0 = mid(); w.step(); fastest = std::max(fastest, len(s.vel)); if (k->phase > 0 && k->phase < 5) jolt = std::max(jolt, len(s.vel - v0) / DT);
+                v0 = s.vel; auto mid = [&] { return s.pos + rot(s.q, s.hull.com); }; V3 p0 = mid(), c0 = s.hull.com; w.step(); p0 = p0 + rot(s.q, s.hull.com - c0); fastest = std::max(fastest, len(s.vel)); if (k->phase > 0 && k->phase < 5) jolt = std::max(jolt, len(s.vel - v0) / DT);
                 still &= len(mid() - p0 - s.vel * DT) < .3 || k->phase == Dock::Held;                          // nothing carries the ship but its own speed
                 if (k->phase != was) { if (loud || !hurt) printf("   %6.1f s  %-5s  v %.2f  off %.1f %.1f %.1f  tilt %.2f gap %.2f\n", i * DT, P[k->phase], len(s.vel), k->togo.x, k->togo.y, k->togo.z, k->tilt, k->gap); was = k->phase; }
                 if (loud && i % 600 == 0) printf("      t %.0f %s v %.1f togo %.0f %.0f %.0f rate %.1f %.1f %.1f thr %.2f ret %.2f w %.4f\n", i * DT, P[k->phase], len(s.vel), k->togo.x, k->togo.y, k->togo.z, k->rate.x, k->rate.y, k->rate.z, s.throttle, s.retro, len(s.w));
@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
         }
     }
     puts("== the captain's own hand");
-    if (!halt) for (const char* n : {"spine", "destroyer", "sniper", "carrier", "titan", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth"}) for (int at : {2, 30, 45}) {
+    if (!halt) for (const char* n : {"spine", "destroyer", "sniper", "carrier", "titan", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth", "crane", "tortoise", "mastiff", "hyena"}) for (int at : {2, 30, 45}) {
         auto d = Design::load(std::string(DATA_DIR) + "/" + n + ".ship"); World w(3); int id = w.spawn(n, d, {}, {.3, 1, 0}); Ship& s = *w.find(id); auto k = std::make_shared<Dock>(); k->rig = rigOf(d); k->site = 0; k->at = norm(V3{-.7, .5, -.2}) * 1.8e4; k->berth = Dock::nearest(k->at, {}); k->cx = std::max(3400., 2850 + k->rig->bow - k->rig->port.x); s.dk = k; s.push = std::max(1., 300 * s.hull.mass / s.thrustMax());
         for (int i = 0; i < 60 * at; i++) w.step(); k->take(s, true); int p0 = k->phase; V3 v0 = s.vel; const double far0 = len(k->togo);
         s.in.throttle = 1; k->push = {1, 0, 0}; for (int i = 0; i < 60 * 3; i++) w.step(); double gained = len(s.vel - v0);

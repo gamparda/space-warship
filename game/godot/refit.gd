@@ -23,7 +23,7 @@ const BCOST := [["발사 후 정전, 뱃머리 조준", "전력·탄약 소모 �
 	["축전기 60%, 열 30%", "부채만큼 열", "파손 시 폭발 (E 투기)", "피탄 면적 큼"],
 	["레이더 전력 증가", "축전기 30%, 재충전 150초", "전력 12% 상시", "전력 10%, 내 방향 노출"]]
 const BPRESET := [["원형함", []], ["함대 사냥", [1, 2, 2, 3, 1, 3, 0, 1]], ["공성함", [0, 3, 1, 3, 0, 2, 2, 3]], ["돌격함", [1, 3, 0, 1, 0, 1, 1, 3]], ["요새", [1, 2, 0, 3, 2, 3, 0, 2]]]
-var kind := 0; var hrow := HFlowContainer.new(); var opts: Array = []; var bopt: Array = []; var head := Label.new(); var prow := HFlowContainer.new()
+var kind := 0; var hrow := HBoxContainer.new(); var opts: Array = []; var bopt: Array = []; var head := Label.new(); var prow := HFlowContainer.new()
 var opt: Array = [0, 0, 0, 0]; var cur := {}; var old := {}; var main: Node3D; var btn := []; var pre := []; var hint := Label.new(); var hov := []; var go := Button.new(); var col := VBoxContainer.new()
 
 static func title(o: Array) -> String:                     ## what the other captain can read at a component lock
@@ -33,15 +33,17 @@ static func title(o: Array) -> String:                     ## what the other cap
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; load_choice()
-	col.add_theme_constant_override("separation", 6); add_child(col); head.add_theme_font_size_override("font_size", 30); col.add_child(head)
-	if Gfx.touch and not wide(): head.visible = false; col.add_theme_constant_override("separation", 3)
-	hrow.custom_minimum_size.x = 398 if wide() else 476; col.add_child(hrow)
-	for k in Hud.KIND: var b := Button.new(); b.text = Fleet.NAME[k]; b.toggle_mode = true; b.set_meta("k", k); hrow.add_child(b); b.pressed.connect(func(): open(k); if not main.started: main.hud.choose_hull(k))
-	prow.custom_minimum_size.x = 398 if wide() else 476; col.add_child(prow)
+	col.add_theme_constant_override("separation", 6); add_child(col); head.add_theme_font_size_override("font_size", 28 if wide() else 20); head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; head.size_flags_horizontal = SIZE_EXPAND_FILL
+	if Gfx.touch and not wide(): col.add_theme_constant_override("separation", 3)
+	hrow.custom_minimum_size.x = 398 if wide() else 410; col.add_child(hrow)
+	for d in [-1, 1]:                                          # the ship was picked on the page before: here only the next one and the one before it
+		var b := Button.new(); b.text = "이전" if d < 0 else "다음"; hrow.add_child(b); b.pressed.connect(func(): var k: int = Hud.KIND[posmod(Hud.KIND.find(kind) + d, Hud.KIND.size())]; open(k); if not main.started: main.hud.choose_hull(k))
+		if d < 0: hrow.add_child(head)
+	prow.custom_minimum_size.x = 398 if wide() else 410; col.add_child(prow)
 	for g in 4:
 		var l := Label.new(); l.text = SLOT[g]; l.add_theme_font_size_override("font_size", 17 if wide() else 13); l.add_theme_color_override("font_color", Hud.CY); col.add_child(l); var gr := GridContainer.new(); gr.columns = 2 if wide() else 4; gr.add_theme_constant_override("h_separation", 6); gr.add_theme_constant_override("v_separation", 6); col.add_child(gr); opts.append_array([l, gr]); btn.append([])
 		for k in 4:
-			var b := Button.new(); b.text = NAME[g][k]; b.toggle_mode = true; b.custom_minimum_size = Vector2(196, 36) if wide() else Vector2(115, 38); b.add_theme_font_size_override("font_size", (16 if Gfx.touch else 14) if wide() else 13); gr.add_child(b); btn[g].append(b)
+			var b := Button.new(); b.text = NAME[g][k]; b.toggle_mode = true; b.custom_minimum_size = Vector2(196, 36) if wide() else Vector2(98, 38); b.add_theme_font_size_override("font_size", (16 if Gfx.touch else 14) if wide() else 12); gr.add_child(b); btn[g].append(b)
 			b.pressed.connect(_click.bind(g, k)); b.mouse_entered.connect(func(): hov = [g, k]); b.mouse_exited.connect(func(): hov = [])
 	var r := HBoxContainer.new(); col.add_child(r); go.text = "출격"; go.add_theme_font_size_override("font_size", 20); go.size_flags_horizontal = SIZE_EXPAND_FILL; r.add_child(go); go.pressed.connect(func(): launch.emit())
 	var bk := Button.new(); bk.text = "뒤로"; r.add_child(bk); bk.pressed.connect(func(): back.emit()); visible = false
@@ -51,7 +53,7 @@ func now() -> Array: return bopt if kind == 1 else opt if kind == 0 else []
 func open(k := 0) -> void:
 	kind = k; visible = true; go.text = "이대로 개조" if main.started else "출격"; if main.started: var o: Array = main.net.design.get("opt", []); if k == 1 and ShipView.kind_of(main.net.design) == 1: bopt = o.map(func(x): return int(x))
 	if main.started and k == 0 and main.net.design.get("opt", []).size() == 4: opt = main.net.design.opt.map(func(x): return int(x))
-	cur = {}; old = {}; head.text = Fleet.NAME[kind]; for b in hrow.get_children(): b.set_pressed_no_signal(b.get_meta("k") == k)
+	cur = {}; old = {}; head.text = Fleet.NAME[kind]
 	for v in opts + [prow]: v.visible = k < 2
 	for c in prow.get_children(): c.free()
 	pre.clear(); var pl := Label.new(); pl.text = "추천"; pl.add_theme_color_override("font_color", Hud.DIM.lightened(.3)); prow.add_child(pl)
@@ -125,19 +127,24 @@ func _draw() -> void:
 	if cur.is_empty():
 		if sorry: _para(H, Vector2(s.x - 400, base() + 20), sorry, Hud.OR, 372.)
 		return
-	var o := Vector2(s.x - 400, base()); var w := 372.; UiKit.plate(self, Rect2(o - Vector2(20, 18), Vector2(w + 40, 336)), "box")
+	var slim := s.x - col.position.x - col.size.x < 450.          # a phone: the numbers get what the list leaves, with short bars and nothing that could be read elsewhere
+	var w := 372. if not slim else s.x - col.position.x - col.size.x - 80.; var o := Vector2(s.x - w - 28 if not slim else s.x - w - 20, base() if not slim else 26.); var bx0 := 96. if not slim else 74.; var bl := 170. if not slim else maxf(30., w - bx0 - 84.); UiKit.plate(self, Rect2(o - Vector2(20, 18), Vector2(w + 40, 336 if not slim else 206)), "box")
 	var bars := [["가속", "g", 4., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 2.6, ""], ["냉각", "ht", 3.2, ""], ["포탑 화력", "guns", 3200., "초당 %d"]] if kind == 1 else [["가속", "g", 16., "%.1f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 4., ""], ["냉각", "ht", 3.2, ""], ["포탑 화력", "guns", 260., "초당 %d"]] if kind > 1 else [["가속", "g", 3., "%.2f g"], ["회전", "turn", 0., "90° %d초"], ["전력", "pw", 1.2, ""], ["냉각", "ht", 2.6, ""], ["포탑 화력", "guns", 260., "초당 %d"]]; var y := 34.
 	for b in bars:
 		var v := []
 		for q in [cur, old]: v.append(0. if q.is_empty() else q.power / q.need if b[1] == "pw" else q.cool / q.heat if b[1] == "ht" else q[b[1]])
 		var f := func(x: float) -> float: return clampf(((200. - x) / 110. if kind == 1 else (50. - x) / 28.) if b[1] == "turn" else x / b[2], 0, 1)
 		var a: float = f.call(v[0]); var z: float = f.call(v[1]); var low: bool = b[1] in ["pw", "ht"] and v[0] < 1.; var c := Hud.OR if low else Hud.CY
-		H_txt(H, o + Vector2(14, y), b[0], Hud.DIM.lightened(.3)); var at := o + Vector2(96, y - 11); UiKit.plate(self, Rect2(at - Vector2(5, 5), Vector2(180, 21)), "trough")
-		if old.size(): draw_rect(Rect2(at, Vector2(170 * z, 11)), Color(1, 1, 1, .16))
-		draw_rect(Rect2(at + Vector2(0, 2), Vector2(170 * a, 7)), c)
-		if old.size() and absf(a - z) > .01: draw_rect(Rect2(at + Vector2(170 * minf(a, z), 2), Vector2(170 * absf(a - z), 7)), Hud.GR if a > z else Hud.RD)
-		if b[1] in ["pw", "ht"]: draw_line(at + Vector2(170 / b[2], -2), at + Vector2(170 / b[2], 13), Color(1, 1, 1, .5), 1)          # enough for everything at once
-		H_txt(H, o + Vector2(276, y), "%d%%" % (v[0] * 100) if b[3] == "" else b[3] % v[0], c if low else Hud.TX); y += 34
+		H_txt(H, o + Vector2(14, y), b[0], Hud.DIM.lightened(.3)); var at := o + Vector2(bx0, y - 11); UiKit.plate(self, Rect2(at - Vector2(5, 5), Vector2(bl + 10, 21)), "trough")
+		if old.size(): draw_rect(Rect2(at, Vector2(bl * z, 11)), Color(1, 1, 1, .16))
+		draw_rect(Rect2(at + Vector2(0, 2), Vector2(bl * a, 7)), c)
+		if old.size() and absf(a - z) > .01: draw_rect(Rect2(at + Vector2(bl * minf(a, z), 2), Vector2(bl * absf(a - z), 7)), Hud.GR if a > z else Hud.RD)
+		if b[1] in ["pw", "ht"]: draw_line(at + Vector2(bl / b[2], -2), at + Vector2(bl / b[2], 13), Color(1, 1, 1, .5), 1)          # enough for everything at once
+		H_txt(H, o + Vector2(bx0 + bl + 10, y), "%d%%" % (v[0] * 100) if b[3] == "" else b[3] % v[0], c if low else Hud.TX); y += 34
+	if slim:
+		y = _para(H, o + Vector2(-8, 214), Fleet.ROLE[kind], Hud.TX, w + 16) + 6
+		if warnings(): _para(H, o + Vector2(-8, y), warnings()[0], Hud.OR, w + 16)
+		return
 	if kind == 1:
 		var a0: Array = ["주포 한 발 %d" % cur.main] if bopt.is_empty() else (["주포"] if int(bopt[0]) == 0 else []) + (["공성 어뢰 4발"] if int(bopt[1]) == 3 else []); H_txt(H, o + Vector2(14, y + 4), "포탑 %d문   미사일 %d   레이저 %d문" % [cur.tur, cur.mis, cur.pd], Hud.TX); H_txt(H, o + Vector2(14, y + 28), "동시 락온 %d척   %s" % [cur.locks, "   ".join(a0)], Hud.TX); H_txt(H, o + Vector2(14, y + 52), "무게   %.2f억 t" % (cur.mass / 1e5) + "      흐린 막대: 변경 전", Hud.TX, 13)
 	elif kind > 1: H_txt(H, o + Vector2(14, y + 4), Fleet.ROLE[kind], Hud.TX); H_txt(H, o + Vector2(14, y + 28), "무게   %d,000 t" % cur.mass, Hud.TX); H_txt(H, o + Vector2(14, y + 52), "포탑 %d문   레이저 %d문   화물 %d t" % [cur.tur, cur.pd, cur.get("hold", 10)], Hud.TX)

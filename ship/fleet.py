@@ -139,8 +139,7 @@ def heron(K, coll, root):
     g = 'S'
     # the dish
     prof = [(i / 9, 104 + 15 * (i / 9) ** 2) for i in range(10)]
-    for (f0, x0), (f1, x1) in zip(prof[1:], prof[2:]):
-        K.loft(g, 'white' if f1 < .99 else 'accent', [circ(x0, 0, 0, 42 * f0, 48), circ(x1, 0, 0, 42 * f1, 48)], caps=False); K.loft(g, 'armor2', [circ(x1 - 1.3, 0, 0, 42 * f1, 48), circ(x0 - 1.3, 0, 0, 42 * f0, 48)], caps=False)
+    B = [circ(x, 0, 0, 42 * f, 48) for f, x in prof[1:]]; K.shell(g, 'white', B[:-1], .4); K.shell(g, 'accent', B[-2:], .4); K.shell(g, 'armor2', [[p - V((.5, 0, 0)) for p in r] for r in B], .9)
     K.tube(g, 'steel', (117.6, 0, 0), (119.4, 0, 0), 43, 41, 48); K.cyl(g, 'dark', (100, 0, 0), (106, 0, 0), 7, 5, 24)
     for a in (30, 150, 270): K.cyl(g, 'armor2', face(a, 41, 118.6), face(a, 2.6, 139), .7, .5, 8)
     turned(K, g, (0, 0, 0), [(144, .1, 'red'), (142.6, 1.6, 'accent'), (140, 3.4, 'dark'), (136, 3., 'copper'), (134, 1.2, None)], 20)
@@ -196,3 +195,5 @@ from fleet3 import FLEET3
 FLEET += FLEET3          # two that take ships whole, one that stays whole, and the post
 from fleet4 import FLEET4
 FLEET += FLEET4          # the big ones
+from fleet5 import FLEET5
+FLEET += FLEET5          # for people who have made it

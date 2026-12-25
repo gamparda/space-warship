@@ -262,9 +262,10 @@ func _strip(v: Dictionary) -> void:
 	if v.b >= 0 and v.md < 2 and alt < B[int(v.b)].stop * .6: mid(Vector2(hud.cx, size.y * .3), "고도 %s   상승하세요" % far(alt), RD if alt < B[int(v.b)].stop * .3 else OR, 20)
 
 func _mate(v: Dictionary, p: Vector2) -> void:              ## the ship that goes along: what is left of it, and how far off it is
-	var hp: float = v.wg[1]; var t := "호위 %s  %d%%" % [Fleet.NAME[main.net.kind(main.net.cls.get(int(v.wg[0]), 0))], ceili(hp * 100)]
-	for k in main.st.trk: if k.i == int(v.wg[0]) and k.has("pos"): t += "  %s" % Hud.km(k.pos.length()) if v.md == 0 else ""
-	mid(p, t, GR if hp > .7 else OR if hp > .4 else RD, 14)
+	for w in v.wg:
+		var hp: float = w[1]; var t := "호위 %s  %d%%" % [Fleet.NAME[main.net.kind(main.net.cls.get(int(w[0]), 0))], ceili(hp * 100)]
+		for k in main.st.trk: if k.i == int(w[0]) and k.has("pos"): t += "  %s" % Hud.km(k.pos.length()) if v.md == 0 else ""
+		mid(p, t, GR if hp > .7 else OR if hp > .4 else RD, 14); p.y += 20
 static func chip() -> StyleBox: return UiKit.box("chip_on", Vector4(10, 3, 10, 3))
 func _wreck(v: Dictionary) -> int:
 	var N: Array = sys().sites

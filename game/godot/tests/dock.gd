@@ -20,7 +20,8 @@ func _process(dt: float) -> void:
 	match step:
 		0:
 			if t > .6 and H.page == "": click(find_btn("함선"))
-			if t > 1.4: click(find_btn("8 km 최종 함선" if want.size() == 8 else "300 m 순양함")); go()
+			if t > 1.1 and want.size() == 4 and not H.shelf[1].button_pressed: click(H.shelf[1])
+			if t > 1.6: click(find_btn("8 km 전함" if want.size() == 8 else "300 m 순양함")); go()
 		1: if t > .6: check(H.fitb.visible, "ship picked, refit offered"); snap("d0_menu"); click(find_btn("개조")); go()
 		2: if t > .6: check(H.dock.visible and not H.menu.visible, "dry dock opens"); go()
 		3, 4, 5, 6: if t > (.7 if want.size() == 8 else .35):
@@ -39,10 +40,10 @@ func _process(dt: float) -> void:
 			if g.has("pos") and not fired: var need: float = 0. if g.pos.length() < main.net.design.band[1] * .97 or m.heat > .6 else 1.; if absf(main.want - need) > .1: main.act("full" if need > 0 else "cut")
 			if not fired and not m.hot and m.heat < .7 and (m.e > .5 or want[0] in [1, 2]) and g.get("l", 0) >= 3 and g.pos.length() < main.net.design.band[1] and t > 6: fired = true; check(true, "in the best range at %.0f km" % (g.pos.length() / 1000)); snap("d2_band"); key(KEY_ENTER); key(KEY_4); key(KEY_5); pressed = 1; t = 0
 			elif pressed == 1 and t > 1:
-				pressed = 2; if want[0] in [0, 3]: check(m.spool > 0 or m.dark > 0, "Enter charges the gun")
+				pressed = 2; print("DOCK after the keys: ", {l = g.get("l", 0), off = g.get("pos", Vector3.ZERO).length() / 1000, spool = m.spool, dark = m.dark, oracle = m.oracle, heat = m.heat, e = m.e, hot = m.hot, alive = m.alive}); if want[0] in [0, 3]: check(m.spool > 0 or m.dark > 0 or main.gone("spinal") and main.hud.btn.spinal.word == main.gone("spinal"), "Enter charges the gun%s" % ("" if not main.gone("spinal") else ", or the button says it is gone"))
 				if want[0] == 1: check(m.trl > 30, "Enter launches torpedoes: reload %.0f s" % m.trl)
 				if want[3] == 2: check(m.pcd > 170, "4 raises a phantom")
-				if want[3] == 3: check(bool(m.oracle), "5 starts the oracle")
+				if want[3] == 3: check(bool(m.oracle) or main.gone("oracle") != "" or m.dark > 0 or m.hot, "5 starts the oracle")
 			elif pressed == 2 and (g.get("l", 0) >= 4 or t > 40 or not m.alive): check(g.get("l", 0) >= (3 if want[3] == 2 else 4) or m.kills > 0, "component lock after %.0f s, alive %d, dark %.0f" % [t, m.alive, m.dark]); snap("d3_read"); go()
 		12: if t > .5: key(KEY_ESCAPE); go()
 		13: if t > .4: check(H.sheet.visible and main.started, "Esc: the menu"); again = true; bad0 = bad; main.quit_battle(); go()

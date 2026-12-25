@@ -315,7 +315,7 @@ void World::gunnery(Ship& s) {
         u.onTarget = u.blocked = u.inArc = false;
         if (!h.mods[u.module].working()) continue;
         if (dark && !(s.blackout > 0 && !s.hot && !s.busy && lit++ < S.dark_guns)) continue;             // a few turrets hang on their own cells
-        double need = std::min(S.tur_w * DT, S.tur_j - u.charge);
+        double need = std::min(S.tur_w * DT * (s.led ? 1.2 : 1), S.tur_j - u.charge);
         if (need > 0 && s.draw(need / DT)) u.charge += need;
         V3 n = m.normal, f{1, 0, 0}, side = cross(n, f), piv = m.center + n * S.pivot, dir; double tof = 0;
         double az = 0, el = 0; bool sol = false;
@@ -392,7 +392,7 @@ void World::moveSlugs(const std::vector<std::pair<V3, Q4>>& before) {
         }
         if (best >= 0) {
             Ship& s = *ships[best];
-            DamageResult r = s.hull.penetrate(unrot(before[best].second, p0 - before[best].first), unrot(s.q, g.pos - s.pos), g.spinal == 1 ? bite(g.owner, s, g.energy) : g.energy);
+            DamageResult r = s.hull.penetrate(unrot(before[best].second, p0 - before[best].first), unrot(s.q, g.pos - s.pos), g.spinal == 1 ? bite(g.owner, s, g.energy) * mortar(g.owner, s) : g.energy);
             if (r.hit) {
                 Ship* o = find(g.owner); bool on = g.spinal == 1 && g.skip < 0 && o && o->spec().pierce > 0; applyDamage(s, r, g);
                 if (g.spinal == 0 && o && o->spec().ion > 0 && s.alive) {               // charged shot: it empties the capacitor, and an empty ship goes dark for a while

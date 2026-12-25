@@ -3,6 +3,7 @@
 name HERON
 cell 5
 size 60 40 20
+param threat 0.4
 param gimbal 1
 param jerk 0.04
 param slug_dmg 230
@@ -12,10 +13,9 @@ param sig 0.4
 param radius 138
 param tip 118
 param bow 140
-param threat 0.4
 param reactor_w 3.4e+09
 param cap_j 3e+10
-param engine_n 1900000000
+param engine_n 1.9e+09
 param rcs_n 1.4e+07
 param heat_j 1.8e+11
 param rad_w 9e+09
@@ -49,28 +49,28 @@ box armor - 53 53 11 11 12 12 3
 box armor - 53 53 12 12 5 5 3
 box armor - 53 53 12 12 6 6 3
 box armor - 53 53 12 12 7 7 3
-box armor - 53 53 12 12 8 8 3
+box armor - 52 53 12 12 8 8 3
 box armor - 52 53 12 12 9 9 3
 box armor - 52 53 12 12 10 10 3
-box armor - 53 53 12 12 11 11 3
+box armor - 52 53 12 12 11 11 3
 box armor - 53 53 12 12 12 12 3
 box armor - 53 53 12 12 13 13 3
 box armor - 53 53 12 12 14 14 3
 box armor - 53 53 13 13 4 4 3
 box armor - 53 53 13 13 5 5 3
 box armor - 52 53 13 13 6 6 3
-box armor - 52 52 13 13 7 7 3
+box armor - 52 53 13 13 7 7 3
 box armor - 52 52 13 13 8 8 3
 box armor - 52 52 13 13 9 9 3
 box armor - 52 52 13 13 10 10 3
 box armor - 52 52 13 13 11 11 3
-box armor - 52 52 13 13 12 12 3
+box armor - 52 53 13 13 12 12 3
 box armor - 52 54 13 13 13 13 3
 box armor - 53 53 13 13 14 14 3
 box armor - 53 53 13 13 15 15 3
 box armor - 53 53 14 14 3 3 3
 box armor - 53 53 14 14 4 4 3
-box armor - 52 52 14 14 5 5 3
+box armor - 52 53 14 14 5 5 3
 box armor - 52 52 14 14 6 6 3
 box armor - 52 52 14 14 7 7 3
 box armor - 51 52 14 14 8 8 3
@@ -80,8 +80,7 @@ box armor - 51 52 14 14 11 11 3
 box armor - 52 52 14 14 12 12 3
 box armor - 52 52 14 14 13 13 3
 box armor - 54 54 14 14 13 13 3
-box hull - 55 55 14 14 13 13 0
-box armor - 52 52 14 14 14 14 3
+box armor - 52 53 14 14 14 14 3
 box armor - 53 53 14 14 15 15 3
 box armor - 53 53 14 14 16 16 3
 box armor - 53 53 15 15 2 2 3
@@ -89,18 +88,18 @@ box armor - 53 53 15 15 3 3 3
 box armor - 52 53 15 15 4 4 3
 box armor - 51 52 15 15 5 5 3
 box armor - 51 52 15 15 6 6 3
-box armor - 51 51 15 15 7 7 3
+box armor - 51 52 15 15 7 7 3
 box armor - 51 51 15 15 8 8 3
 box armor - 51 51 15 15 9 9 3
 box armor - 51 51 15 15 10 10 3
 box armor - 51 51 15 15 11 11 3
-box armor - 51 51 15 15 12 12 3
+box armor - 51 52 15 15 12 12 3
+box hull - 53 54 15 15 12 12 0
 box armor - 55 55 15 15 12 12 3
 box hull - 56 56 15 15 12 12 0
 box armor - 51 52 15 15 13 13 3
-box hull - 55 55 15 15 13 13 0
 box armor - 51 52 15 15 14 14 3
-box armor - 52 52 15 15 15 15 3
+box armor - 52 53 15 15 15 15 3
 box armor - 53 53 15 15 16 16 3
 box armor - 53 53 15 15 17 17 3
 box armor - 53 53 16 16 2 2 3
@@ -122,9 +121,9 @@ box armor - 52 53 16 16 16 16 3
 box armor - 53 53 16 16 17 17 3
 box armor - 53 53 17 17 1 1 3
 box armor - 53 53 17 17 2 2 3
-box armor - 52 52 17 17 3 3 3
+box armor - 52 53 17 17 3 3 3
 box armor - 52 52 17 17 4 4 3
-box armor - 51 51 17 17 5 5 3
+box armor - 51 52 17 17 5 5 3
 box armor - 51 51 17 17 6 6 3
 box armor - 48 48 17 17 7 7 14
 box armor - 49 49 17 17 7 7 3
@@ -147,13 +146,13 @@ box armor - 48 48 17 17 12 12 14
 box armor - 49 49 17 17 12 12 3
 box hull - 56 56 17 17 12 12 0
 box armor - 51 51 17 17 13 13 3
-box armor - 51 51 17 17 14 14 3
+box armor - 51 52 17 17 14 14 3
 box armor - 52 52 17 17 15 15 3
-box armor - 52 52 17 17 16 16 3
+box armor - 52 53 17 17 16 16 3
 box armor - 53 53 17 17 17 17 3
 box armor - 53 53 17 17 18 18 3
 box armor - 53 53 18 18 1 1 3
-box armor - 53 53 18 18 2 2 3
+box armor - 52 53 18 18 2 2 3
 box armor - 52 52 18 18 3 3 3
 box armor - 51 52 18 18 4 4 3
 box armor - 51 51 18 18 5 5 3
@@ -205,7 +204,7 @@ box armor - 51 51 18 18 13 13 3
 box armor - 51 51 18 18 14 14 3
 box armor - 51 52 18 18 15 15 3
 box armor - 52 52 18 18 16 16 3
-box armor - 53 53 18 18 17 17 3
+box armor - 52 53 18 18 17 17 3
 box armor - 53 53 18 18 18 18 3
 box armor - 53 53 19 19 1 1 3
 box armor - 52 53 19 19 2 2 3
@@ -383,7 +382,7 @@ box armor - 38 38 20 20 17 17 14
 box armor - 52 53 20 20 17 17 3
 box armor - 53 53 20 20 18 18 3
 box armor - 53 53 21 21 1 1 3
-box armor - 53 53 21 21 2 2 3
+box armor - 52 53 21 21 2 2 3
 box armor - 52 52 21 21 3 3 3
 box armor - 51 52 21 21 4 4 3
 box armor - 51 51 21 21 5 5 3
@@ -394,7 +393,7 @@ box armor - 9 9 21 21 8 8 14
 box hull - 10 14 21 21 8 8 0
 box armor - 15 15 21 21 8 8 14
 box armor - 18 18 21 21 8 8 14
-box armor - 24 27 21 21 8 8 14
+box armor - 25 27 21 21 8 8 14
 box armor - 30 34 21 21 8 8 14
 box armor - 37 40 21 21 8 8 14
 box armor - 43 45 21 21 8 8 14
@@ -436,13 +435,13 @@ box armor - 51 51 21 21 13 13 3
 box armor - 51 51 21 21 14 14 3
 box armor - 51 52 21 21 15 15 3
 box armor - 52 52 21 21 16 16 3
-box armor - 53 53 21 21 17 17 3
+box armor - 52 53 21 21 17 17 3
 box armor - 53 53 21 21 18 18 3
 box armor - 53 53 22 22 1 1 3
 box armor - 53 53 22 22 2 2 3
-box armor - 52 52 22 22 3 3 3
+box armor - 52 53 22 22 3 3 3
 box armor - 52 52 22 22 4 4 3
-box armor - 51 51 22 22 5 5 3
+box armor - 51 52 22 22 5 5 3
 box armor - 51 51 22 22 6 6 3
 box armor - 48 48 22 22 7 7 14
 box armor - 49 49 22 22 7 7 3
@@ -464,9 +463,9 @@ box armor - 48 48 22 22 12 12 14
 box armor - 49 49 22 22 12 12 3
 box hull - 56 56 22 22 12 12 0
 box armor - 51 51 22 22 13 13 3
-box armor - 51 51 22 22 14 14 3
+box armor - 51 52 22 22 14 14 3
 box armor - 52 52 22 22 15 15 3
-box armor - 52 52 22 22 16 16 3
+box armor - 52 53 22 22 16 16 3
 box armor - 53 53 22 22 17 17 3
 box armor - 53 53 22 22 18 18 3
 box armor - 53 53 23 23 2 2 3
@@ -488,26 +487,26 @@ box armor - 52 53 23 23 16 16 3
 box armor - 53 53 23 23 17 17 3
 box armor - 53 53 24 24 2 2 3
 box armor - 53 53 24 24 3 3 3
-box armor - 52 52 24 24 4 4 3
+box armor - 52 53 24 24 4 4 3
 box armor - 51 52 24 24 5 5 3
 box armor - 51 52 24 24 6 6 3
-box armor - 51 51 24 24 7 7 3
+box armor - 51 52 24 24 7 7 3
 box armor - 51 51 24 24 8 8 3
 box armor - 51 51 24 24 9 9 3
 box armor - 51 51 24 24 10 10 3
 box armor - 51 51 24 24 11 11 3
-box armor - 51 51 24 24 12 12 3
+box armor - 51 52 24 24 12 12 3
+box hull - 53 54 24 24 12 12 0
 box armor - 55 55 24 24 12 12 3
 box hull - 56 56 24 24 12 12 0
 box armor - 51 52 24 24 13 13 3
-box hull - 55 55 24 24 13 13 0
 box armor - 51 52 24 24 14 14 3
-box armor - 52 52 24 24 15 15 3
+box armor - 52 53 24 24 15 15 3
 box armor - 53 53 24 24 16 16 3
 box armor - 53 53 24 24 17 17 3
 box armor - 53 53 25 25 3 3 3
 box armor - 53 53 25 25 4 4 3
-box armor - 52 52 25 25 5 5 3
+box armor - 52 53 25 25 5 5 3
 box armor - 52 52 25 25 6 6 3
 box armor - 52 52 25 25 7 7 3
 box armor - 51 52 25 25 8 8 3
@@ -517,29 +516,28 @@ box armor - 51 52 25 25 11 11 3
 box armor - 52 52 25 25 12 12 3
 box armor - 52 52 25 25 13 13 3
 box armor - 54 54 25 25 13 13 3
-box hull - 55 55 25 25 13 13 0
-box armor - 52 52 25 25 14 14 3
+box armor - 52 53 25 25 14 14 3
 box armor - 53 53 25 25 15 15 3
 box armor - 53 53 25 25 16 16 3
 box armor - 53 53 26 26 4 4 3
 box armor - 53 53 26 26 5 5 3
 box armor - 52 53 26 26 6 6 3
-box armor - 52 52 26 26 7 7 3
+box armor - 52 53 26 26 7 7 3
 box armor - 52 52 26 26 8 8 3
 box armor - 52 52 26 26 9 9 3
 box armor - 52 52 26 26 10 10 3
 box armor - 52 52 26 26 11 11 3
-box armor - 52 52 26 26 12 12 3
+box armor - 52 53 26 26 12 12 3
 box armor - 52 54 26 26 13 13 3
 box armor - 53 53 26 26 14 14 3
 box armor - 53 53 26 26 15 15 3
 box armor - 53 53 27 27 5 5 3
 box armor - 53 53 27 27 6 6 3
 box armor - 53 53 27 27 7 7 3
-box armor - 53 53 27 27 8 8 3
+box armor - 52 53 27 27 8 8 3
 box armor - 52 53 27 27 9 9 3
 box armor - 52 53 27 27 10 10 3
-box armor - 53 53 27 27 11 11 3
+box armor - 52 53 27 27 11 11 3
 box armor - 53 53 27 27 12 12 3
 box armor - 53 53 27 27 13 13 3
 box armor - 53 53 27 27 14 14 3
@@ -571,10 +569,10 @@ box sensor SENS_DISH 50 51 17 17 11 11 1
 box sensor SENS_DISH 56 56 17 17 11 11 1
 box sensor SENS_DISH 51 51 17 17 12 12 1
 box sensor SENS_DISH 50 51 18 18 7 7 1
-box sensor SENS_DISH 50 50 18 18 8 8 1
+box sensor SENS_DISH 50 51 18 18 8 8 1
 box sensor SENS_DISH 50 50 18 18 9 9 1
 box sensor SENS_DISH 50 50 18 18 10 10 1
-box sensor SENS_DISH 50 50 18 18 11 11 1
+box sensor SENS_DISH 50 51 18 18 11 11 1
 box sensor SENS_DISH 50 51 18 18 12 12 1
 box sensor SENS_DISH 51 51 19 19 6 6 1
 box sensor SENS_DISH 50 51 19 19 7 7 1
@@ -597,10 +595,10 @@ box sensor SENS_DISH 50 50 20 20 11 11 1
 box sensor SENS_DISH 50 51 20 20 12 12 1
 box sensor SENS_DISH 51 51 20 20 13 13 1
 box sensor SENS_DISH 50 51 21 21 7 7 1
-box sensor SENS_DISH 50 50 21 21 8 8 1
+box sensor SENS_DISH 50 51 21 21 8 8 1
 box sensor SENS_DISH 50 50 21 21 9 9 1
 box sensor SENS_DISH 50 50 21 21 10 10 1
-box sensor SENS_DISH 50 50 21 21 11 11 1
+box sensor SENS_DISH 50 51 21 21 11 11 1
 box sensor SENS_DISH 50 51 21 21 12 12 1
 box sensor SENS_DISH 51 51 22 22 7 7 1
 box sensor SENS_DISH 50 51 22 22 8 8 1
@@ -621,8 +619,8 @@ box radiator RAD_L 16 23 24 24 9 9 0
 box radiator RAD_L 16 23 24 24 10 10 0
 box radiator RAD_L 16 22 25 25 9 9 0
 box radiator RAD_L 16 22 25 25 10 10 0
-box radiator RAD_L 16 22 26 26 9 9 0
-box radiator RAD_L 16 22 26 26 10 10 0
+box radiator RAD_L 15 22 26 26 9 9 0
+box radiator RAD_L 15 22 26 26 10 10 0
 box radiator RAD_L 15 21 27 27 9 9 0
 box radiator RAD_L 15 21 27 27 10 10 0
 box radiator RAD_L 15 21 28 28 9 9 0
@@ -652,13 +650,13 @@ box tank TANK_L 12 15 21 21 10 10 2
 box tank TANK_L 12 18 22 22 9 9 2
 box tank TANK_L 12 18 22 22 10 10 2
 box radiator RAD_R 13 15 1 1 9 9 0
-box radiator RAD_R 13 15 1 1 10 10 0
+box radiator RAD_R 13 16 1 1 10 10 0
 box radiator RAD_R 13 16 2 2 9 9 0
 box radiator RAD_R 13 16 2 2 10 10 0
 box radiator RAD_R 13 17 3 3 9 9 0
 box radiator RAD_R 13 17 3 3 10 10 0
 box radiator RAD_R 13 17 4 4 9 9 0
-box radiator RAD_R 13 17 4 4 10 10 0
+box radiator RAD_R 13 18 4 4 10 10 0
 box radiator RAD_R 14 18 5 5 9 9 0
 box radiator RAD_R 14 18 5 5 10 10 0
 box radiator RAD_R 14 19 6 6 9 9 0

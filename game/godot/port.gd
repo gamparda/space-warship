@@ -29,6 +29,7 @@ func _process(_dt: float) -> void:
 	else: _fill_market()
 
 # ------------------------------------------------------------------ hulls
+func _with(k: int) -> bool: return yard.data.mate.any(func(x): return int(x) == k)
 func _shop() -> void:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", int(28 * big())); body = h; add_child(h); var s := _scroll(); s.custom_minimum_size.x = 400 * big() if size.x > 1000 else size.x * .42; h.add_child(s); list = VBoxContainer.new(); list.size_flags_horizontal = SIZE_EXPAND_FILL; list.add_theme_constant_override("separation", 4); s.add_child(list)
 	var t := _scroll(); t.size_flags_horizontal = SIZE_EXPAND_FILL; h.add_child(t); card = VBoxContainer.new(); card.size_flags_horizontal = SIZE_EXPAND_FILL; card.add_theme_constant_override("separation", int(10 * big())); t.add_child(card)
@@ -41,7 +42,7 @@ func _fill_shop() -> void:
 		var r := HBoxContainer.new(); r.mouse_filter = MOUSE_FILTER_IGNORE; r.set_anchors_and_offsets_preset(PRESET_FULL_RECT); r.offset_left = 18; r.offset_right = -16; r.add_theme_constant_override("separation", 12); b.add_child(r)
 		r.add_child(UiKit.picture(shot(k), Vector2(104, 44) * big()))
 		var n := _label(Fleet.NAME[k], 16, HudBase.TX, 600); n.size_flags_horizontal = SIZE_EXPAND_FILL; n.mouse_filter = MOUSE_FILTER_IGNORE; r.add_child(n)
-		var ok: bool = rank >= int(e[2]) and cr >= int(e[1]); var p := _label("타는 중" if k == here else "파손" if e[5] else "호위 중" if k == int(yard.data.mate) else "보유" if e[3] else NavUI.comma(e[1]), 15, HudBase.OR if k == here else HudBase.RD.lightened(.15) if e[5] else HudBase.GR if k == int(yard.data.mate) else HudBase.TX if e[3] else YardUI.GN if ok else HudBase.DIM.lightened(.2), 500); p.mouse_filter = MOUSE_FILTER_IGNORE; r.add_child(p)
+		var ok: bool = rank >= int(e[2]) and cr >= int(e[1]); var p := _label("타는 중" if k == here else "파손" if e[5] else "호위 중" if _with(k) else "보유" if e[3] else NavUI.comma(e[1]), 15, HudBase.OR if k == here else HudBase.RD.lightened(.15) if e[5] else HudBase.GR if _with(k) else HudBase.TX if e[3] else YardUI.GN if ok else HudBase.DIM.lightened(.2), 500); p.mouse_filter = MOUSE_FILTER_IGNORE; r.add_child(p)
 	var e: Array = H[sel]; var s: Dictionary = e[4]; var o: Dictionary = yard.data.s
 	var bay := PanelContainer.new(); bay.add_theme_stylebox_override("panel", UiKit.box("box", Vector4(24, 20, 24, 20))); bay.mouse_filter = MOUSE_FILTER_PASS; card.add_child(bay); bay.add_child(UiKit.picture(shot(sel), Vector2(0, clampf(size.y * .42, 110., 420.))))
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 14); card.add_child(top); top.add_child(_label(Fleet.NAME[sel], 28, HudBase.TX, 700)); var by := _label("%s · %s" % [Fleet.YARD[sel], Fleet.size(sel)], 15, HudBase.DIM.lightened(.2)); by.size_flags_horizontal = SIZE_EXPAND_FILL; by.size_flags_vertical = SIZE_SHRINK_END; top.add_child(by)
@@ -50,10 +51,10 @@ func _fill_shop() -> void:
 	act.add_child(b)
 	if not b.disabled: UiKit.go(b)
 	if e[3] and sel != here:                                 # one we own can come along, flown by its first officer
-		var ours := int(yard.data.mate) == sel; var m := _button("수리   %s" % NavUI.comma(e[5]) if e[5] else "호위 해제" if ours else "호위로 동행", 17); m.name = "Mate"; m.custom_minimum_size = Vector2(170, 44) * big(); m.disabled = e[5] > cr; act.add_child(m); act.move_child(m, b.get_index())
-		m.pressed.connect(func(): main.net.send("mend %d" % sel if e[5] else "mate %d" % (-1 if ours else sel)); main.sfx.play("lock", 0, .8))
+		var ours := _with(sel); var m := _button("수리   %s" % NavUI.comma(e[5]) if e[5] else "호위 해제" if ours else "호위로 동행", 17); m.name = "Mate"; m.custom_minimum_size = Vector2(170, 44) * big(); m.disabled = e[5] > cr; act.add_child(m); act.move_child(m, b.get_index())
+		m.pressed.connect(func(): main.net.send("mend %d" % sel if e[5] else "mate %d%s" % [sel, " 0" if ours else ""]); main.sfx.play("lock", 0, .8))
 		if e[5]: UiKit.go(m)
-		card.add_child(_label("격침당해 예인됨. 수리해야 다시 쓸 수 있습니다" if e[5] else "부함장이 몰고 따라옵니다. 항행과 도약도 함께. 수입의 20%는 그쪽 몫", 14, HudBase.RD.lightened(.15) if e[5] else HudBase.GR if ours else HudBase.DIM.lightened(.3)))
+		card.add_child(_label("격침당해 예인됨. 수리해야 다시 쓸 수 있습니다" if e[5] else "부함장이 몰고 따라옵니다. 항행과 도약도 함께. 수입의 20%는 그쪽 몫" + (". 두 척까지" if int(yard.data.get("wings", 1)) > 1 else ""), 14, HudBase.RD.lightened(.15) if e[5] else HudBase.GR if ours else HudBase.DIM.lightened(.3)))
 	card.add_child(_label(Fleet.ROLE[sel], 16, HudBase.CY, 500)); var tip := _label(UiKit.words(Fleet.TIP[sel]), 15, HudBase.DIM.lightened(.4)); tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; card.add_child(tip)
 	var g := GridContainer.new(); g.columns = 5 if size.x > 1000 else 3; g.add_theme_constant_override("h_separation", int(34 * big())); g.add_theme_constant_override("v_separation", int(8 * big())); var tray := PanelContainer.new(); tray.add_theme_stylebox_override("panel", UiKit.box("box", Vector4(26, 20, 26, 20))); tray.mouse_filter = MOUSE_FILTER_PASS; card.add_child(tray); tray.add_child(g)
 	for q in [["가속", "g", "%.1f g", 1], ["선회 90°", "turn", "%.0f초", -1], ["무게", "mass", "%s t", 0], ["포탑", "tur", "%d문", 1], ["레이저", "pd", "%d문", 1], ["미사일", "mis", "%d발", 1], ["락온", "locks", "%d척", 1], ["화물", "hold", "%d t", 1], ["탐지", "hear", "%.1f배", 1], ["인양 수입", "sal", "%.1f배", 1], ["탐사 수입", "sur", "%.1f배", 1], ["접기 반동", "fold", "%.1f배", -1]]:

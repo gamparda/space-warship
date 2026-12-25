@@ -1,4 +1,4 @@
-"""The ships of fleet.py, fleet2.py, fleet3.py and fleet4.py: *_cells.npz (export_game.py, PART=fleet) -> game/data/*.ship.   python make_fleet_design.py DATADIR [NAME,NAME]"""
+"""The ships of fleet.py, fleet2.py, fleet3.py, fleet4.py and fleet5.py: *_cells.npz (export_game.py, PART=fleet) -> game/data/*.ship.   python make_fleet_design.py DATADIR [NAME,NAME]"""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); src = open(os.path.join(HERE, 'make_escort_design.py'), encoding='utf8').read(); exec(src[:src.index('# ---------------------------------------------------------------- destroyer')])          # Grid and the small helpers
 ONLY = sys.argv[2].split(',') if len(sys.argv) > 2 else None
@@ -215,5 +215,56 @@ def mammoth():
     G.finish('mammoth.ship', head('MAMMOTH, 900 m bulk freighter. Containers, more containers, and a town at the back. Harbours pay better for a whole load.', 'MAMMOTH', 18, bulk=1.05, threat=1., gimbal=1, jerk=.04, slug_dmg=240, mass_k=1., hp_k=.6, sig=2.4, radius=470, tip=380, bow=454, reactor_w=7e9, cap_j=9e10, engine_n=2.6e9, rcs_n=4e8, heat_j=5e11, rad_w=1.3e10, eng_heat=2.6e9, hold=480, phantom_n=1, phantom_t=30, phantom_cd=140, phantom_keep=.5, tur_j=5e9, muzzle=24, pivot=6.6, slew=8, ammo=600, pd_dps=80, m_ammo=0, m_salvo=0, best_lo=6000, best_hi=18000))
 
 
-for f in (sparrow, mule, ox, aegis, heron, wasp, magpie, badger, boar, porcupine, swift, moth, rhino, jackal, greyhound, wolfhound, hermit, mammoth):
+def crane():
+    G = Grid('crane', 14.); G.plate(lambda x, y, z: 30 if x > 262 else 14 if math.hypot(y, z) > 60 else 12)
+    for s, n in ((1, 'L'), (-1, 'R')): G.put('RAD_' + n, 'radiator', lambda x, y, z: x < -146 and y * s > 42); G.put('TANK_' + n, 'tank', abox(-206, -134, 27 * s, 0, 12, 12), 5); G.put('CAP_' + n, 'capacitor', G.near((-28, 18 * s, 0), 5), 5)
+    G.put('ENG_M', 'engine', lambda x, y, z: x < -278 and math.hypot(y, z) < 16, 8)
+    for k, u in (('U', 1), ('D', -1)): G.put('ENG_' + k, 'engine', lambda x, y, z: x < -278 and z * u > 8, 8); G.put('TANK_' + k, 'tank', abox(-206, -134, 0, 27 * u, 12, 12), 5)
+    G.put('CORE', 'core', G.near((-30, 0, 6), 9), 24, True); G.put('REACTOR', 'reactor', abox(-276, -216, 0, 0, 16, 16), 18, True); G.put('MAG', 'magazine', G.near((-100, 0, -10), 5), 14); G.put('SENS_F', 'sensor', G.near((318, 0, 0), 5)); G.put('SENS_U', 'sensor', G.near((66, 0, 84), 4)); G.put('DECOY', 'decoy', G.near((-124, 0, 0), 4), 8); G.put('ORACLE', 'oracle', G.near((160, 0, 0), 5), 8)
+    ring(G, four(160, 29, 28), four(-272, 30)); G.mount('TUR_U', 'turret', (-122, 0, 27), (0, 0, 1), 4, 24); G.mount('TUR_D', 'turret', (-122, 0, -27), (0, 0, -1), 4, 24)
+    pds(G, [((x, 28 * a, 28 * b), (0, .7 * a, .7 * b)) for x in (150, -20) for a in (1, -1) for b in (1, -1)], 12)
+    G.finish('crane.ship', head('CRANE, 700 m pilgrim ship. It goes to look at the places other ships run away from, and stands in the shade of its own parasol while it does.', 'CRANE', 14, shade=.15, survey=2.4, threat=.9, gimbal=1, jerk=.04, slug_dmg=230, mass_k=.8, hp_k=.7, sig=1.5, radius=340, tip=200, bow=326, reactor_w=6.4e9, cap_j=7e10, engine_n=1.45e9, rcs_n=1.5e8, heat_j=4.2e11, rad_w=2.0e10, eng_heat=2.4e9, hold=60, phantom_n=2, phantom_t=40, phantom_cd=100, phantom_keep=.5, tur_j=5e9, muzzle=20, pivot=5.4, slew=10, ammo=500, pd_dps=75, m_ammo=0, m_salvo=0, best_lo=10000, best_hi=26000))
+
+
+def tortoise():
+    G = Grid('tortoise', 24.); G.plate(lambda x, y, z: 120 if -230 < x < 236 else 70 if x > 200 else 50)
+    for s, n in ((1, 'L'), (-1, 'R')):
+        for k, u in (('U', 1), ('D', -1)): G.put(f'ENG_{n}{k}', 'engine', lambda x, y, z: x < -404 and y * s > 14 and z * u > 0 and abs(y) < 100 and abs(z) < 84, 24); G.put(f'TANK_{n}{k}', 'tank', abox(-404, -312, 88 * s, 74 * u, 26, 26), 10)
+        G.put('RAD_' + n, 'radiator', lambda x, y, z: x < -290 and y * s > 140 and abs(z) < 26); G.put('CAP_' + n, 'capacitor', abox(-170, -80, 60 * s, 0, 26, 30), 12)
+    G.put('SPINAL', 'spinal', abox(40, 486, 0, 0, 40, 40), 60, True); G.put('CORE', 'core', abox(-60, 0, 0, 30, 26, 26), 60, True); G.put('REACTOR', 'reactor', abox(-380, -290, 0, 0, 36, 36), 40, True); G.put('MAG_L', 'magazine', G.near((-40, 40, -120), 8), 50); G.put('MAG_R', 'magazine', G.near((-120, -40, -120), 8), 50)
+    G.put('SENS_U', 'sensor', G.near((100, 0, 176), 4)); G.put('SENS_F', 'sensor', G.near((230, 0, 90), 4)); G.put('DECOY', 'decoy', G.near((-230, 0, 60), 5), 20)
+    ring(G, {'L': (150, 150, 0), 'R': (150, -150, 0), 'U': (190, 0, 112), 'D': (190, 0, -112)}, {'L': (-286, 122, 0), 'R': (-286, -122, 0), 'U': (-360, 0, 112), 'D': (-360, 0, -112)})
+    for s, n in ((1, 'L'), (-1, 'R')):
+        for i, x in enumerate((150, -190)): G.mount(f'TUR_{n}{i + 1}', 'turret', (x, 150 * s, 87), (0, 0, 1), 4, 90)
+    pds(G, [((x, 184 * s, 0), (0, s, 0)) for s in (1, -1) for x in (100, -20, -140)] + [((x, 0, 150 * u), (0, 0, u)) for u in (1, -1) for x in (30, -150)] + [((-420, 0, 112 * u), (0, 0, u)) for u in (1, -1)], 40)
+    G.finish('tortoise.ship', head('TORTOISE, 1,100 m siege ship. Its mortar takes a fortress apart and never hits anything that moves.', 'TORTOISE', 24, siege=2.2, threat=2., gimbal=1, jerk=.04, slug_dmg=260, mass_k=1.8, hp_k=.5, sig=2.6, radius=520, tip=380, bow=490, reactor_w=1.1e10, cap_j=1.4e11, engine_n=2.6e9, rcs_n=1e9, heat_j=7e11, rad_w=1.6e10, eng_heat=3.6e9, locks=2, spin_dmg=3400, spin_spool=6, spin_dark=8, tur_j=7e9, muzzle=30, pivot=8, slew=7, ammo=1400, pd_dps=80, m_ammo=0, m_salvo=0, phantom_n=2, phantom_t=40, phantom_cd=110, phantom_keep=.4, best_lo=20000, best_hi=80000))
+
+
+def mastiff():
+    G = Grid('mastiff', 34.); G.plate(lambda x, y, z: 150 if x > 640 else 110 if x > -440 else 50)
+    for s, n in ((1, 'L'), (-1, 'R')):
+        G.put('ENG_' + n, 'engine', lambda x, y, z: x < -640 and r2(y, z, 150 * s, 0) < 60, 40); G.put('TANK_' + n, 'tank', lambda x, y, z: -620 < x < -470 and r2(y, z, 150 * s, 0) < 60, 24); G.put('CAP_' + n, 'capacitor', abox(-240, -110, 70 * s, 0, 40, 50), 20); G.put('LAUNCH_' + n, 'launcher', G.near((560, 80 * s, 0), 6), 40)
+        for k, u in (('U', 1), ('D', -1)): G.put(f'ENG_{n}{k}', 'engine', lambda x, y, z: x < -700 and 0 < y * s < 90 and z * u > 0 and abs(z) < 90, 30); G.put(f'RAD_{n}{k}', 'radiator', lambda x, y, z: x < -480 and y * s > 60 and z * u > 80)
+    G.put('SPINAL', 'spinal', abox(380, 840, 0, 0, 52, 44), 80, True); G.put('CORE', 'core', abox(-60, 40, 0, 0, 36, 36), 90, True); G.put('REACTOR', 'reactor', abox(-620, -440, 0, 0, 52, 52), 70, True); G.put('MAG_F', 'magazine', G.near((300, 0, -20), 10), 60); G.put('MAG_A', 'magazine', G.near((-330, 0, 0), 10), 60)
+    G.put('SENS_U', 'sensor', G.near((-20, 0, 270), 5)); G.put('SENS_F', 'sensor', G.near((640, 0, 60), 5)); G.put('SENS_D', 'sensor', G.near((0, 0, -130), 4)); G.put('ORACLE', 'oracle', G.near((60, 0, 60), 8), 40); G.put('DECOY', 'decoy', G.near((-420, 0, 60), 6), 30)
+    ring(G, four(560, 110, 84), {'L': (-640, 212, 0), 'R': (-640, -212, 0), 'U': (-650, 0, 98), 'D': (-650, 0, -98)})
+    for u, n in ((1, 'U'), (-1, 'D')):
+        for i, (x, z) in enumerate(((430, 116), (270, 128), (-250, 128), (-410, 116))): G.mount(f'TUR_{n}{i + 1}', 'turret', (x, 0, z * u), (0, 0, u), 6, 120)
+    pds(G, [((x, 160 * s, 0), (0, s, 0)) for s in (1, -1) for x in (400, 230, 60, -110, -280)] + [((x, 0, z * u), (0, 0, u)) for u, z in ((1, 144), (-1, 140)) for x in (90,)] + [((-560, 0, 96 * u), (0, 0, u)) for u in (1, -1)], 50)
+    G.finish('mastiff.ship', head('MASTIFF, 1,680 m battleship. Three guns in the bow and a tower to lead others from: two ships of its captain go along with it, and whoever is near shoots faster.', 'MASTIFF', 34, wing=2, lead=30000, threat=2.8, gimbal=1, jerk=.04, slug_dmg=270, mass_k=3.6, hp_k=.45, sig=3.4, radius=860, tip=560, bow=842, reactor_w=2.2e10, cap_j=2.4e11, engine_n=3.4e9, rcs_n=3e9, heat_j=1.2e12, rad_w=3.0e10, eng_heat=5e9, locks=5, spin_dmg=3200, spin_spool=5, spin_dark=8, tur_j=7e9, muzzle=36, pivot=10, slew=7, ammo=3200, pd_dps=85, m_ammo=48, m_salvo=12, m_reload=20, phantom_n=3, phantom_t=45, phantom_cd=110, phantom_keep=.4, best_lo=18000, best_hi=70000))
+
+
+def hyena():
+    G = Grid('hyena', 32.); G.plate(lambda x, y, z: 90 if x > 560 else 70 if x > 150 else 10 if x > -90 else 50)
+    G.put('ENG_M', 'engine', lambda x, y, z: x < -600 and y > -30 and z > -30, 30); G.put('ENG_U', 'engine', lambda x, y, z: x < -600 and y < -26 and z > 0, 20); G.put('ENG_D', 'engine', lambda x, y, z: x < -600 and z < 0, 20); G.put('ENG_L', 'engine', lambda x, y, z: x < -430 and r2(y, z, 150, -10) < 48, 30)
+    G.put('TANK_L', 'tank', lambda x, y, z: -430 <= x < -350 and r2(y, z, 150, -10) < 48, 16); G.put('TANK_R', 'tank', lambda x, y, z: -420 < x < -190 and y < -128, 16); G.put('RAD_U', 'radiator', lambda x, y, z: x < -430 and z > 104); G.put('RAD_R', 'radiator', lambda x, y, z: x < -430 and y < -110 and abs(z) < 40); G.put('RAD_D', 'radiator', lambda x, y, z: x < -430 and z < -112)
+    G.put('SPINAL', 'spinal', abox(300, 748, 0, 8, 26, 26), 60, True); G.put('CORE', 'core', abox(-240, -150, 0, 0, 36, 36), 60, True); G.put('REACTOR', 'reactor', abox(-60, 90, 0, 0, 34, 34), 30, True); G.put('CAP_L', 'capacitor', abox(200, 290, 50, 0, 34, 40), 16); G.put('CAP_R', 'capacitor', abox(-360, -270, -60, 0, 34, 40), 16); G.put('LAUNCH_L', 'launcher', G.near((520, 70, 0), 6), 30)
+    G.put('MAG_F', 'magazine', G.near((240, -40, 0), 8), 40); G.put('MAG_A', 'magazine', G.near((-400, 20, 0), 8), 40); G.put('SENS_U', 'sensor', G.near((100, 0, 200), 5)); G.put('SENS_F', 'sensor', G.near((560, 0, 60), 4)); G.put('DECOY', 'decoy', G.near((-300, 0, 70), 5), 20)
+    ring(G, {'L': (520, 108, 0), 'R': (520, -108, 0), 'U': (530, 0, 82), 'D': (530, 0, -82)}, {'L': (-500, 196, 0), 'R': (-470, -104, 0), 'U': (-440, 0, 108), 'D': (-430, 0, -106)})
+    for i, (x, y, z, u) in enumerate(((440, 0, 106, 1), (280, 0, 112, 1), (-180, 34, 134, 1), (-340, -30, 134, 1), (380, 0, -108, -1), (-250, 0, -130, -1))): G.mount(f'TUR_{"U" if u > 0 else "D"}{i % 4 + 1}', 'turret', (x, y, z), (0, 0, u), 5, 70)
+    pds(G, [((x, 130, 0), (0, 1, 0)) for x in (400, 240, -160, -290)] + [((x, -130, 0), (0, -1, 0)) for x in (400, 200, 40, -140)] + [((-560, 0, 90 * u), (0, 0, u)) for u in (1, -1)], 30)
+    G.finish('hyena.ship', head('HYENA, 1,500 m patchwork battleship. Something is always broken, and by the time anybody has written it down it works again.', 'HYENA', 32, jury=.35, threat=2.1, gimbal=1, jerk=.04, slug_dmg=250, mass_k=2.6, hp_k=.38, sig=3.2, radius=760, tip=520, bow=750, reactor_w=1.5e10, cap_j=1.6e11, engine_n=3.45e9, rcs_n=2e9, heat_j=8e11, rad_w=2.0e10, eng_heat=5e9, locks=3, spin_dmg=2400, spin_spool=5, spin_dark=9, tur_j=6.4e9, muzzle=34, pivot=9, slew=7, ammo=2200, pd_dps=75, m_ammo=30, m_salvo=10, m_reload=24, phantom_n=2, phantom_t=40, phantom_cd=120, phantom_keep=.4, best_lo=14000, best_hi=60000))
+
+
+for f in (sparrow, mule, ox, aegis, heron, wasp, magpie, badger, boar, porcupine, swift, moth, rhino, jackal, greyhound, wolfhound, hermit, mammoth, crane, tortoise, mastiff, hyena):
     if not ONLY or f.__name__ in ONLY: f()

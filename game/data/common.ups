@@ -1,5 +1,5 @@
 # What a dockyard sells for every hull but the 300 m cruiser. The same rules as cruiser.ups, and:
-#   needs spinal|torpedo|missiles|pd|decoys|locks|hold|survey|salvage|ram|sneak|ion|veil|spaced|post|slip|snare|mend|bulk     only shown for hulls that have it
+#   needs spinal|torpedo|missiles|pd|decoys|locks|hold|survey|salvage|ram|sneak|ion|veil|spaced|post|slip|snare|mend|bulk|siege|lead|shade|jury     only shown for hulls that have it
 node W root needs spinal
 node T root needs torpedo
 node S root needs missiles
@@ -20,6 +20,8 @@ node Wb 1400 needs spinal
 node Wd relic needs spinal
   pierce =1
   spin_dmg *1.06
+node Wk 640 1260 needs siege
+  siege *1.12
 # torpedoes
 node Ta 950 needs torpedo
   torp_cold =1
@@ -63,6 +65,11 @@ node Eh 400 760 needs survey
   survey +.5
 node Ek 460 880 needs snare
   snare *1.15
+node En 620 1240 needs lead
+  lead *1.3
+node Ep 560 1080 needs shade
+  shade *.6
+  survey *1.15
 node Ej 950 needs veil
   veil *1.5
 # hull
@@ -77,6 +84,8 @@ node Dh 210 440 860 needs pd
   pd_dps *1.07
 node Dk 480 920 needs mend
   mend *1.2
+node Dn 540 1040 needs jury
+  jury *1.25
 node Dj 260 520 980 needs spaced
   spaced *.92
 # hold
@@ -130,6 +139,7 @@ node Mf 750
   retro_k =1.5
 link W Wa
 link Wa Wb
+link Wa Wk
 link Wb Wd
 link T Ta Tc
 link Tb Ta Tc
@@ -138,7 +148,9 @@ link Sc Sa Sb
 link G Ga
 link Ga Gj
 link Ea Ej Ek
+link Ea En Ep
 link Da Dj Dk
+link Da Dn
 link H Hj Hk
 link Ma Mk
 link Ga Gc Gd

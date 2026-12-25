@@ -30,7 +30,7 @@ struct Dock {
     static constexpr double DECK = 3250, WALL = 640, LANE = 100, STROKE = 1.2;  // station: height of the berths, the collar's face, how far off the ship slides along it, travel of the soft ring
     int phase = Far, site = -1, berth = 0, say = Nothing; double t = 0, all = 0, cx = 3650; int tries = 0, still = 2, again = 0; bool fin = false; double left = 0, over = 0, stuck = 0; bool hand = false, hard = false;
     V3 at; std::shared_ptr<const Rig> rig;                      // at: middle of the station in the ship's world
-    std::vector<double> u; V3 push;                             // how far every nozzle is open; push: the captain's hand, ship axes -1..1
+    std::vector<double> u, owed; V3 push;                             // how far every nozzle is open; push: the captain's hand, ship axes -1..1
     bool stop = false, halting = false, rest = false; Q4 lies; V3 togo, rate; double help = 1, tilt = 0, gap = 0, bump = 0;      // stop: the hand asks to stand still; togo, rate: ship axes, for the screen
     static Q4 station(); Q4 frame() const; V3 zero() const;     // the berth: x out along its arms, z up
     V3 want(const Ship& s, double off, double out) const;       // where the centre of mass has to be, in the berth
@@ -40,7 +40,7 @@ struct Dock {
     void approach() { phase = Far; t = 0; fin = hand = false; way.clear(); haul.on = burning = false; leg = 0; miss = 0; again = lean = 0; stuck = over = left = 0; }      // from here, by itself
     void guide(Ship& s); bool nigh(const Ship& s, double k) const; void take(Ship& s, bool on);      // Fly: only measured; nigh: slow enough and close enough for the small nozzles; take: the captain takes over, wherever that is, or gives back
     void measure(Ship& s);
-    void solve(const Ship& s, V3 F, V3 T, double drive, double help, int passes, V3& f, V3& t);
+    void solve(const Ship& s, V3 F, V3 T, double drive, double help, int passes, V3& f, V3& t, bool pulse = false);
     void order(Ship& s, V3 F, V3 T, double drive);              // opens the nozzles and moves the ship by what they give
     static int nearest(V3 at, V3 ship);
 };

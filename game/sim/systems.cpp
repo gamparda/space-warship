@@ -43,6 +43,14 @@ void World::crash(Ship& s) {
     for (int i = 0; i < D.count(); i++) if (D.type[i] == Mod::Core && s.hull.alive(i)) s.hull.damageCell(i, 1e9, r);
     s.hull.refresh(r); kill(s, s.id);
 }
+double World::mortar(int owner, const Ship& s) { Ship* o = find(owner); double k = o ? o->spec().siege : 1; return k <= 1 ? 1 : s.spec().radius > 240 ? k : .8; }      // made for walls: a small ship lets most of it through
+void World::jury(Ship& s) {                                                      // patched together from the start: every few seconds one dead system is hooked up to something else
+    if (s.spec().jury <= 0 || !s.alive || (s.juryT -= DT) > 0) return;
+    s.juryT = 6; Hull& h = s.hull; const Design& D = *h.d; std::vector<size_t> dead; for (size_t m = 0; m < D.modules.size(); m++) if (Mod t = D.modules[m].type; !h.mods[m].working() && t != Mod::Core && t != Mod::Armor && t != Mod::Magazine) dead.push_back(m);
+    if (dead.empty()) return; size_t m = dead[size_t(rng.uni() * dead.size()) % dead.size()]; int n = 0; DamageResult r;
+    for (int go = 0; go < 6; go++) for (int i : D.modules[m].cells) if (!h.alive(i)) { int k[3]; D.coords(i, k); bool edge = false; for (int a = 0; a < 3; a++) for (int b : {-1, 1}) { int e[3] = {k[0], k[1], k[2]}; e[a] += b; edge |= D.inside(e) && h.alive(D.idx(e[0], e[1], e[2])); } if (edge) h.hp[i] = float(h.full(i) * std::min(.9, s.spec().jury)), n++; }
+    if (n) h.refresh(r);
+}
 bool World::mend(Ship& s, int cells, double heal) {
     Hull& h = s.hull; const Design& D = *h.d; V3 core; for (auto& m : D.modules) if (m.type == Mod::Core) core = m.center;
     std::vector<std::pair<double, int>> c; bool any = false;
@@ -381,7 +389,7 @@ void World::bend(Slug& g) {
 
 // ------------------------------------------------------------------ nano foundry
 void World::grow(Ship& s) {
-    s.eating = -1;
+    s.eating = -1; jury(s); if (tick % 30 == 0) { s.led = false; if (s.team) for (auto& o : ships) s.led |= o->id != s.id && o->team == s.team && o->alive && o->real() && o->spec().lead > 0 && o->blackout <= 0 && len(o->pos - s.pos) < o->spec().lead; }
     if (s.spec().mend > 0 && s.team && tick % 30 == 0 && !s.hot && s.blackout <= 0 && s.matter > 0 && s.hull.efficiency(Mod::Foundry) > 0) for (auto& o : ships) if (o->id != s.id && o->team == s.team && o->real() && o->alive && len(o->pos - s.pos) < s.spec().mend) {      // a dock that flies: friends within reach
         double e = s.hull.efficiency(Mod::Foundry); int gone = 0; for (size_t i = 0; i < o->hull.hp.size(); i++) gone += o->hull.hp[i] <= 0 && o->hull.d->type[i] != Mod::Empty; int n = std::min(gone, int(std::ceil(6 * e)));
         if (gone && s.draw(.15 * s.spec().reactor_w * .5)) { mend(*o, n, .02 * e); s.matter = std::max(0., s.matter - n / 1800.); s.heat += .001 * s.spec().heat_j; s.helped = o->id; break; }

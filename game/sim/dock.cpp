@@ -53,8 +53,8 @@ static const Q4 NOSE_IN{0, 0, 0, 1};
 
 // ------------------------------------------------------------------ the nozzles
 // Least squares with every valve between shut and open. Small nozzles are cheap, the engines cost: they come in when the small ones have not enough.
-void Dock::solve(const Ship& s, V3 F, V3 T, double drive, double help, int passes, V3& f, V3& t) {
-    const Hull& h = s.hull; const auto& N = rig->noz; size_t n = N.size(); u.resize(n, 0); double inv = 1 / h.mass; V3 L; for (int k = 0; k < 3; k++) L[k] = std::max(1., std::sqrt(h.inertia.m[k][k] * inv));      // each way of turning counts as much as it takes to stop it
+void Dock::solve(const Ship& s, V3 F, V3 T, double drive, double help, int passes, V3& f, V3& t, bool pulse) {
+    const Hull& h = s.hull; const auto& N = rig->noz; size_t n = N.size(); u.resize(n, 0); owed.resize(n, 0); double inv = 1 / h.mass; V3 L; for (int k = 0; k < 3; k++) L[k] = std::max(1., std::sqrt(h.inertia.m[k][k] * inv));      // each way of turning counts as much as it takes to stop it
      double all = h.efficiency(Mod::Engine);
     struct Col { double a[6], q; }; static thread_local std::vector<Col> A; A.assign(n, {}); double r[6] = {F.x * inv, F.y * inv * light, F.z * inv * light, T.x * inv / L.x, T.y * inv / L.y, T.z * inv / L.z};
     double ask = 0; for (double x : r) ask += x * x;
@@ -69,7 +69,9 @@ void Dock::solve(const Ship& s, V3 F, V3 T, double drive, double help, int passe
     }
     f = t = {};
     for (size_t i = 0; i < n; i++) {
-        double x = N[i].kind ? u[i] : u[i] * help < .03 ? 0 : u[i];                  // a valve cannot open by a hair
+        double x = u[i]; if (!N[i].kind && x * help < .03) {                          // a valve cannot open by a hair: less than that is given in short puffs, as often as it takes
+            const double least = .03 / std::max(help, 1e-9); double& o = owed[i]; o = pulse && x > 0 ? o + x : 0; x = 0; if (o >= least) x = least, o -= least;
+        }
         for (int k = 0; k < 3; k++) f[k] += A[i].a[k] / (k ? light : 1) * x * h.mass, t[k] += A[i].a[k + 3] * x * h.mass * L[k];
     }
 }
@@ -83,7 +85,7 @@ void Dock::measure(Ship& s) {
     u = keep; double two = 0, one = 0; for (int i = 0; i < WAYS; i++) two = std::max(two, std::min(can[i], can[(i + WAYS / 2) % WAYS])), one = std::max(one, can[i]); odd = two < .06 * one || one <= 0;
 }
 void Dock::order(Ship& s, V3 F, V3 T, double drive) {
-    const Hull& h = s.hull; double inv = 1 / h.mass, thr = 0, ret = 0; int e = 0; V3 f, t; solve(s, F, T, drive, help, 60, f, t);
+    const Hull& h = s.hull; double inv = 1 / h.mass, thr = 0, ret = 0; int e = 0; V3 f, t; solve(s, F, T, drive, help, 60, f, t, true);
     for (size_t i = 0; i < u.size(); i++) { if (rig->noz[i].kind == 1) thr += u[i], e++; if (rig->noz[i].kind == 2) ret += u[i] / 4; }
     s.throttle = e ? thr / e : 0; s.retro = ret; V3 gyro = cross(s.w, h.inertia * s.w);
     s.acc += rot(s.q, f) * inv; s.w += h.invInertia * (t - gyro) * DT;
