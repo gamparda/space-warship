@@ -59,9 +59,18 @@ int main(int c, char** v) {
     std::string dir = v[1], mode = v[3]; Refit rf = Refit::load(dir + "/spine.ship", dir + "/cruiser.refit"); int N = atoi(v[2]), seed = atoi(v[4]);
     for (int i = 5; i < c && mode != "ships"; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); rf.option[std::string("KDES").find(s[0])][s[1] - '0'] += "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"; }
     std::vector<P> D(256); for (int i = 0; i < 256; i++) D[i] = rf.make(i);
-    if (mode == "fleet" || mode == "fleetkit") {                                  // every hull against every other one (both with TEAM ships); or with all it can buy against itself bare
+    if (mode == "fleet" || mode == "fleetkit" || mode == "fleetnode") {                                  // every hull against every other one (both with TEAM ships); or with all it can buy against itself bare
         static const char* F[] = {"spine", "destroyer", "sniper", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile"}; std::vector<P> H; for (auto f : F) H.push_back(std::string(f) == "spine" ? D[0] : Design::load(dir + "/" + f + ".ship"));
         size_t size = getenv("TEAM") ? atoi(getenv("TEAM")) : 1; Ups U = Ups::load(dir + "/common.ups"), C = Ups::load(dir + "/cruiser.ups"); if (mode == "fleet") { printf("%12s", ""); for (auto f : F) printf("%7.6s", f); puts(""); }
+        if (mode == "fleetnode") {                                                // hull ROW: every node alone, all its levels, against the same hull bare
+            size_t x = atoi(getenv("ROW")); auto& u = x ? U : C; std::string only = getenv("KEY") ? std::string(",") + getenv("KEY") + "," : "";
+            size_t y = getenv("FOE") ? atoi(getenv("FOE")) : x;      // or against hull FOE; then the last number is the bare hull against it
+            for (size_t i = 0; i < u.nodes.size(); i++) if (!u.nodes[i].root && !u.nodes[i].relic && u.nodes[i].slot < 0 && u.suits(*H[x], int(i)) && (only.empty() || only.find("," + u.nodes[i].key + ",") != std::string::npos)) {
+                auto k = u.fresh(); k.lv[i] = u.nodes[i].levels(); P one = u.fit(H[x], k); double w = 0, w0 = 0; std::mutex mu;
+                parallel(N, [&](int j) { auto r = fight(std::vector<P>(size, one), std::vector<P>(size, H[y]), seed + j + 1); std::lock_guard<std::mutex> l(mu); w += r.s / N; auto q = getenv("FOE") ? fight(std::vector<P>(size, H[x]), std::vector<P>(size, H[y]), seed + j + 1) : Res{}; w0 += q.s / N; }); printf("%s %s %.0f%% %.0f%%\n", F[x], u.nodes[i].key.c_str(), 100 * w, 100 * w0); fflush(stdout);
+            }
+            return 0;
+        }
         for (size_t x = 0; x < H.size(); x++) {
             if (getenv("ROW") && int(x) < atoi(getenv("ROW"))) continue;          // only from this one on
             printf("%12s", F[x]); double all = 0;

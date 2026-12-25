@@ -1,5 +1,5 @@
 # What a dockyard sells for every hull but the 300 m cruiser. The same rules as cruiser.ups, and:
-#   needs spinal|torpedo|missiles|pd|decoys|locks|hold|survey|salvage     only shown for hulls that have it
+#   needs spinal|torpedo|missiles|pd|decoys|locks|hold|survey|salvage|ram|sneak     only shown for hulls that have it
 node W root needs spinal
 node T root needs torpedo
 node S root needs missiles
@@ -10,6 +10,7 @@ node P root
 node R root
 node M root
 node H root needs hold
+node B root needs ram
 # main gun
 node Wa 220 480 900 needs spinal
   spin_spool *.95
@@ -73,6 +74,19 @@ node Ha 260 480 860 needs hold
   hold *1.15
 node Hb 600 needs salvage
   salvage +.6
+# what only a smuggler knows
+node Hc 320 620 needs sneak
+  sig *.88
+node Hd 900 needs sneak
+  sneak *.6
+# the bow of a ram
+node Ba 230 460 880 needs ram
+  prow *.85
+  ram *1.08
+node Bb 950 needs ram
+  swerve *1.4
+node Bc 1200 needs ram
+  dash_cd *.7
 # tanks
 node Pa 1600
   puff =1
@@ -113,6 +127,10 @@ link D Da
 link Da Dc De Dh
 link H Ha
 link Ha Hb
+link H Hc
+link Hc Hd
+link B Ba
+link Ba Bb Bc
 link P Pa Pb
 link R Ra
 link Ra Rc Rf

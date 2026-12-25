@@ -36,7 +36,7 @@ bool Ups::beside(const Kit& k, int i) const { for (auto& [a, b] : links) if ((a 
 int Ups::cost(const Kit& k, int i, double by) const { return nodes[i].relic || k.lv[i] >= nodes[i].levels() || nodes[i].root ? -1 : by == 1 ? nodes[i].price[k.lv[i]] : std::max(20, int(std::lround(nodes[i].price[k.lv[i]] * by / 10)) * 10); }
 bool Ups::suits(const Design& d, int i) const {
     const std::string& n = nodes[i].needs; const Spec& S = d.spec; if (n.empty()) return true; auto has = [&](Mod t) { for (auto& m : d.modules) if (m.type == t) return true; return false; };
-    return n == "spinal" ? has(Mod::Spinal) : n == "torpedo" ? S.torp_dmg > 0 : n == "missiles" ? has(Mod::Launcher) && S.m_ammo > 0 : n == "pd" ? has(Mod::Pd) : n == "decoys" ? has(Mod::Decoy) : n == "locks" ? S.locks > 1 : n == "hold" ? S.hold > 10 : n == "survey" ? S.survey > 1 : n == "salvage" ? S.salvage > 1 : false;
+    return n == "spinal" ? has(Mod::Spinal) : n == "torpedo" ? S.torp_dmg > 0 : n == "missiles" ? has(Mod::Launcher) && S.m_ammo > 0 : n == "pd" ? has(Mod::Pd) : n == "decoys" ? has(Mod::Decoy) : n == "locks" ? S.locks > 1 : n == "hold" ? S.hold > 10 : n == "ram" ? S.ram > 0 : n == "sneak" ? S.sneak < 1 : n == "survey" ? S.survey > 1 : n == "salvage" ? S.salvage > 1 : false;
 }
 bool Ups::opens(const Kit& k, int slot, int pick) const { for (size_t i = 0; i < nodes.size(); i++) if (nodes[i].slot == slot && nodes[i].pick == pick) return k.lv[i] > 0; return false; }
 std::shared_ptr<const Design> Ups::fit(const std::shared_ptr<const Design>& d, const Kit& k) const {

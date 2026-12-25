@@ -320,7 +320,7 @@ void World::defend(Ship& s) {
         for (auto& t : near) { if (t.hp() <= 0) continue; V3 r = t.p - m.center; double d = len(r); if (d < range && dot(r, m.normal) > -.05 * d && (!best || t.n < best->n)) { best = &t; if (!t.n) break; } }
         if (!best || !s.draw(S.pd_w)) continue;
         double d = len(best->p - m.center);
-        best->n++; best->hp() -= S.pd_dps * (best->c ? .12 : best->m->torp ? S.pd_torp : S.pd_torp > 1 ? .8 : 1) * h.mods[k].eff * (1.3 - d / range) * DT;
+        best->n++; best->hp() -= S.pd_dps * (best->c ? .12 : best->m->torp ? S.pd_torp : 1) * h.mods[k].eff * (1.3 - d / range) * DT;
         s.beams.push_back({int(k), best->id()});
         if (best->c) { if (best->c->hp <= 0) events.push_back({Event::CraftLost, tick, s.id, best->c->owner, int(k), 0, best->c->pos, best->c->vel, 0}); }
         else if (best->m->hp <= 0) { events.push_back({Event::Intercept, tick, s.id, best->m->owner, int(k), 0, best->m->pos, best->m->vel, best->m->torp ? 4 : 2}); }

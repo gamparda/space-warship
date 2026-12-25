@@ -159,6 +159,15 @@ func run() -> void:
 			for q in [[1, 0, 0], [2, 2, 0], [4, 4, 1]]: main.net.tale.emit({w = q[0], s = q[1], a = q[2]})
 			await wait(.5); check(B.visible and B.L.size() == 2 and main.menu_open(), "a letter, two more waiting"); await snap("a"); await press(KEY_ENTER); await wait(.3); await snap("b"); await press(KEY_ENTER); await wait(.3); check(B.visible and B.gain.visible, "the last one says what it is good for"); await snap("c"); await press(KEY_ESCAPE); await wait(.3); check(not B.visible and not main.hud.sheet.visible, "read")
 			for w in LetterUI.TALE: for c in 5: for l in ([LetterUI.TALE[w].L[c]] if LetterUI.TALE[w].L[c][0] is String else LetterUI.TALE[w].L[c]): check(l.size() == 2 and l[0].length() < 60 and l[1].length() < 120, "tale %d.%d fits: %d, %d" % [w, c, l[0].length(), l[1].length()])
+		"trees":                     # the branches only one hull has (a save with both hulls: rich)
+			var Y: YardUI = main.hud.yard; await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); await until(func(): return main.hud.berthb.visible, 3.); await click(main.hud.berthb.get_global_rect().get_center()); await wait(.6)
+			for q in [[13, "Bb", "B"], [11, "Hd", "Hc"]]:
+				main.net.send("hull %d" % q[0]); check(await until(func(): return int(Y.data.k) == q[0] and Y.node.has(q[1]), 4.), "hull %d has %s" % [q[0], q[1]]); await wait(.8); var p: Vector2 = Y.o + Vector2(Y.node[q[1]][0], Y.node[q[1]][1]) * Y.k
+				if Gfx.touch: await click(p)
+				else: await hover(p)
+				await wait(.5); await snap("%d" % q[0]); var L: Array = Y.node.values(); var near := 0
+				for i in L.size(): for j in i: near += int(Vector2(L[i][0] - L[j][0], L[i][1] - L[j][1]).length() < 70.)
+				check(near == 0, "%d nodes stand on each other" % near)
 		"jobs":                      # the board, work taken, and the way to it
 			var Q: MissionUI = main.hud.quests; await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.questb.visible, 3.), "made fast, a button for the board"); await snap("docked"); await press(KEY_0); await wait(.6); check(Q.visible and Q.offers.size() >= 3 and Q.jobs.is_empty(), "%d missions: %s" % [Q.offers.size(), Q.offers.map(func(m): return MissionUI.what(m))]); await snap("board")
 			var near: Array = Q.offers.filter(func(m): return int(m[0]) != 5); for k in 2: main.net.send("take %d %d %d" % near[k].slice(0, 3))
