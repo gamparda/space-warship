@@ -101,8 +101,8 @@ func _around(dt: float) -> void:            ## where in the universe we are, and
 	var d: Vector3 = space.shine_dir; fill.look_at_from_position(d * 10, Vector3.ZERO, Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT); var c: Color = space.shine; var e := maxf(c.r, maxf(c.g, c.b)); fill.light_energy = .17 + e; fill.light_color = Color(.52, .69, 1).lerp(c / maxf(e, 1e-3), clampf(e * 6, 0, 1))
 
 func set_size(c: int) -> void:              ## everything that depends on how big our ship is
-	U = [1., 15., .62, 2.2, 4.6, .45, .55, .95, .7, .82, .58][c]; fx.U = U; dist = 520. * U * (1.25 if c == 1 else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c != 1 else .12; sun.shadow_normal_bias = 1.5 if c != 1 else 2.5
-	env.ssao_radius = [5., 60., 3.5, 11., 20., 2.8, 3.2, 4.8, 3.6, 4.2, 3.2][c]; cam.near = [2., 12., 1.5, 3., 4., 1.2, 1.4, 1.9, 1.6, 1.7, 1.4][c]
+	U = [1., 15., .62, 2.2, 4.6, .45, .55, .95, .7, .82, .58, .48, .7, .6, .9][c]; fx.U = U; dist = 520. * U * (1.25 if c == 1 else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c != 1 else .12; sun.shadow_normal_bias = 1.5 if c != 1 else 2.5
+	env.ssao_radius = [5., 60., 3.5, 11., 20., 2.8, 3.2, 4.8, 3.6, 4.2, 3.2, 3., 3.6, 3.3, 4.3][c]; cam.near = [2., 12., 1.5, 3., 4., 1.2, 1.4, 1.9, 1.6, 1.7, 1.4, 1.3, 1.6, 1.4, 1.7][c]
 
 func play(host: String, who: String, spawn: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0], trip := "") -> void: net.start(host, who, spawn, bots, port, c, foe, opt if c < 2 and opt.size() == (8 if c == 1 else 4) else [], trip)
 
@@ -316,6 +316,9 @@ func _dangers(dt: float, m: Dictionary) -> void:
 	var now_ := {}; var soon := 99.; var inflight := false
 	for d in m.dgr:
 		soon = minf(soon, d.t); inflight = inflight or d.k == 1
+		if d.k == 3:
+			var c := int(d.i); now_[c] = minf(d.t, 4.)          # below what counts as a gun turned away
+			if not aimed.has(c): sfx.play("klaxon", 1); say("%s 돌격. 충돌 %d초 전" % [net.names.get(c, "적"), ceili(d.t)], Color(1, .42, .34))
 		if d.k != 0: continue
 		var id := int(d.i); now_[id] = d.t
 		if not aimed.has(id): sfx.play("klaxon", 1); say("%s 주포 조준 감지" % net.names.get(id, "적"), Color(1, .42, .34))
@@ -384,7 +387,7 @@ func _event(e: Dictionary) -> void:
 			var s: ShipView = ships.get(e.f)
 			if s:
 				var r := s.fire(e.m)
-				var z := 11. if s.big else [1., 1., .6, 1.5, 3., .5, .55, .7, .7, .55, .5][s.kind] as float
+				var z := 11. if s.big else [1., 1., .6, 1.5, 3., .5, .55, .7, .7, .55, .5, .5, .7, .6, .6][s.kind] as float
 				if r.size(): fx.shot(r[0], r[1], s.get_meta("vel"), z)
 				if from_me: inside.muzzle = minf(6, inside.muzzle + 2.5); sfx.play("gun", -5 if not s.big else 0, randf_range(.92, 1.08) * (.55 if s.big else 1.)); shake += .05
 		"launch":
@@ -436,12 +439,12 @@ func _event(e: Dictionary) -> void:
 			else: say("%s 주포 발사" % net.names.get(e.f, "적"), bad); sfx.play("alarm")
 		"hit":
 			if v:
-				var a := Net.g(e.a); var b := Net.g(e.b); var n := (a - b).normalized() if a.distance_to(b) > .1 else a.normalized(); var k: float = [1., 3.2, 1.5, 5., 9.][int(e.sp)] * (4. if e.sp == 1 and (net.is_big(net.cls.get(e.f, 0)) or net.cls.get(e.f, 0) == 3) else 1.); if v.big: v.kick = minf(1, v.kick + .12)
-				fx.impact(v, a, b, n, k, e.n > 0, a.distance_to(b) > 12, e.sp in [1, 3, 4])
-			if mine: sfx.play("hit", 0 if e.sp == 0 else 5, randf_range(.85, 1.1)); shake = minf(1.2, shake + (1.1 if e.sp in [1, 4] else .22))
+				var a := Net.g(e.a); var b := Net.g(e.b); var n := (a - b).normalized() if a.distance_to(b) > .1 else a.normalized(); var k: float = [1., 3.2, 1.5, 5., 9., 7.][int(e.sp)] * (4. if e.sp == 1 and (net.is_big(net.cls.get(e.f, 0)) or net.cls.get(e.f, 0) == 3) else 1.); if v.big: v.kick = minf(1, v.kick + .12)
+				fx.impact(v, a, b, n, k, e.n > 0, a.distance_to(b) > 12, e.sp in [1, 3, 4, 5])
+			if mine: sfx.play("hit", 0 if e.sp == 0 else 5, randf_range(.85, 1.1)); shake = minf(1.2, shake + (1.1 if e.sp in [1, 4, 5] else .22))
 			var side := ""
 			if mine and v and e.has("d"): var d := Net.g(e.d); side = " (%s)" % side_of(d); _struck(v.transform.basis * d, 1. if e.n > 0 or e.sp > 0 else .6)
-			if mine or from_me: say("%s: %s" % [("어뢰 피격" if e.sp == 4 else "주포 피격" if e.sp == 1 else "피격") + side if mine else who + " 명중", "%d칸 파괴" % e.n if e.n > 0 else "도탄"], c)
+			if mine or from_me: say("%s: %s" % [("충돌" if e.sp == 5 else "어뢰 피격" if e.sp == 4 else "주포 피격" if e.sp == 1 else "피격") + side if mine else who + (" 들이받음" if e.sp == 5 else " 명중"), "%d칸 파괴" % e.n if e.n > 0 else "도탄"], c)
 		"boom":
 			if v: var p := Net.g(v.D.mods[e.m].c); fx.secondary(v, p, v.K)
 			say("%s %s 유폭" % [who, part_name(net.design_of(e.o).mods[e.m])], c); sfx.play("boom", 4 if mine else -8)
@@ -566,7 +569,7 @@ var slow := false; var was_roam := false; var was_b := Vector3.RIGHT; var retro_
 func _retro(dt: float, m: Dictionary) -> void:       ## the forward nozzles: four short flames beside the bow
 	var r: float = m.get("ret", 0.); if st.has("nav") and int(st.nav.md) == 2 and m.get("brk", 0): r = 1.
 	retro_t -= dt; if r < .05 or retro_t > 0 or inside.on or not ships.has(my_id): return
-	retro_t = .07; var v: Node3D = ships[my_id]; var x: float = 3300. if v.big else [128., 0., 66., 236., 650., 40., 50., 112., 76., 116., 62.][v.kind]; var w: float = 11. * U if v.big else [17., 0., 8., 52., 46., 6., 10., 20., 11., 8., 6.][v.kind]
+	retro_t = .07; var v: Node3D = ships[my_id]; var x: float = 3300. if v.big else [128., 0., 66., 236., 650., 40., 50., 112., 76., 116., 62., 47., 62., 40., 97.][v.kind]; var w: float = 11. * U if v.big else [17., 0., 8., 52., 46., 6., 10., 20., 11., 8., 6., 6., 22., 17., 23.][v.kind]
 	for a in 4: var q := Vector3(0, cos(a * PI / 2 + PI / 4), sin(a * PI / 2 + PI / 4)); fx.jet(Vector3(x, 0, 0) + q * w, Vector3(1, 0, 0) + q * .35, (60. + 60. * r) * U, 9. * U, .16, Color(.55, .78, 1., .9 * r), v)
 
 func _overlook(b: Vector3) -> void:                   ## off round a planet: look ahead, but with the planet in the picture

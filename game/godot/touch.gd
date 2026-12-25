@@ -25,6 +25,7 @@ func parts_at(w: float) -> Vector2: hud.parts.size = Vector2(maxf(w, 260), 0); r
 func _add(id: String, p: Vector2, r: float, t := "", on := false, full := 1., c := Color(0, 0, 0, 0), off := false) -> void: B.append({id = id, p = p, r = r, t = t if t else NAMES.get(id, id), on = on, full = full, c = c, off = off})
 func _of(id: String, p: Vector2, r: float) -> void:  ## an order of the bar: the same words, charge and warnings as there
 	var s: Slot = hud.btn[id]; var w: String = NAMES[id] if s.word.is_empty() or s.full >= 1. and id != "warp" else s.word; if id == "spinal": w = s.word
+	if id == "match" and main.net.has("ram"): w = "돌격"
 	if id == "warp": w = "워프" if s.full >= 1. else "워프\n" + s.word if s.word.ends_with("초") else "워프"
 	_add(id, p, r, w, s.button_pressed and s.toggle_mode, s.full, s.warn)
 func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> void:

@@ -82,6 +82,7 @@ struct Ship {
     double warpT = 0, warpCd = 0, warpFull = 1; int warpTo = -1; V3 warpDir;
     // inertia store: turn like a cruiser now, pay the debt later
     double debt = 0;
+    double ramT = 0; int rams = 0;                    // seconds until the prow can strike again; how often it has
     double dashT = 0, dashCd = 0;                     // the drives far beyond their rating: seconds left, seconds until the next one
     double puffT = 0, puffCd = 0, purgeT = 0, purgeCd = 0, backCd = 0; V3 puffV; bool flakHold = false;      // things bought at a dockyard: running, and seconds until the next time
     // what a broken part does next
@@ -112,14 +113,14 @@ struct Ship {
     V3 bow() const { return rot(q, {1, 0, 0}); }
 };
 
-struct Slug { uint32_t id; int owner; V3 pos, vel; double energy, age = 0; int spinal = 0; bool bent = false; double push = 0; int skip = -1; };   // skip: the ship it already went through; spinal: 0 light 1 spinal 2 missile 3 heavy 4 torpedo
+struct Slug { uint32_t id; int owner; V3 pos, vel; double energy, age = 0; int spinal = 0; bool bent = false; double push = 0; int skip = -1; };   // skip: the ship it already went through; spinal: 0 light 1 spinal 2 missile 3 heavy 4 torpedo 5 a ship that rammed
 struct Missile { uint32_t id; int owner, target; V3 pos, vel, acc, off; double hp = 60, age = 0, dv = 8000, dmg = 500; int burners = 0; double weave = 0; bool torp = false, lost = false, bent = false, sham = false, cold = false; };      // sham: a false torpedo; cold: engine off, hard to see
 struct Craft {                  // one of them outside
     enum State { Launch, Fly, Home };
     uint32_t id = 0; int owner = -1, state = Launch, slot = 0; V3 at, pos, vel, acc, dir, off; double hp = 1, fuel = 0, age = 0, weave = 0, away = 0, gun = 0, home = 0; int missiles = 2, shells = 60; uint32_t shot = 0;      // at: its bay; shot: what its laser burns this tick
 };
 struct Threat { V3 at; double t; int kind; };
-struct Danger { int kind, from; double t; V3 dir; int part = -1, count = 1; };     // kind 0 spinal gun charging at us, 1 its slug on the way, 2 torpedoes
+struct Danger { int kind, from; double t; V3 dir; int part = -1, count = 1; };     // kind 0 spinal gun charging at us, 1 its slug on the way, 2 torpedoes, 3 a ram on its way into us
 
 struct Event {
     enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock, Fault, Mended, Burnt, Scramble, CraftLost } type;
@@ -165,7 +166,7 @@ public:
     uint64_t tick = 0;
     Rng rng;
 private:
-    void officer(Ship&); void think(Ship&); void raid(Ship&, const Track&); void snipe(Ship&, const Track&); void herd(Ship&, const Track&); void launchCraft(Ship&); void moveCraft(); void sense(Ship&); void fly(Ship&); void gunnery(Ship&);
+    void officer(Ship&); void think(Ship&); void raid(Ship&, const Track&); void snipe(Ship&, const Track&); void herd(Ship&, const Track&); void charge(Ship&, const Track&); V3 collision(const Ship&, const Track&, V3* push = nullptr) const; void ramming(const std::vector<std::pair<V3, Q4>>& before); void launchCraft(Ship&); void moveCraft(); void sense(Ship&); void fly(Ship&); void gunnery(Ship&);
     void systems(Ship&); void defend(Ship&); void grow(Ship&); void spawnPhantoms(); void moveMissiles(); void assign(Ship&); void jump(Ship&); void shock(const Missile&, V3 at, int direct); void bend(Slug&);
     void moveSlugs(const std::vector<std::pair<V3, Q4>>& before);
     // What a weapon built to break an 8 km ship (param over) leaves behind in a small one: it goes in one side and out of the other.

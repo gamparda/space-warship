@@ -189,3 +189,6 @@ def wasp(K, coll, root):
 #        name      build    cell  grid          bevel ao detail
 FLEET = [('Sparrow', sparrow, 2.5, (50, 26, 20), .05, 4, 1.8), ('Mule', mule, 4., (42, 26, 20), .07, 7, 2.6), ('Ox', ox, 7., (48, 22, 14), .12, 12, 4.), ('Aegis', aegis, 5., (40, 24, 22), .08, 7, 3.),
          ('Heron', heron, 5., (60, 40, 20), .08, 8, 3.), ('Wasp', wasp, 4., (42, 18, 26), .06, 5, 2.)]
+
+from fleet2 import FLEET2
+FLEET += FLEET2          # four more, and the frontier yard

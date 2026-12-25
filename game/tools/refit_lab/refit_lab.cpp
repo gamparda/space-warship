@@ -60,9 +60,10 @@ int main(int c, char** v) {
     for (int i = 5; i < c && mode != "ships"; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); rf.option[std::string("KDES").find(s[0])][s[1] - '0'] += "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"; }
     std::vector<P> D(256); for (int i = 0; i < 256; i++) D[i] = rf.make(i);
     if (mode == "fleet" || mode == "fleetkit") {                                  // every hull against every other one (both with TEAM ships); or with all it can buy against itself bare
-        static const char* F[] = {"spine", "destroyer", "sniper", "patrol", "tug", "freighter", "frigate", "survey", "interceptor"}; std::vector<P> H; for (auto f : F) H.push_back(std::string(f) == "spine" ? D[0] : Design::load(dir + "/" + f + ".ship"));
+        static const char* F[] = {"spine", "destroyer", "sniper", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile"}; std::vector<P> H; for (auto f : F) H.push_back(std::string(f) == "spine" ? D[0] : Design::load(dir + "/" + f + ".ship"));
         size_t size = getenv("TEAM") ? atoi(getenv("TEAM")) : 1; Ups U = Ups::load(dir + "/common.ups"), C = Ups::load(dir + "/cruiser.ups"); if (mode == "fleet") { printf("%12s", ""); for (auto f : F) printf("%7.6s", f); puts(""); }
         for (size_t x = 0; x < H.size(); x++) {
+            if (getenv("ROW") && int(x) < atoi(getenv("ROW"))) continue;          // only from this one on
             printf("%12s", F[x]); double all = 0;
             for (size_t y = 0; y < H.size(); y++) {
                 if (mode == "fleetkit" && y > 2) break;

@@ -15,6 +15,7 @@ func until(f: Callable, s: float) -> bool:
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); var i := a.find("--hulls"); dir = a[i + 1]; var k := int(a[i + 3]); var n: String = "x%d_" % k; await wait(1.)
 	if a.has("craft"): await craft(n); print("HULLS PASSED"); get_tree().quit(); return
+	if a.has("ram"): await run_down(int(a[i + 2]), n); print("HULLS PASSED" if bad == 0 else "HULLS %d FAILED" % bad); get_tree().quit(bad); return
 	if a.has("look"): await look(k, n); print("HULLS PASSED"); get_tree().quit(); return
 	main.hud.open_page("함선"); var hb: Button = main.hud.hulls[Hud.KIND.find(k)]; hb.button_pressed = true; hb.pressed.emit(); await wait(1.6); await pic(n + "page"); check(main.title[k] != null and main.title[k].visible and main.hud.fitb.disabled, "the start screen shows it, nothing to refit")
 	main.hud.menu.visible = false; main.hud.dock.open(k); await wait(.6); await pic(n + "yard"); check(main.hud.dock.cur.size() > 0 and not main.hud.dock.btn[0][0].is_visible_in_tree(), "the yard knows its numbers"); main.hud.dock.visible = false
@@ -35,6 +36,18 @@ func _ready() -> void:
 	if foe.size() and k != 4: var w: ShipView = main.ships.get(int(foe.i)); check(w != null and w.kind > 1 and w.known.has("livery"), "the enemy flies one too, in its own colours")
 	check(await until(func(): return not main.st.me.alive or main.net.masks.get(main.my_id, {}).get("ver", 0) > 0, 45.), "they hit back"); await wait(1.); await pic(n + "hurt")
 	print("HULLS PASSED" if bad == 0 else "HULLS %d FAILED" % bad); get_tree().quit(bad)
+func run_down(port: int, n: String) -> void:          ## the ram, flown by hand, against a cruiser
+	main.hud.menu.visible = false; main.play("127.0.0.1", "시험", true, 1, port, 13, "cruiser", main.hud.gear()); var hit := []
+	main.net.event.connect(func(e): if e.t == "hit" and int(e.get("sp", 0)) == 5: hit.append(e))
+	check(await until(func(): return main.st.size() and main.st.trk.size() and main.ships.size(), 15.), "in battle"); main.net.send("radar 1"); main.net.send("free 1")
+	await until(func(): return main.st.trk.any(func(t): return t.l >= 2), 20.); var big := -1; var far := 0.; var t0 := Time.get_ticks_msec(); var shot := false
+	while hit.is_empty() and main.st.me.alive and Time.get_ticks_msec() - t0 < 150000:
+		for t in main.st.trk: if t.l >= 2 and big < 0: big = int(t.i); main.net.send("target %d" % big); main.act("match")
+		if big >= 0:
+			var at: Vector3 = main.target().get("pos", Vector3.ZERO); far = at.length(); if far < 9000. and not shot: shot = true; await pic(n + "ram_in")
+		await wait(.1)
+	check(hit.size() > 0, "ran into it after %.0f s (last %.1f km, alive %s)" % [(Time.get_ticks_msec() - t0) / 1000., far / 1000., main.st.me.alive]); await pic(n + "ram_a"); await wait(.25); await pic(n + "ram_b"); await wait(2.); await pic(n + "ram_c")
+
 func look(k: int, n: String) -> void:
 	main.set_process(false); main.hud.visible = false; main.show_title(k); var v: ShipView = main.title[k]; var L: float = ShipView.LEN[k]; var m := []; for d in v.D.mods: m.append([1., 1])
 	var s := {alive = 1, thr = 0., mods = m, tur = v.turrets.map(func(_t): return [.35, .12]), heat = .1}

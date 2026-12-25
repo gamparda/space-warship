@@ -40,6 +40,7 @@ struct Spec {
     double pierce = 0, turnback = 0, torp_cold = 0, torp_decoy = 0, aux_throw = 0;       // the main shot goes on through; the field sends it back; torpedoes coast unseen; each brings a false one; the runaway reactor flies at the target
     double salvage = 1, hold = 10, survey = 1, fold_k = 1, threat = 1;                    // what boats bring from a wreck; t of cargo; pay for a survey; how hard space lets go after a fold; how strong pirates think we are
     double puff = 0, purge = 0, tail = 0;                                                // a jump aside before a heavy shot; heat let out at once; the exhaust burns what comes from behind
+    double ram = 0, prow = 3000, swerve = 0, sneak = 1;                                               // damage done by running into somebody at 1 km/s; what the bow takes itself; m/s2 its side nozzles give on the way in; how likely pirates notice us between places
     double power() const { return reactor_w + aux_w; }
     double* get(const std::string& k);
 };

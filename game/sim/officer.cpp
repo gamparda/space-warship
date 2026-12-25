@@ -37,7 +37,7 @@ void World::officer(Ship& s) {
     }
     // what is coming at us
     auto L = dangers(s); double shot = 99, torp = 99, slug = 99; int from = -1, inbound = 0;
-    for (auto& d : L) { if (d.kind == 2) torp = std::min(torp, d.t); else if (d.t < shot) { shot = d.t; if (d.kind == 0) from = d.from; } if (d.kind == 1) slug = std::min(slug, d.t); }
+    for (auto& d : L) { if (d.kind == 3) torp = std::min(torp, d.t), slug = std::min(slug, d.t); else if (d.kind == 2) torp = std::min(torp, d.t); else if (d.t < shot) { shot = d.t; if (d.kind == 0) from = d.from; } if (d.kind == 1) slug = std::min(slug, d.t); }
     for (auto& m : missiles) inbound += m.target == s.id && m.owner != s.id && len(m.pos - s.pos) < 6e4;
     bool alarm = shot < 90 || torp < 60 || inbound > 3; if (alarm) s.xoCalm = 0; else s.xoCalm += DT;
 

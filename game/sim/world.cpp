@@ -72,7 +72,7 @@ void World::respawn(Ship& s, V3 pos, V3 facing) {
 }
 bool World::dash(Ship& s) {
     if (s.spec().dash <= 1 || !s.alive || s.hot || s.busy || s.blackout > 0 || s.dashCd > 0 || s.hull.efficiency(Mod::Engine) <= 0) return false;
-    s.dashT = s.spec().dash_t; s.dashCd = s.spec().dash_cd; s.in.brake = s.in.match = false; return true;
+    s.dashT = s.spec().dash_t; s.dashCd = s.spec().dash_cd; s.in.brake = false; if (s.spec().ram <= 0) s.in.match = false; return true;
 }
 void World::fireSpinal(int id) {
     Ship* s = find(id);
@@ -186,12 +186,14 @@ void World::fly(Ship& s) {
     if (s.dk && !s.alive) s.dk.reset();
     if (s.dk) { if (s.dk->phase != Dock::Fly) { s.dk->step(s, *this); return; } s.dk->guide(s); }
     const Hull& h = s.hull; const Design& D = *h.d;
+    bool match = s.in.match;
+    if (s.alive && match && D.spec.ram > 0 && !s.bot && s.blackout <= 0) if (auto it = s.tracks.find(s.in.target); it != s.tracks.end() && it->second.level >= 2) if (Ship* o = find(s.in.target); o && o->alive) { charge(s, it->second); s.in.match = true; match = false; }     // a ram does not match speeds, it runs them down
     V3 aim = norm(s.in.aim); double want = s.alive ? std::clamp(s.in.throttle, 0., 1.) : 0;
     double ahead = dot(s.vel, s.bow()), push = s.push > 1 ? std::max(1., s.push * std::clamp((FAST - ahead) / 1e5, 0., 1.)) : 1;
     double full = s.thrustMax() / h.mass * push;
-    if (s.in.match) s.in.brake = false;
+    if (match) s.in.brake = false;
     if (s.in.brake) want = 0;
-    if (s.alive && s.in.match) {
+    if (s.alive && match) {
         auto it = s.tracks.find(s.in.target);
         if (it != s.tracks.end() && it->second.level >= 2 && s.blackout <= 0) {
             V3 dv = it->second.vel - s.vel; double m = len(dv);
@@ -199,9 +201,10 @@ void World::fly(Ship& s) {
             if (m > 5) { aim = norm(dv); if (dot(s.bow(), aim) > .995) want = std::clamp(m / std::max(full * 3, 1.), .02, 1.); }
         }
     }
-    if (s.dashT > 0 && !s.in.brake && !s.in.match) want = 1;
+    if (s.dashT > 0 && !s.in.brake && !match) want = 1;
     s.throttle = toward(s.throttle, want, DT * (s.dashT > 0 ? 3 : .5));
-    s.gunErr = -1; s.gunDir = s.bow(); bool follow = s.alive && s.in.gun && !s.in.match && s.blackout <= 0;
+    s.gunErr = -1; s.gunDir = s.bow(); bool follow = s.alive && s.in.gun && !match && s.blackout <= 0;
+    if (follow && s.spec().ram > 0) if (auto it = s.tracks.find(s.in.target); it != s.tracks.end() && it->second.level >= 2) if (Ship* o = find(s.in.target); o && o->alive) { aim = collision(s, it->second); follow = false; }      // a ram steers to hit, not to shoot
     if (s.alive) if (auto it = s.tracks.find(s.in.target); it != s.tracks.end() && it->second.level >= 3) {
         Ship* o = find(s.in.target); V3 off, dir; double tof;
         if (o && it->second.level >= 4 && s.in.part >= 0 && s.in.part < int(o->hull.d->modules.size())) off = rot(o->q, o->hull.d->modules[s.in.part].center);
@@ -274,6 +277,9 @@ void World::fly(Ship& s) {
     if (s.alive && s.in.brake && !s.busy) {                                                 // the forward nozzles: a little weaker than the main engines, whatever way the bow points
         double v = len(s.vel), most = .8 * D.spec.retro_k * s.thrustMax() / h.mass * s.push; if (v < .5) { s.vel = {}; s.in.brake = false; }
         else if (most > 0) { double a = std::min(most, v / DT); s.acc += s.vel * (-a / v); s.retro = a / most; }
+    }
+    if (s.alive && s.in.gun && !s.busy && D.spec.swerve > 0 && s.blackout <= 0 && !s.hot) if (auto it = s.tracks.find(s.in.target); it != s.tracks.end() && it->second.level >= 2) {      // side nozzles, for the last stretch
+        V3 k; collision(s, it->second, &k); double m = len(k), most = D.spec.swerve * h.efficiency(Mod::Rcs); if (m > 1) { double g = std::min(m, most); s.acc += k * (g / m); s.heat += D.spec.eng_heat * .5 * (g / D.spec.swerve) * DT; }
     }
     s.vel += s.acc * DT;
     c0 += s.vel * DT;
@@ -454,6 +460,47 @@ void World::raid(Ship& s, const Track& t) {
     s.in.throttle = need > 60 && dot(s.bow(), s.in.aim) > .9 ? std::clamp(need / 250, .1, 1.) : 0;
 }
 
+// Which way to point so as to run into it: against the miss that is coming. `push`: what the side nozzles ought to do, m/s2.
+V3 World::collision(const Ship& s, const Track& t, V3* push) const {
+    V3 rel = t.pos - s.pos, to = norm(rel), v = s.vel - t.vel; double d = len(rel), in = dot(v, to), a = std::max(5., s.thrustMax() / s.hull.mass);
+    const Ship* o = nullptr; for (auto& q : ships) if (q->id == t.id) o = q.get();
+    double T = std::clamp(d / std::max(in, 250.), .35, 12.); V3 miss = (v - to * in) * -T; if (o && t.level >= 3) miss += (o->acc - to * dot(o->acc, to)) * (.5 * T * T);
+    V3 k = miss * (3.5 / (T * T)); if (push) *push = d < 2e4 && in > 50 ? k : V3{}; k = k * (1 / a); if (double q = len(k); q > .6) k = k * (.6 / q);
+    return norm(to + k);
+}
+// Ram: in with everything it has, through or past, round, and again. Not faster than it can still steer.
+void World::charge(Ship& s, const Track& t) {
+    V3 rel = t.pos - s.pos, to = norm(rel), v = s.vel - t.vel; double d = len(rel), in = dot(v, to), on = dot(s.bow(), collision(s, t));
+    s.in.match = false; s.in.gun = true; s.in.throttle = on < .8 ? 0 : in < 1300 || d > 3e4 && in < 1800 ? 1. : 0;
+    s.in.brake = len(v) > 2000 || (in < -250 && d > 6e3);                        // far past it: stop first, then turn back
+    if (in > 200 && in < 1500 && d < 1.2e4 && d > 3e3 && on > .97 && s.h() < .7) dash(s);
+    if (s.missiles > 0 && s.mReload <= 0 && t.level >= 3 && t.sol > .7) fireMissiles(s.id);
+}
+// The prow of a ram against whatever it runs into. Other ships pass each other: space is large, and nobody else is built to live through it.
+void World::ramming(const std::vector<std::pair<V3, Q4>>& before) {
+    for (size_t i = 0; i < ships.size(); i++) {
+        Ship& s = *ships[i]; const Spec& S = s.spec(); if (S.ram <= 0) continue; s.ramT = std::max(0., s.ramT - DT); if (s.ramT > 0 || !s.alive || !s.real() || s.dk || s.busy) continue;
+        for (size_t j = 0; j < ships.size(); j++) {
+            Ship& o = *ships[j]; if (i == j || !o.real() || !o.alive || o.dk || o.truce || (s.team && o.team == s.team) || (o.id != s.in.target && !o.bot)) continue;
+            V3 d0 = before[i].first - before[j].first, d1 = s.pos - o.pos; double reach = S.radius + o.spec().radius; if (len(d1) > reach + len(d1 - d0)) continue;
+            V3 rv = s.vel - o.vel; double sp = len(rv); if (sp < 60) continue;
+            double c = s.hull.d->cell, w = 3.5 * c; V3 at; bool met = false;
+            for (int k = 0; k < 9 && !met; k++) { V3 n{S.tip, k ? w * std::cos(k * M_PI / 4) : 0, k ? w * std::sin(k * M_PI / 4) : 0}; V3 a = unrot(before[j].second, d0 + rot(before[i].second, V3{-S.tip * .5, n.y, n.z})), b = unrot(o.q, d1 + rot(s.q, n)); met = o.hull.trace(a, b, at); }
+            if (!met) continue;
+            // through it, along the way the two met: the wedge opens a trench as wide as itself
+            V3 dir = unrot(o.q, norm(rv)), u = norm(cross(dir, std::abs(dir.z) < .9 ? V3{0, 0, 1} : V3{0, 1, 0})), x = cross(dir, u); double E = S.ram * std::min(sp / 1000, 3.); s.ramT = 5; s.rams++;
+            double ms = s.hull.mass, mo = o.hull.mass; V3 push = rv * (.6 / (ms + mo));
+            for (int k = 0; k < 7 && o.alive; k++) {
+                V3 off = k ? u * (w * std::cos(k * M_PI / 3)) + x * (w * std::sin(k * M_PI / 3)) : V3{};
+                DamageResult r = o.hull.penetrate(at + off - dir * (o.spec().radius * .6), at + off + dir * (o.spec().radius * 2.2), E / 7);
+                if (r.hit) { Slug g{}; g.owner = s.id; g.vel = o.vel + norm(rv) * std::min(sp, 1.); g.spinal = 5; applyDamage(o, r, g); }
+            }
+            o.vel += push * ms; s.vel += push * -mo;
+            blast(s, V3{S.tip - c, 0, 0}, 3.2, S.prow * std::min(sp / 1000, 3.), o.id); break;
+        }
+    }
+}
+
 // Lancer: keeps 85-125 km, coasts while it charges, then picks a new spot.
 void World::snipe(Ship& s, const Track& t) {
     V3 rel = t.pos - s.pos, to = norm(rel), v = s.vel - t.vel; double dist = len(rel); V3 dir; double tof;
@@ -502,8 +549,12 @@ void World::think(Ship& s) {
     if (s.spec().role == 1) return raid(s, t);
     if (s.spec().role == 2) return snipe(s, t);
     if (s.spec().role == 3) return herd(s, t);
+    if (s.spec().role == 4) return charge(s, t);
     V3 rel = t.pos - s.pos; double dist = len(rel); V3 to = norm(rel), dv = t.vel - s.vel;
     s.in.match = len(dv) > 1200 || (s.in.match && len(dv) > 150);
+    if (Ship* o = find(id); o && o->spec().ram > 0) if (double in = dot(dv, to) * -1; in > 300 && dist / in < 9) {      // it means to run us down: straight out of its way, guns still going
+        V3 side = s.bow() - to * dot(s.bow(), to); s.in.match = s.in.gun = false; s.in.aim = norm(len(side) > .2 ? side : s.botJink); s.in.throttle = 1; if (dist / in > 2) dash(s); return;
+    }
     s.botT -= DT;
     if (s.botT <= 0) { s.botT = 6 + rng.uni() * 8; V3 r = rng.gauss3(); s.botJink = norm(r - to * dot(r, to)); }
     if (t.level >= 3 && t.sol > .7 && s.missiles > 0 && s.mReload <= 0) fireMissiles(s.id);
@@ -557,6 +608,7 @@ void World::step() {
     for (auto& s : ships) before.push_back({s->pos, s->q});
     for (auto& s : ships) sense(*s);
     for (auto& s : ships) { if (!s->real()) continue; fly(*s); if (!s->alive) s->deadFor += DT; }
+    ramming(before);
     for (auto& s : ships) if (s->real()) { gunnery(*s); systems(*s); defend(*s); }
     moveMissiles();
     moveCraft();

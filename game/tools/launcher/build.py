@@ -10,6 +10,7 @@ opt = lambda k, d='': sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
 ver = int(time.time() // 60 - 29_000_000); REPO = 'https://github.com/gamparda/space-warship/releases/'; URL = opt('--url', REPO + 'download/data/'); godot = shutil.which('godot'); CONTRACT = 1; t = time.time()
 def wipe(p):          # the names of baked shaders are longer than Windows takes without this prefix
     if p.exists(): shutil.rmtree(('\\\\?\\' if os.name == 'nt' else '') + str(p.resolve()))
+for f in (sys.stdout, sys.stderr): f.reconfigure(encoding='utf-8', errors='replace')          # a Korean console cannot show everything a tool says
 def run(*c, **k):
     p = subprocess.run([str(x) for x in c], text=True, encoding='utf8', errors='replace', stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **k)
     if p.returncode: print(p.stdout[-5000:]); sys.exit(f'failed: {c[0]}')

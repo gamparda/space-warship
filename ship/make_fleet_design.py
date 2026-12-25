@@ -1,4 +1,4 @@
-"""The six ships of fleet.py: *_cells.npz (export_game.py, PART=fleet) -> game/data/*.ship.   python make_fleet_design.py DATADIR [NAME,NAME]"""
+"""The ships of fleet.py and fleet2.py: *_cells.npz (export_game.py, PART=fleet) -> game/data/*.ship.   python make_fleet_design.py DATADIR [NAME,NAME]"""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); src = open(os.path.join(HERE, 'make_escort_design.py'), encoding='utf8').read(); exec(src[:src.index('# ---------------------------------------------------------------- destroyer')])          # Grid and the small helpers
 ONLY = sys.argv[2].split(',') if len(sys.argv) > 2 else None
@@ -77,5 +77,46 @@ def wasp():
     G.finish('interceptor.ship', head('WASP, 160 m interceptor. The fastest warship there is, with a light gun along its keel. Four drives and thin plate: it cooks itself if it does not let go.', 'WASP', 4, threat=0.8, gimbal=1, jerk=.04, slug_dmg=200, mass_k=.24, hp_k=.52, sig=.8, radius=88, tip=72, bow=82, reactor_w=3.6e9, cap_j=3e10, engine_n=1.25e9, rcs_n=1.5e7, heat_j=8e10, rad_w=5e9, eng_heat=3.2e9, spin_dmg=1100, spin_kg=600, spin_v=26000, spin_spool=2.2, spin_dark=3, steer=2, dash=2, dash_t=8, dash_cd=30, tur_j=5e9, muzzle=13, pivot=3.4, slew=18, ammo=260, pd_dps=55, m_ammo=0, m_salvo=0, best_lo=9000, best_hi=24000))
 
 
-for f in (sparrow, mule, ox, aegis, heron, wasp):
+def magpie():
+    G = Grid('magpie', 3.); G.plate(lambda x, y, z: 14 if x > 10 else 8)
+    G.put('ENG_R', 'engine', lambda x, y, z: x < -36 and r2(y, z, -17, -1) < 9.5, 4); [G.put('ENG_L' + n, 'engine', lambda x, y, z: x < -45 and r2(y, z, 5, u) < 4.6, 3) for n, u in (('U', 3.6), ('D', -4.2))]
+    G.put('RAD_L', 'radiator', lambda x, y, z: x < -18 and z > 12 and y > 4); G.put('RAD_R', 'radiator', lambda x, y, z: x < -18 and z > 12 and y < -4); G.put('TANK_R', 'tank', abox(-34, -14, -17, -1, 5, 5), 2); G.put('TANK_L', 'tank', abox(12, 28, 17, -8, 6, 6), 2)
+    G.put('CORE', 'core', abox(0, 12, -4, 5, 4, 4), 8, True); G.put('REACTOR', 'reactor', abox(-38, -26, -1, 0, 5, 4), 8, True); G.put('CAP_L', 'capacitor', abox(-18, -6, 5, 0, 4, 3)); G.put('CAP_R', 'capacitor', abox(-18, -6, -6, 0, 3, 3))
+    G.put('MAG', 'magazine', G.near((22, 0, 0), 4), 5); G.put('LAUNCH', 'launcher', G.near((32, 0, 0), 4), 4); G.put('SENS_F', 'sensor', G.near((52, 0, 0), 3)); G.put('SENS_U', 'sensor', G.near((-6, -4, 9), 3)); G.put('JAM', 'jammer', G.near((-14, -1, 8), 2), 4); G.put('DECOY', 'decoy', G.near((-30, 6, 0), 3), 4)
+    ring(G, {'L': (47, 6, 0), 'R': (47, -6, 0), 'U': (46, 0, 3), 'D': (46, 0, -3)}, {'L': (-10, 22, 0), 'R': (-30, -25, 0), 'U': (-36, 0, 6), 'D': (-36, 0, -6)}); G.mount('TUR_D', 'turret', (28, 0, -6.6), (0, 0, -1), 8, 8); pds(G, [((-26, 0, 6), (0, 0, 1)), ((-14, 0, -6), (0, 0, -1))], 5)
+    G.finish('smuggler.ship', head('MAGPIE, 130 m smuggler. Echoes slide off it and its exhaust is cold: most never learn that it was there. One gun, somebody else\'s hold.', 'MAGPIE', 3, threat=.45, gimbal=1, jerk=.04, slug_dmg=300, mass_k=.17, hp_k=.6, sig=.16, radius=74, tip=60, bow=66, reactor_w=2.3e9, cap_j=2e10, engine_n=6.4e8, rcs_n=1.1e7, heat_j=9e10, rad_w=4e9, eng_heat=1.1e9, jam_r=30000, phantom_n=2, phantom_t=40, phantom_cd=80, phantom_keep=.3, tur_j=4.4e9, muzzle=14, pivot=3.4, slew=16, ammo=260, pd_dps=55, m_ammo=8, m_salvo=2, m_reload=12, hold=60, sneak=.3, best_lo=7000, best_hi=18000))
+
+
+def badger():
+    G = Grid('badger', 5.); G.plate(lambda x, y, z: 100 if x > 72 else 45 if x > 40 else 22 if x > -46 else 14)
+    for s, n in ((1, 'L'), (-1, 'R')): G.put('ENG_' + n, 'engine', lambda x, y, z: x < -80 and r2(y, z, 9.4 * s, 0) < 9.4, 7); G.put('RAD_' + n, 'radiator', lambda x, y, z: x < -54 and y * s > 24); G.put('CAP_' + n, 'capacitor', abox(-14, 6, 12 * s, 0, 5, 8)); [G.put('TANK_' + n + k, 'tank', abox(-54, -20, 27 * s, 13 * u, 6, 6), 3) for k, u in (('U', 1), ('D', -1))]
+    for k, u in (('U', 1), ('D', -1)): G.put('ENG_' + k, 'engine', lambda x, y, z: x < -80 and r2(y, z, 0, 11.4 * u) < 4.6, 6); G.put('SENS_' + k, 'sensor', G.near((-34, 0, 32 if u > 0 else -19), 4))
+    G.put('CORE', 'core', abox(-32, -20, 0, 6, 6, 6), 18, True); G.put('REACTOR', 'reactor', abox(-60, -44, 0, 0, 8, 8), 16, True); G.put('MAG', 'magazine', G.near((24, 0, 0), 8), 12); ring(G, four(62, 22, 19), four(-77, 20, 18))
+    for u, n in ((1, 'U'), (-1, 'D')): G.mount('TUR_F' + n, 'turret', (46, 0, 21.8 * u), (0, 0, u), 8, 40); G.mount('TUR_A' + n, 'turret', (2, 0, 28.2 * u), (0, 0, u), 8, 40)
+    pds(G, [((68, 0, 20 * u), (0, 0, u)) for u in (1, -1)] + [((-10, 23 * s, 0), (0, s, 0)) for s in (1, -1)], 10)
+    G.finish('gunboat.ship', head('BADGER, 200 m gunboat. A slab of a bow and four guns that can all look over it. Whoever gets behind it wins.', 'BADGER', 5, threat=.85, gimbal=1, jerk=.04, slug_dmg=230, mass_k=.46, hp_k=.78, sig=1.1, radius=112, tip=92, bow=100, reactor_w=4.6e9, cap_j=4.4e10, engine_n=2.2e9, rcs_n=3.6e7, heat_j=1.5e11, rad_w=6.4e9, eng_heat=1.9e9, tur_j=5e9, muzzle=18, pivot=4.4, slew=12, ammo=640, pd_dps=60, m_ammo=0, m_salvo=0, best_lo=9000, best_hi=26000))
+
+
+def boar():
+    G = Grid('boar', 4.); G.plate(lambda x, y, z: 60 if x > 28 else 16 if x > -34 else 14)
+    for n, y, z in (('LU', 18, 9), ('RU', -19, 8), ('LD', 17, -11), ('RD', -17, -12)): G.put('ENG_' + n, 'engine', lambda x, y1, z1: x < -56 and r2(y1, z1, y, z) < 9.4, 8)
+    G.put('RAD_U', 'radiator', lambda x, y, z: x < -30 and z > 19 and abs(y) < 5); G.put('RAD_D', 'radiator', lambda x, y, z: x < -30 and z < -20 and abs(y) < 5); G.put('TANK_L', 'tank', abox(-30, 2, 11, -2, 4, 4), 3); G.put('TANK_R', 'tank', abox(-30, 2, -10, 0, 4, 6), 3)
+    G.put('CORE', 'core', abox(-14, -2, 0, 11, 5, 4), 12, True); G.put('REACTOR', 'reactor', abox(-58, -42, 0, 0, 7, 7), 14, True); G.put('CAP_L', 'capacitor', abox(-30, -14, 0, -10, 4, 4)); G.put('CAP_R', 'capacitor', abox(-10, 6, 0, -10, 4, 4)); G.put('MAG', 'magazine', G.near((8, 0, 0), 4), 8)
+    G.put('SENS_U', 'sensor', G.near((-16, 3, 17), 3)); G.put('SENS_F', 'sensor', G.near((20, 0, 10), 3)); ring(G, four(40, 17, 19), {'L': (-50, 26, 0), 'R': (-50, -28, 0), 'U': (-50, 0, 13), 'D': (-50, 0, -13)})
+    G.mount('TUR_D', 'turret', (-8, 0, -18.4), (0, 0, -1), 6, 18); pds(G, [((-10, 0, 16), (0, 0, 1)), ((-46, 13, 0), (0, 1, 0)), ((-46, -13, 0), (0, -1, 0))], 8)
+    G.finish('ram.ship', head('BOAR, 170 m ram. It has one gun and hardly uses it. Four drives behind sixty metres of plate: it goes through people.', 'BOAR', 4, role=4, ram=4000, prow=2600, swerve=15, threat=.8, gimbal=1, jerk=.04, slug_dmg=260, mass_k=.34, hp_k=.6, sig=1.1, radius=96, tip=84, bow=86, reactor_w=3.2e9, cap_j=2.6e10, engine_n=1.6e9, rcs_n=4.2e7, heat_j=1.3e11, rad_w=5e9, eng_heat=2e9, dash=2.4, dash_t=8, dash_cd=26, tur_j=5e9, muzzle=14, pivot=3.6, slew=14, ammo=240, pd_dps=60, m_ammo=0, m_salvo=0, best_lo=0, best_hi=4000))
+
+
+def porcupine():
+    G = Grid('porcupine', 6.); G.plate(lambda x, y, z: 44 if x > 88 else 24 if x > -78 else 14)
+    for s, n in ((1, 'L'), (-1, 'R')): G.put('ENG_' + n, 'engine', lambda x, y, z: x < -112 and r2(y, z, 12.4 * s, 0) < 12, 7); G.put('RAD_' + n, 'radiator', lambda x, y, z: x < -80 and y * s > 27); G.put('TANK_' + n, 'tank', abox(-110, -80, 20 * s, -22, 7, 7), 3)
+    for k, u in (('U', 1), ('D', -1)): G.put('ENG_' + k, 'engine', lambda x, y, z: x < -112 and r2(y, z, 0, 15 * u) < 5.6, 7)
+    for i, x0 in enumerate((68, 34, 0, -34)): G.put(f'LAUNCH_{i + 1}', 'launcher', lambda x, y, z: abs(x - x0) < 13 and (abs(z) > 25 and abs(y) < 14 or abs(y) > 27 and abs(z) < 10), 6)
+    G.put('CORE', 'core', abox(-70, -52, 0, 42, 8, 5), 16, True); G.put('REACTOR', 'reactor', abox(-106, -88, 0, 0, 10, 10), 16, True); G.put('CAP_L', 'capacitor', abox(-76, -60, 10, 0, 6, 8)); G.put('CAP_R', 'capacitor', abox(-76, -60, -10, 0, 6, 8))
+    G.put('MAG_F', 'magazine', G.near((50, 0, 0), 8), 12); G.put('MAG_A', 'magazine', G.near((-16, 0, 0), 8), 12); G.put('SENS_F', 'sensor', G.near((112, 0, 0), 4)); G.put('SENS_U', 'sensor', G.near((-64, 0, 54), 3)); ring(G, four(97, 23, 21), four(-93, 24, 23))
+    G.mount('TUR_D', 'turret', (-62, 0, -23.4), (0, 0, -1), 5, 20); pds(G, [((92, 0, 23 * u), (0, 0, u)) for u in (1, -1)] + [((-80, 24 * s, 6), (0, s, 0)) for s in (1, -1)] + [((17, 28 * s, 17), unit(45 if s > 0 else 135)) for s in (1, -1)], 10)
+    G.finish('missile.ship', head('PORCUPINE, 260 m missile ship. Eighteen at once, four times. After that it is a large slow box with one gun.', 'PORCUPINE', 6, threat=1.1, gimbal=1, jerk=.04, slug_dmg=220, mass_k=.6, hp_k=.75, sig=1.5, radius=146, tip=112, bow=121, reactor_w=4.4e9, cap_j=4e10, engine_n=1.7e9, rcs_n=5e7, heat_j=1.7e11, rad_w=6e9, eng_heat=1.9e9, tur_j=5e9, muzzle=16, pivot=4.4, slew=10, ammo=260, pd_dps=65, m_ammo=72, m_salvo=18, m_reload=26, m_dmg=400, locks=3, best_lo=20000, best_hi=45000))
+
+
+for f in (sparrow, mule, ox, aegis, heron, wasp, magpie, badger, boar, porcupine):
     if not ONLY or f.__name__ in ONLY: f()

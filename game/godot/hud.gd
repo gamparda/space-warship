@@ -46,6 +46,7 @@ func set_inside(v: bool) -> void: ins = v; bar.visible = not v and not Gfx.touch
 func enter() -> void:
 	menu.visible = false; note = ""; show_game(true)
 	for k in ["field", "inertia", "nano", "phantom", "oracle", "warp", "jam", "dash", "wing"]: btn[k].visible = main.net.has(k)
+	btn.match.plain = "돌격" if main.net.has("ram") else "속도 맞춤"; btn.match.word = btn.match.plain; btn.match.tooltip_text = "%s   V\n%s" % [btn.match.plain, "표적을 들이받는다. 빗나가면 돌아서 다시" if main.net.has("ram") else "상대 속도 0"]; btn.match.queue_redraw()
 	btn.torp.visible = main.net.has("torp") and main.net.has("spinal"); btn.missile.visible = main.net.has("mis"); big = int(main.net.design.get("k", 0)) == 1
 	btn.spinal.visible = main.net.has("spinal") or main.net.has("torp"); btn.torp.visible = btn.torp.visible and main.net.has("spinal"); btn.eject.visible = false
 	for h in groups: h.visible = h.get_children().any(func(k): return k.visible)
@@ -370,7 +371,7 @@ func dangers(st: Dictionary, m: Dictionary) -> void:
 		var q := at(Net.g([g[1], g[2], g[3]]) - main.cam.position); if not q[1] or not Rect2(Vector2.ZERO, size).grow(40).has_point(q[0]): continue
 		draw_colored_polygon(PackedVector2Array([q[0] + Vector2(0, -7), q[0] + Vector2(6, 0), q[0] + Vector2(0, 7), q[0] + Vector2(-6, 0)]), Color(RD, .9)); txt(q[0] + Vector2(11, 5), "어뢰 " + km(Net.g([g[1], g[2], g[3]]).length()), RD, 12)
 	for d in L.slice(0, 2 if tui else 3):
-		var who: String = main.net.names.get(int(d.i), "미상 적"); var head_ := "%s 주포 충전" % who if d.k == 0 else "주포탄 접근" if d.k == 1 else "어뢰 %d발 접근" % d.n; var tip := ""
+		var who: String = main.net.names.get(int(d.i), "미상 적"); var head_ := "%s 주포 충전" % who if d.k == 0 else "주포탄 접근" if d.k == 1 else "%s 돌격" % who if d.k == 3 else "어뢰 %d발 접근" % d.n; var tip := ""
 		if d.k == 0 and d.m >= 0: head_ += "   목표: " + main.part_name(main.net.design.mods[int(d.m)])
 		if d.k < 2:
 			if not tech or not main.net.has("field"): tip = "왜곡장 자동. X 최대 추력으로 회피" if main.net.has("field") and m.col <= 0 else "4 허상, X 최대 추력으로 회피" if main.net.has("phantom") and m.pcd <= 0 else "X 최대 추력으로 회피, 또는 Q로 지정해 선제 사격"
@@ -379,6 +380,7 @@ func dangers(st: Dictionary, m: Dictionary) -> void:
 			elif m.col > 0: tip = "왜곡장 재가동 %d초   4 허상" % ceili(m.col)
 			elif d.t < 6.5: tip = "지금 1 왜곡장!"
 			else: tip = "Q 지정 후 사격   4 허상   1 왜곡장"
+		elif d.k == 3: tip = "들이받으려 한다. X 최대 추력으로 옆으로 비켜라"
 		else: tip = "   ".join((["5 예측핵: 요격 거리 증가"] if main.net.has("oracle") else []) + (["4 허상: 유인"] if main.net.has("phantom") else []) + (["7 전파 방해"] if main.net.has("jam") else []) + (["왜곡장 자동 방어"] if main.net.has("field") else [])) if tech and (main.net.has("oracle") or main.net.has("phantom") or main.net.has("jam") or main.net.has("field")) else "M 요격은 자동. 어뢰 반대쪽으로 X 최대 추력"
 		var hot := .75 + .25 * sin(Net.now() * (16 if d.t < 4 else 7)); var r := Rect2(cx - cw / 2, y, cw, 58); var hc := RD if d.t < 8 else OR; shade(Rect2(r.position - Vector2(30, 6), r.size + Vector2(60, 12)), Vector2.UP, .9); Glyph.draw(self, "threat", r.position + Vector2(20, 26), 15 + 2 * hot, Color(hc, hot), 2.)
 		fit_txt(r.position + Vector2(48, 24), head_, cw - 130, Color(1, .84, .80), 16); var sec := put(num, r.position + Vector2(cw - 22, 34), "%.1f" % d.t, Color(hc, .6 + .4 * hot), 32, 2); put(font, r.position + Vector2(cw - 18, 34), "초", Color(hc, .8), 12); if sec < 0: pass

@@ -9,9 +9,9 @@ from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
 SRC, OUT, WHAT = sys.argv[sys.argv.index('--') + 1:][:3]
 SETS = {'turret': (['Base', 'House', 'Gun'], [.05, .12, .3, .7, 1.6, 4.]), 'battery': (['BBase', 'BHouse', 'BGun'], [.7, 1.8, 5., 14.]), 'tiles': ([f'Tile{k}' for k in range(8)], [2., 3.5, 5., 7., 9., 12., 16., 22.]),
-        'bits': (['Guts0', 'Guts1', 'Guts2'], [.08, .2, .5, 1.2]), 'spine': (['Hull'], [.12, .3, .8, 2., 5.]), 'dagger': (['Dagger'], [.08, .2, .5, 1.3, 3.2]), 'longbow': (['Longbow'], [.25, .7, 1.8, 4.5, 11.]), 'quiver': (['Quiver'], [.4, 1.1, 2.8, 7., 17.]), 'kestrel': (['Kestrel'], [.02, .06, .2, .6]), 'sparrow': (['Sparrow'], [.06, .16, .4, 1., 2.4]), 'mule': (['Mule'], [.08, .2, .5, 1.3, 3.2]), 'ox': (['Ox'], [.12, .3, .8, 2., 5.]), 'aegis': (['Aegis'], [.09, .22, .55, 1.4, 3.5]), 'heron': (['Heron'], [.09, .22, .55, 1.4, 3.5]), 'wasp': (['Wasp'], [.07, .18, .45, 1.2, 3.]),
+        'bits': (['Guts0', 'Guts1', 'Guts2'], [.08, .2, .5, 1.2]), 'spine': (['Hull'], [.12, .3, .8, 2., 5.]), 'dagger': (['Dagger'], [.08, .2, .5, 1.3, 3.2]), 'longbow': (['Longbow'], [.25, .7, 1.8, 4.5, 11.]), 'quiver': (['Quiver'], [.4, 1.1, 2.8, 7., 17.]), 'kestrel': (['Kestrel'], [.02, .06, .2, .6]), 'sparrow': (['Sparrow'], [.06, .16, .4, 1., 2.4]), 'mule': (['Mule'], [.08, .2, .5, 1.3, 3.2]), 'ox': (['Ox'], [.12, .3, .8, 2., 5.]), 'aegis': (['Aegis'], [.09, .22, .55, 1.4, 3.5]), 'heron': (['Heron'], [.09, .22, .55, 1.4, 3.5]), 'wasp': (['Wasp'], [.07, .18, .45, 1.2, 3.]), 'magpie': (['Magpie'], [.07, .18, .45, 1.2, 3.]), 'badger': (['Badger'], [.09, .22, .55, 1.4, 3.5]), 'boar': (['Boar'], [.08, .2, .5, 1.3, 3.2]), 'porcupine': (['Porcupine'], [.1, .26, .65, 1.7, 4.2]),
         'titan': (['Titan'], [2., 5., 12., 30., 80.])}
-SLICE = {'Hull': (5, 60.), 'Dagger': (4, 48.), 'Longbow': (6, 120.), 'Quiver': (8, 190.), 'Sparrow': (3, 38.), 'Mule': (3, 52.), 'Ox': (5, 66.), 'Aegis': (4, 48.), 'Heron': (4, 72.), 'Wasp': (4, 41.), 'Titan': (10, 802.)}
+SLICE = {'Hull': (5, 60.), 'Dagger': (4, 48.), 'Longbow': (6, 120.), 'Quiver': (8, 190.), 'Sparrow': (3, 38.), 'Mule': (3, 52.), 'Ox': (5, 66.), 'Aegis': (4, 48.), 'Heron': (4, 72.), 'Wasp': (4, 41.), 'Magpie': (3, 45.), 'Badger': (4, 52.), 'Boar': (4, 45.), 'Porcupine': (5, 54.), 'Titan': (10, 802.)}
 
 
 def islands(n, F):

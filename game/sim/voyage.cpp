@@ -180,7 +180,7 @@ void Voyage::fly(double dt) {
         else if (t >= full) {
             chase = 0; for (auto& q : w.ships) if (q->bot && q->team == 1 && q->alive && q->real() && q->thrustMax() > .6 * q->spec().engine_n && len(q->pos - s->pos) < 4e5) chase += w.rng.uni() < .5;
             chaseT = 10 + w.rng.uni() * 12; bool j = mode == JumpCharge; mode = j ? Jump : Cruise; t = 0; if (!j && crew.size() == party.size() && !foes(1e6)) centre(s->pos); full = j ? toll(G.ly(sys, goal), level).time : 1; if (j) chase = 0; else s->heat += .06 * s->spec().heat_j; ripple = false;
-            trip = distance(); ambushAt = !quiet && !chase && !j && trip > 3e9 && w.rng.uni() < fate * (.2 + .04 * here().danger) ? .25 + .5 * w.rng.uni() : -1; notes.push_back({j ? "jump" : "cruise", chase, lead});
+            trip = distance(); ambushAt = !quiet && !chase && !j && trip > 3e9 && w.rng.uni() < fate * (leader() ? leader()->spec().sneak : 1) * (.2 + .04 * here().danger) ? .25 + .5 * w.rng.uni() : -1; notes.push_back({j ? "jump" : "cruise", chase, lead});
         }
         return;
     }
@@ -197,7 +197,7 @@ void Voyage::fly(double dt) {
         mode = Free; speed = 0; settle(); for (int c : party) if (Ship* m = w.find(c)) {
             m->busy = false; double k = m->spec().fold_k; m->blackout = cost.dark * k; m->heat += cost.heat * k * m->spec().heat_j; if (cost.tear > 0) w.shear(*m, cost.tear * k);
         }
-        if (!quiet && w.rng.uni() < fate * cost.wake) { chase = here().danger > 3 ? 3 : 2; ripple = true; chaseT = cost.dark + 6 + 8 * w.rng.uni(); }
+        if (!quiet && w.rng.uni() < fate * (leader() ? leader()->spec().sneak : 1) * cost.wake) { chase = here().danger > 3 ? 3 : 2; ripple = true; chaseT = cost.dark + 6 + 8 * w.rng.uni(); }
         notes.push_back({"arrive", sys}); return;
     }
     V3 dir = s->bow(); double v, most = left(origin); bool free = hand || !dest.kind, dive = false; int nb; altitude(origin, nb); V3 up0; double lvl = 0;
@@ -234,7 +234,7 @@ void Voyage::raiders(int n, double far, V3 from) {
     bool light = threat < .6; int D = here().danger; if (n <= 0) n = big ? 2 + D : 1 + D / 2; else if (light) n = (n + 1) / 2; n = std::min(big ? 12 : light ? 4 : 5, n * std::max(1, (m + 1) / 2));      // nobody sends cruisers after a patrol boat
     V3 f = norm(from), a = anyPerp(f), b = cross(f, a);
     for (int i = 0; i < n; i++) {
-        double g = w.rng.uni() * 6.283, k = .25 + .5 * w.rng.uni(); int cls = big ? (i % 3 == 1 ? 3 : i % 5 == 3 ? 8 : 2) : light ? (D >= 3 && i % 2 == 0 ? i % 4 ? 10 : 8 : D >= 1 && i % 3 == 1 ? 10 : 5) : D >= 4 && i == 1 ? 3 : i % 2 ? (i % 4 == 3 ? 10 : 2) : i % 4 == 2 ? 8 : 0; double r = far * (cls == 3 ? 1.9 : .9 + .4 * w.rng.uni());
+        bool odd = !big && w.rng.uni() < .4; double g = w.rng.uni() * 6.283, k = .25 + .5 * w.rng.uni(); int cls = big ? (i % 3 == 1 ? 3 : i % 5 == 3 ? 8 : 2) : light ? (D >= 3 && i % 2 == 0 ? i % 4 ? 10 : 8 : D >= 1 && i % 3 == 1 ? 10 : odd ? 11 : 5) : D >= 4 && i == 1 ? 3 : odd && !i ? D >= 3 && g > 3.14 ? 14 : g > 1.57 ? 13 : 12 : i % 2 ? (i % 4 == 3 ? 10 : 2) : i % 4 == 2 ? 8 : 0; double r = far * (cls == 3 ? 1.9 : .9 + .4 * w.rng.uni());
         V3 at = c + norm(f + (a * std::cos(g) + b * std::sin(g)) * k) * r; int id = spawn(cls, at, norm(c - at), 1, ""); if (Ship* s = w.find(id)) s->vel = v;
     }
     wasFoes = true; calm = 0;

@@ -200,6 +200,10 @@ void World::fireTorpedoes(int id) {
 
 std::vector<Danger> World::dangers(const Ship& s) const {
     std::vector<Danger> r; if (!s.alive || s.blackout > 0 || s.hull.efficiency(Mod::Sensor) <= 0) return r;
+    for (auto& up : ships) if (const Ship& o = *up; o.real() && o.alive && o.spec().ram > 0 && o.in.target == s.id && o.team != s.team) {
+        V3 a = o.pos - s.pos, v = o.vel - s.vel; double d = len(a), in = -dot(a, v) / std::max(d, 1.), t = d / std::max(in, 1.); auto k = s.tracks.find(o.id);
+        if (in > 400 && t < 12 && len(a + v * t) < 2500 && k != s.tracks.end() && k->second.level >= 1) r.push_back({3, o.id, t, norm(a)});
+    }
     for (auto& up : ships) {
         const Ship& o = *up; if (!o.real() || !o.spinalReq || o.in.target != s.id) continue;
         auto t = s.tracks.find(o.id); if (t == s.tracks.end() || t->second.level < 1) continue;
