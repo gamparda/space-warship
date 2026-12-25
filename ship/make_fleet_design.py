@@ -1,4 +1,4 @@
-"""The ships of fleet.py, fleet2.py and fleet3.py: *_cells.npz (export_game.py, PART=fleet) -> game/data/*.ship.   python make_fleet_design.py DATADIR [NAME,NAME]"""
+"""The ships of fleet.py, fleet2.py, fleet3.py and fleet4.py: *_cells.npz (export_game.py, PART=fleet) -> game/data/*.ship.   python make_fleet_design.py DATADIR [NAME,NAME]"""
 import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); src = open(os.path.join(HERE, 'make_escort_design.py'), encoding='utf8').read(); exec(src[:src.index('# ---------------------------------------------------------------- destroyer')])          # Grid and the small helpers
 ONLY = sys.argv[2].split(',') if len(sys.argv) > 2 else None
@@ -163,5 +163,57 @@ def jackal():
     G.finish('privateer.ship', head('JACKAL, 230 m privateer. Its shells carry a charge and hardly any punch: they leave people in the dark until they talk business.', 'JACKAL', 5, ion=2.4e10, threat=.95, gimbal=1, jerk=.04, slug_dmg=200, mass_k=.4, hp_k=.85, sig=1.1, radius=126, tip=100, bow=80, reactor_w=5e9, cap_j=6e10, engine_n=2.3e9, rcs_n=3.2e7, heat_j=1.5e11, rad_w=6.4e9, eng_heat=1.9e9, dash=2, dash_t=7, dash_cd=34, salvage=1.4, hold=40, tur_j=3.4e9, muzzle=16, pivot=4.4, slew=15, ammo=520, pd_dps=85, m_ammo=0, m_salvo=0, best_lo=7000, best_hi=20000))
 
 
-for f in (sparrow, mule, ox, aegis, heron, wasp, magpie, badger, boar, porcupine, swift, moth, rhino, jackal):
+def greyhound():
+    G = Grid('greyhound', 7.); G.plate(lambda x, y, z: 34 if x > 70 else 24 if x > -98 else 14)
+    for s, n in ((1, 'L'), (-1, 'R')):
+        G.put('ENG_' + n, 'engine', lambda x, y, z: x < -112 and r2(y, z, 26 * s, 0) < 10, 8); G.put('RAD_' + n, 'radiator', lambda x, y, z: x < -40 and y * s > 37 and abs(z) < 5); G.put('TANK_' + n, 'tank', abox(-94, -44, 26 * s, -11, 6, 5), 3); G.put('CAP_' + n, 'capacitor', abox(-34, -8, 26 * s, 0, 7, 7), 4); G.put('MAG_' + n, 'magazine', G.near((20, 26 * s, 0), 4), 10); G.put('SENS_' + n, 'sensor', G.near((132, 26 * s, 0), 3))
+    for k, u in (('U', 1), ('D', -1)): G.put('RAD_' + k, 'radiator', lambda x, y, z: x < -16 and z * u > 12 and abs(y) < 5)
+    G.put('CORE', 'core', abox(26, 48, 0, 0, 7, 7), 16, True); G.put('REACTOR', 'reactor', abox(-62, -14, 0, 0, 7, 7), 16, True); G.put('SENS_U', 'sensor', G.near((23, 0, 12), 2)); G.put('LAUNCH_L', 'launcher', G.near((72, 26, 0), 4), 8); G.put('LAUNCH_R', 'launcher', G.near((72, -26, 0), 4), 8)
+    ring(G, {'L': (108, 31, 0), 'R': (108, -31, 0), 'U': (112, 26, 6), 'D': (112, -26, -6)}, {'L': (-30, 35, 0), 'R': (-30, -35, 0), 'U': (-106, 26, 10), 'D': (-106, -26, -10)})
+    for s, n in ((1, 'L'), (-1, 'R')): G.mount('TUR_F' + n, 'turret', (44, 26 * s, 9.6), (0, 0, 1), 5, 26); G.mount('TUR_A' + n, 'turret', (2, 26 * s, -9.6), (0, 0, -1), 5, 26)
+    pds(G, [((90, 26 * s, 6.4 * u), (0, 0, u)) for s in (1, -1) for u in (1, -1)] + [((-76, 26 * s, 8.4), (0, 0, 1)) for s in (1, -1)], 10)
+    G.finish('greyhound.ship', head('GREYHOUND, 310 m fast cruiser. Two hulls, two drives and hardly any plate. Its folding ring is warm before the others have finished counting.', 'GREYHOUND', 7, slip=.35, threat=1.15, gimbal=1, jerk=.04, slug_dmg=190, mass_k=.6, hp_k=.7, sig=1.1, radius=162, tip=140, bow=154, reactor_w=6.2e9, cap_j=5.6e10, engine_n=3.2e9, rcs_n=7e7, heat_j=2.0e11, rad_w=9e9, eng_heat=2.6e9, dash=1.8, dash_t=8, dash_cd=36, hold=30, tur_j=5.4e9, muzzle=19, pivot=4.8, slew=15, ammo=720, pd_dps=70, m_ammo=24, m_salvo=6, m_reload=18, best_lo=12000, best_hi=30000))
+
+
+def wolfhound():
+    G = Grid('wolfhound', 13.); G.plate(lambda x, y, z: 90 if x > 196 else 60 if x > -160 else 30)
+    for s, n in ((1, 'L'), (-1, 'R')):
+        G.put('ENG_' + n, 'engine', lambda x, y, z: x < -210 and r2(y, z, 52 * s, 0) < 20, 14)
+        for k, u in (('U', 1), ('D', -1)): G.put('RAD_' + n + k, 'radiator', lambda x, y, z: x < -146 and y * s > 28 and z * u > 26)
+        G.put('TANK_' + n, 'tank', abox(-206, -150, 52 * s, 0, 14, 14), 8); G.put('CAP_' + n, 'capacitor', abox(-70, -10, 26 * s, 0, 14, 20), 6); G.put('LAUNCH_' + n, 'launcher', G.near((190, 26 * s, 0), 4), 16)
+    for k, u in (('U', 1), ('D', -1)): G.put('ENG_' + k, 'engine', lambda x, y, z: x < -236 and abs(y) < 32 and z * u > 2 and abs(z) < 28, 12)
+    G.put('SPINAL', 'spinal', abox(30, 318, 0, 0, 9, 9), 40, True); G.put('CORE', 'core', abox(-60, -20, 0, 0, 13, 14), 40, True); G.put('REACTOR', 'reactor', abox(-206, -140, 0, 0, 22, 22), 30, True); G.put('MAG_F', 'magazine', G.near((90, 22, 0), 6), 24); G.put('MAG_A', 'magazine', G.near((-108, 0, 0), 6), 24)
+    G.put('SENS_U', 'sensor', G.near((-46, 0, 70), 4)); G.put('SENS_F', 'sensor', G.near((206, 0, 22), 3)); G.put('SNARE', 'jammer', G.near((-90, 0, 26), 6), 10); G.put('DECOY', 'decoy', G.near((-130, 0, -26), 4), 10)
+    ring(G, four(174, 42, 30), {'L': (-200, 70, 0), 'R': (-200, -70, 0), 'U': (-226, 0, 32), 'D': (-226, 0, -32)})
+    for u, n in ((1, 'U'), (-1, 'D')):
+        for i, x in enumerate((110, 40, -110)): G.mount(f'TUR_{n}{i + 1}', 'turret', (x, 0, 39.6 * u), (0, 0, u), 5, 60)
+    pds(G, [((x, 46 * s, 0), (0, s, 0)) for s in (1, -1) for x in (150, 20, -90)] + [((-190, 0, 34 * u), (0, 0, u)) for u in (1, -1)], 20)
+    G.finish('wolfhound.ship', head('WOLFHOUND, 640 m battlecruiser. One heavy gun, six turrets and engines enough to choose its distance. Nobody folds space while it is near.', 'WOLFHOUND', 13, snare=120000, threat=1.9, gimbal=1, jerk=.04, slug_dmg=230, mass_k=1.2, hp_k=.5, sig=2, radius=330, tip=250, bow=318, reactor_w=1.1e10, cap_j=1.1e11, engine_n=3.2e9, rcs_n=3e8, heat_j=4.4e11, rad_w=1.5e10, eng_heat=4e9, locks=2, spin_dmg=1900, spin_spool=4, spin_dark=7, tur_j=6e9, muzzle=26, pivot=7, slew=9, ammo=1500, pd_dps=75, m_ammo=32, m_salvo=8, m_reload=20, phantom_n=2, phantom_t=40, phantom_cd=110, phantom_keep=.4, best_lo=18000, best_hi=60000))
+
+
+def hermit():
+    G = Grid('hermit', 12.); G.plate(lambda x, y, z: 14 if x > 4 else 30 if x > -132 else 20)
+    for s, n in ((1, 'L'), (-1, 'R')):
+        G.put('ENG_' + n, 'engine', lambda x, y, z: x < -204 and r2(y, z, 24 * s, 0) < 21, 10); G.put('RAD_' + n, 'radiator', lambda x, y, z: x < -146 and y * s > 48 and abs(z) < 8); G.put('FOUNDRY_' + n, 'foundry', lambda x, y, z: -118 < x < -14 and r2(y, z, 70 * s, 0) < 22, 10); G.put('CAP_' + n, 'capacitor', abox(-100, -64, 24 * s, 0, 14, 12), 6)
+        for k, u in (('U', 1), ('D', -1)): G.put(f'TANK_{n}{k}', 'tank', abox(-206, -138, 30 * s, 48 * u, 13, 10), 5)
+    for k, u in (('U', 1), ('D', -1)): G.put('ENG_' + k, 'engine', lambda x, y, z: x < -204 and r2(y, z, 0, 27 * u) < 12, 10)
+    G.put('CORE', 'core', abox(-64, -34, 0, 20, 14, 13), 24, True); G.put('REACTOR', 'reactor', abox(-196, -144, 0, 0, 18, 18), 22, True); G.put('MAG', 'magazine', G.near((-24, 0, -20), 5), 14); G.put('SENS_U', 'sensor', G.near((-60, 0, 90), 3)); G.put('SENS_F', 'sensor', G.near((246, 0, 56), 3)); G.put('DECOY', 'decoy', G.near((-126, 0, -46), 4), 8)
+    ring(G, four(230, 57, 57), {'L': (-146, 46, 0), 'R': (-146, -46, 0), 'U': (-178, 0, 44), 'D': (-178, 0, -44)}); G.mount('TUR_U', 'turret', (-108, 0, 56), (0, 0, 1), 5, 36); G.mount('TUR_D', 'turret', (-70, 0, -56), (0, 0, -1), 5, 36)
+    pds(G, [((248, 60 * a, 60 * b), (1, 0, 0)) for a in (1, -1) for b in (1, -1)] + [((x, 0, 56 * u), (0, 0, u)) for u, x in ((1, -12), (-1, -20))] + [((-128, 50 * s, 0), (0, s, 0)) for s in (1, -1)], 14)
+    G.finish('hermit.ship', head('HERMIT, 520 m repair ship. A dock that flies: what it can reach it welds together again, in the middle of a fight if it has to.', 'HERMIT', 12, mend=20000, threat=.9, gimbal=1, jerk=.04, slug_dmg=230, mass_k=.9, hp_k=.8, sig=1.7, radius=268, tip=200, bow=256, reactor_w=6.6e9, cap_j=7e10, engine_n=2.4e9, rcs_n=1.6e8, heat_j=3.2e11, rad_w=1.1e10, eng_heat=2.4e9, nano_k=.6, salvage=1.8, hold=90, phantom_n=1, phantom_t=30, phantom_cd=140, phantom_keep=.5, tur_j=5e9, muzzle=20, pivot=5.4, slew=9, ammo=500, pd_dps=75, m_ammo=0, m_salvo=0, best_lo=8000, best_hi=20000))
+
+
+def mammoth():
+    G = Grid('mammoth', 18.); G.plate(lambda x, y, z: 40 if x > 366 else 30 if x < -234 else 5)
+    for s, n in ((1, 'L'), (-1, 'R')):
+        G.put('ENG_' + n + 'U', 'engine', lambda x, y, z: x < -378 and r2(y, z, 36 * s, 24) < 32, 14); G.put('ENG_' + n + 'D', 'engine', lambda x, y, z: x < -378 and r2(y, z, 36 * s, -34) < 26, 14); G.put('RAD_' + n, 'radiator', lambda x, y, z: x < -284 and y * s > 100 and abs(z) < 12)
+        for k, u in (('U', 1), ('D', -1)): G.put(f'TANK_{n}{k}', 'tank', abox(-366, -262, 74 * s, 74 * u, 24, 24), 7)
+        G.put('CAP_' + n, 'capacitor', abox(-300, -250, 32 * s, -10, 18, 20), 6)
+    G.put('CORE', 'core', abox(-300, -254, 0, 45, 20, 20), 30, True); G.put('REACTOR', 'reactor', abox(-374, -304, 0, 0, 30, 28), 26, True); G.put('MAG', 'magazine', G.near((-262, 0, -40), 4), 16); G.put('SENS_U', 'sensor', G.near((-280, 0, 155), 3)); G.put('SENS_F', 'sensor', G.near((446, 0, 0), 4)); G.put('DECOY', 'decoy', G.near((-250, 0, -70), 3), 10)
+    ring(G, four(396, 62, 62), {'L': (-262, 86, 0), 'R': (-262, -86, 0), 'U': (-350, 0, 84), 'D': (-350, 0, -84)}); G.mount('TUR_U', 'turret', (412, 0, 60), (0, 0, 1), 4, 40); G.mount('TUR_D', 'turret', (-300, 0, -82), (0, 0, -1), 4, 40)
+    pds(G, [((384, 64 * s, 0), (0, s, 0)) for s in (1, -1)] + [((x, 108 * s, 0), (0, s, 0)) for s in (1, -1) for x in (182, -106)] + [((x, 0, 108 * u), (0, 0, u)) for u in (1, -1) for x in (110, -34)], 14)
+    G.finish('mammoth.ship', head('MAMMOTH, 900 m bulk freighter. Containers, more containers, and a town at the back. Harbours pay better for a whole load.', 'MAMMOTH', 18, bulk=1.05, threat=1., gimbal=1, jerk=.04, slug_dmg=240, mass_k=1., hp_k=.6, sig=2.4, radius=470, tip=380, bow=454, reactor_w=7e9, cap_j=9e10, engine_n=2.6e9, rcs_n=4e8, heat_j=5e11, rad_w=1.3e10, eng_heat=2.6e9, hold=480, phantom_n=1, phantom_t=30, phantom_cd=140, phantom_keep=.5, tur_j=5e9, muzzle=24, pivot=6.6, slew=8, ammo=600, pd_dps=80, m_ammo=0, m_salvo=0, best_lo=6000, best_hi=18000))
+
+
+for f in (sparrow, mule, ox, aegis, heron, wasp, magpie, badger, boar, porcupine, swift, moth, rhino, jackal, greyhound, wolfhound, hermit, mammoth):
     if not ONLY or f.__name__ in ONLY: f()

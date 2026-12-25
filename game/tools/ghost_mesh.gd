@@ -2,7 +2,7 @@ extends SceneTree
 ## Simple shapes of the two big hulls for see-through pictures of them (phantoms, the hologram on the bridge).
 ## godot --headless --path game/godot -s ../tools/ghost_mesh.gd
 func _init() -> void:
-	for q in [["titan", "Titan", 16000], ["spine", "Hull", 8000], ["dagger", "Dagger", 8000], ["longbow", "Longbow", 12600], ["quiver", "Quiver", 20000], ["sparrow", "Sparrow", 7000], ["mule", "Mule", 8000], ["ox", "Ox", 9000], ["aegis", "Aegis", 8000], ["heron", "Heron", 7000], ["wasp", "Wasp", 8000], ["magpie", "Magpie", 8000], ["badger", "Badger", 8000], ["boar", "Boar", 8000], ["porcupine", "Porcupine", 9000], ["swift", "Swift", 6000], ["moth", "Moth", 9000], ["rhino", "Rhino", 9000], ["jackal", "Jackal", 9000]]:
+	for q in [["titan", "Titan", 16000], ["spine", "Hull", 8000], ["dagger", "Dagger", 8000], ["longbow", "Longbow", 12600], ["quiver", "Quiver", 20000], ["sparrow", "Sparrow", 7000], ["mule", "Mule", 8000], ["ox", "Ox", 9000], ["aegis", "Aegis", 8000], ["heron", "Heron", 7000], ["wasp", "Wasp", 8000], ["magpie", "Magpie", 8000], ["badger", "Badger", 8000], ["boar", "Boar", 8000], ["porcupine", "Porcupine", 9000], ["swift", "Swift", 6000], ["moth", "Moth", 9000], ["rhino", "Rhino", 9000], ["jackal", "Jackal", 9000], ["greyhound", "Greyhound", 9000], ["wolfhound", "Wolfhound", 12000], ["hermit", "Hermit", 12000], ["mammoth", "Mammoth", 14000]]:
 		if not ResourceLoader.exists("res://models/%s.glb" % q[0]): continue          # the two escorts: put their glb there for the moment
 		var s: Node = load("res://models/%s.glb" % q[0]).instantiate(); var src: Mesh
 		for m in s.find_children("*", "MeshInstance3D", true, false): if String(m.name).trim_suffix("_001").trim_suffix(".001") == q[1]: src = m.mesh

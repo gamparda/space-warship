@@ -42,6 +42,7 @@ struct Spec {
     double puff = 0, purge = 0, tail = 0;                                                // a jump aside before a heavy shot; heat let out at once; the exhaust burns what comes from behind
     double ram = 0, prow = 3000, swerve = 0, sneak = 1;                                               // damage done by running into somebody at 1 km/s; what the bow takes itself; m/s2 its side nozzles give on the way in; how likely pirates notice us between places
     double ion = 0, spaced = 1, veil = 0, post = 1;                                       // J a turret hit takes out of the capacitor; share of a missile that gets through the outer box; how far its jammer covers friends; pay for the mail
+    double slip = 1, snare = 0, mend = 0, bulk = 1;                                        // time the drive needs to charge; how far round it nobody folds space; how far its foundries reach to friends; what a harbour pays for a whole load
     double power() const { return reactor_w + aux_w; }
     double* get(const std::string& k);
 };

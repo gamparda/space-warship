@@ -48,7 +48,7 @@ struct Player { Conn c; bool in = false, shown = false; std::string from; Clock:
 struct Server {
     World w; World* cur = &w; std::unique_ptr<Galaxy> galaxy; std::vector<std::unique_ptr<Voyage>> voyages; std::string saves, pass; int serial = 0; std::vector<std::shared_ptr<const Design>> designs; std::vector<std::string> designMsg; std::string web; int foe = 0; double fate = 1; bool solo = false; Refit refit; BigRefit big; Ups ups, common;
     static constexpr int REFIT = 4;                                              // classes: 0 cruiser as delivered, 1 titan, 2 destroyer, 3 sniper, then 4 + refit code
-    static constexpr int BIG = REFIT + Refit::COUNT, ALL = BIG + BigRefit::COUNT, KINDS = 19, MOST = ALL + KINDS - 4;    // and the refits of the 8 km ship after those
+    static constexpr int BIG = REFIT + Refit::COUNT, ALL = BIG + BigRefit::COUNT, KINDS = 23, MOST = ALL + KINDS - 4;    // and the refits of the 8 km ship after those
     static constexpr int CARRIER = ALL;                                          // the 1.5 km carrier: after everything else, so that no older number changes its meaning. Players ask for it as 4
     static bool isBig(int c) { return c == 1 || (c >= BIG && c < ALL); }
     static bool lone(int c) { return c == 2 || c == 3 || c >= CARRIER; }         // hulls that come in one kind only
@@ -57,7 +57,8 @@ struct Server {
     struct HullFor { const char *file, *name; int price, rank; double by; int bag; };      // what it costs, from which rank on, how dear its parts are, what is paid for shooting one down
     static constexpr HullFor HULLS[KINDS] = {{"", "순양함", 9500, 2, 1, 160}, {"titan", "전함", 70000, 5, 3, 2500}, {"destroyer", "구축함", 7500, 2, .8, 120}, {"sniper", "저격함", 14000, 3, 1.3, 220}, {"carrier", "항모", 32000, 4, 2, 700}, {"patrol", "초계정", 0, 0, .35, 80}, {"tug", "예인선", 1800, 0, .4, 60}, {"freighter", "화물선", 3200, 1, .5, 90}, {"frigate", "호위함", 4200, 1, .6, 140}, {"survey", "탐사선", 3400, 1, .5, 70}, {"interceptor", "요격함", 5400, 2, .75, 170},
         {"smuggler", "밀수선", 3900, 1, .5, 110}, {"gunboat", "포함", 7000, 2, .8, 160}, {"ram", "충각함", 6200, 2, .75, 150}, {"missile", "미사일함", 11000, 3, 1.1, 200},
-        {"courier", "전령선", 2900, 1, .4, 70}, {"jammer", "전자전함", 8600, 2, .9, 170}, {"armored", "장갑순양함", 13500, 3, 1.2, 240}, {"privateer", "사략선", 8200, 2, .85, 180}};
+        {"courier", "전령선", 2900, 1, .4, 70}, {"jammer", "전자전함", 8600, 2, .9, 170}, {"armored", "장갑순양함", 13500, 3, 1.2, 240}, {"privateer", "사략선", 8200, 2, .85, 180},
+        {"greyhound", "고속순양함", 12000, 3, 1.15, 230}, {"wolfhound", "전투순양함", 24000, 4, 1.8, 480}, {"hermit", "공작함", 15000, 3, 1.2, 260}, {"mammoth", "대형 화물선", 16000, 3, 1.3, 260}};
     std::string called(int c, const std::string& n) const { return std::string(HULLS[kindOf(c)].name) + " " + n; }
     int bigClass(int code) { if (code < 0 || code >= BigRefit::COUNT) return 1; int c = BIG + code; if (!designs[c]) { designs[c] = big.make(code); makeDesign(c); } return c; }
     std::vector<std::unique_ptr<Player>> ps; Sock ls = INVALID_SOCKET; int bots = 1, port = 8080; bool lan = false;
@@ -227,7 +228,7 @@ struct Server {
         }
         p.c.text(b + "]}");
     }
-    Price priceFor(const Player& p, int sys, int site, int g, double t) const { Price q = priceOf(sys, site, g, t); if (p.tale.told(2)) q.sell = std::max(q.sell, std::min(q.buy - 1, int(q.sell * 1.04 + .5))); return q; }      // Captain Oh has put in a word
+    Price priceFor(const Player& p, int sys, int site, int g, double t) const { Price q = priceOf(sys, site, g, t); if (double b = yours(p, p.cls)->spec.bulk; b > 1) q.sell = std::max(q.sell, std::min(q.buy - 1, int(q.sell * b + .5))); if (p.tale.told(2)) q.sell = std::max(q.sell, std::min(q.buy - 1, int(q.sell * 1.04 + .5))); return q; }      // Captain Oh has put in a word
     bool deal(Player& p, Ship& s, const std::string& op, std::istringstream& in) {
         auto no = [&](const char* w) { p.c.text(std::string("{\"t\":\"no\",\"k\":\"") + op + "\",\"w\":\"" + w + "\"}"); return true; };
         Voyage& v = *p.v; int h = v.harbour(); if (h < 0 || v.foes() || s.busy) return no("nowhere"); if (op == "market") { market(p); return true; }

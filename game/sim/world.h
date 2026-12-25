@@ -88,7 +88,7 @@ struct Ship {
     // what a broken part does next
     double fuse = 0, ventT = 0; int fuseM = -1, ventM = -1;
     // nano foundry
-    double matter = 1, growT = 0; int grown = 0, eating = -1;
+    double matter = 1, growT = 0; int grown = 0, eating = -1, helped = -1;
     // phantom fleet
     int phantomOf = -1; double phantomCd = 0, ttl = 0, ttl0 = 75; bool phantomReq = false; V3 drift;
     // first officer (officer.cpp)

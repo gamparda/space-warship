@@ -194,3 +194,5 @@ from fleet2 import FLEET2
 FLEET += FLEET2          # four more, and the frontier yard
 from fleet3 import FLEET3
 FLEET += FLEET3          # two that take ships whole, one that stays whole, and the post
+from fleet4 import FLEET4
+FLEET += FLEET4          # the big ones

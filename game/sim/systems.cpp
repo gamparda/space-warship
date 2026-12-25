@@ -382,6 +382,10 @@ void World::bend(Slug& g) {
 // ------------------------------------------------------------------ nano foundry
 void World::grow(Ship& s) {
     s.eating = -1;
+    if (s.spec().mend > 0 && s.team && tick % 30 == 0 && !s.hot && s.blackout <= 0 && s.matter > 0 && s.hull.efficiency(Mod::Foundry) > 0) for (auto& o : ships) if (o->id != s.id && o->team == s.team && o->real() && o->alive && len(o->pos - s.pos) < s.spec().mend) {      // a dock that flies: friends within reach
+        double e = s.hull.efficiency(Mod::Foundry); int gone = 0; for (size_t i = 0; i < o->hull.hp.size(); i++) gone += o->hull.hp[i] <= 0 && o->hull.d->type[i] != Mod::Empty; int n = std::min(gone, int(std::ceil(6 * e)));
+        if (gone && s.draw(.15 * s.spec().reactor_w * .5)) { mend(*o, n, .02 * e); s.matter = std::max(0., s.matter - n / 1800.); s.heat += .001 * s.spec().heat_j; s.helped = o->id; break; }
+    }
     Hull& h = s.hull; const Design& D = *h.d; double eff = h.efficiency(Mod::Foundry); bool cells = false;
     if (eff <= 0) {                                                             // cut off from the reactors: internal cells still feed one line, wiring first
         for (size_t k = 0; k < h.mods.size(); k++) if (D.modules[k].type == Mod::Foundry && h.mods[k].eff > 0) { eff = .3; cells = true; break; }

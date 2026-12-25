@@ -101,8 +101,8 @@ func _around(dt: float) -> void:            ## where in the universe we are, and
 	var d: Vector3 = space.shine_dir; fill.look_at_from_position(d * 10, Vector3.ZERO, Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT); var c: Color = space.shine; var e := maxf(c.r, maxf(c.g, c.b)); fill.light_energy = .17 + e; fill.light_color = Color(.52, .69, 1).lerp(c / maxf(e, 1e-3), clampf(e * 6, 0, 1))
 
 func set_size(c: int) -> void:              ## everything that depends on how big our ship is
-	U = [1., 15., .62, 2.2, 4.6, .45, .55, .95, .7, .82, .58, .48, .7, .6, .9, .36, .95, 1.05, .8][c]; fx.U = U; dist = 520. * U * (1.25 if c == 1 else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c != 1 else .12; sun.shadow_normal_bias = 1.5 if c != 1 else 2.5
-	env.ssao_radius = [5., 60., 3.5, 11., 20., 2.8, 3.2, 4.8, 3.6, 4.2, 3.2, 3., 3.6, 3.3, 4.3, 2.5, 4.8, 5.2, 4.][c]; cam.near = [2., 12., 1.5, 3., 4., 1.2, 1.4, 1.9, 1.6, 1.7, 1.4, 1.3, 1.6, 1.4, 1.7, 1.1, 1.9, 2., 1.6][c]
+	U = [1., 15., .62, 2.2, 4.6, .45, .55, .95, .7, .82, .58, .48, .7, .6, .9, .36, .95, 1.05, .8, 1.05, 2., 1.7, 2.8][c]; fx.U = U; dist = 520. * U * (1.25 if c == 1 else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c != 1 else .12; sun.shadow_normal_bias = 1.5 if c != 1 else 2.5
+	env.ssao_radius = [5., 60., 3.5, 11., 20., 2.8, 3.2, 4.8, 3.6, 4.2, 3.2, 3., 3.6, 3.3, 4.3, 2.5, 4.8, 5.2, 4., 5., 10., 8.5, 14.][c]; cam.near = [2., 12., 1.5, 3., 4., 1.2, 1.4, 1.9, 1.6, 1.7, 1.4, 1.3, 1.6, 1.4, 1.7, 1.1, 1.9, 2., 1.6, 2., 2.8, 2.6, 3.4][c]
 
 func play(host: String, who: String, spawn: bool, bots := 1, port := 8080, c := 0, foe := "spine", opt := [0, 0, 0, 0], trip := "") -> void: net.start(host, who, spawn, bots, port, c, foe, opt if c < 2 and opt.size() == (8 if c == 1 else 4) else [], trip)
 
@@ -124,11 +124,15 @@ func say(t: String, c := Color(.8, .88, .92)) -> void:
 	logs.append([t, c, Net.now(), t, 1])
 	if logs.size() > 9: logs.pop_front()
 
+## the ship on the refit page: in the gap between the list and the numbers, however small the window is
+func _beside(f: Vector3) -> void:
+	var d := hud.dock; var w: float = d.size.x; var a: float = d.col.position.x + d.col.size.x + 50.; var b := w - 430.; var gap := maxf(b - a, 200.); var far: float = 430. * (27. if U > 4 else U); var k := 2. * tan(deg_to_rad(cam.fov) * .5) * w / maxf(1., d.size.y); far = maxf(far, ShipView.LEN[clampi(d.kind, 0, ShipView.LEN.size() - 1)] * 1.12 * w / (gap * k))
+	cam.look_at_from_position(-f * far, Vector3(0, -22, 0) * U); cam.position -= cam.basis.x * ((a + b) * .5 / w - .5) * k * far
 func _process(dt: float) -> void:
 	Gfx.watch(self, dt); mouse(); frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
 	st = net.state() if started else {}; _around(dt)
 	if st.is_empty():
-		title_k = lerpf(title_k, 1. if hud.page and hud.menu.visible else 0., 1 - exp(-dt * 3.)); title_c = lerpf(title_c, 1. if hud.page == "함선" and hud.menu.visible else 0., 1 - exp(-dt * 2.)); yaw = -.95 + sin(Net.now() * .05) * .25 - .28 * title_c; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * (lerpf(110., 235., title_k) - 60. * title_c) * U * 1.25; cam.look_at_from_position(-f0 * lerpf(400., 330., title_c) * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); cam.look_at_from_position(-f0 * 430 * (27. if U > 4 else U), Vector3(0, -22, 0) * U); for v in title: if v and v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
+		title_k = lerpf(title_k, 1. if hud.page and hud.menu.visible else 0., 1 - exp(-dt * 3.)); title_c = lerpf(title_c, 1. if hud.page == "함선" and hud.menu.visible else 0., 1 - exp(-dt * 2.)); yaw = -.95 + sin(Net.now() * .05) * .25 - .28 * title_c; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * (lerpf(110., 235., title_k) - 60. * title_c) * U * 1.25; cam.look_at_from_position(-f0 * lerpf(400., 330., title_c) * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); _beside(f0); for v in title: if v and v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
 		zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED; return
 	var m: Dictionary = st.me; var live := {}; if st.has("nav") and (st.nav.md == 2 or st.nav.md == 4): m.thr = float(st.nav.get("ge", 1.)) if st.nav.md == 2 else 1.
 	if int(m.i) != my_id:
@@ -387,7 +391,7 @@ func _event(e: Dictionary) -> void:
 			var s: ShipView = ships.get(e.f)
 			if s:
 				var r := s.fire(e.m)
-				var z := 11. if s.big else [1., 1., .6, 1.5, 3., .5, .55, .7, .7, .55, .5, .5, .7, .6, .6, .35, .65, .9, .65][s.kind] as float
+				var z := 11. if s.big else [1., 1., .6, 1.5, 3., .5, .55, .7, .7, .55, .5, .5, .7, .6, .6, .35, .65, .9, .65, .8, 1.4, 1.2, 1.8][s.kind] as float
 				if r.size(): fx.shot(r[0], r[1], s.get_meta("vel"), z)
 				if from_me: inside.muzzle = minf(6, inside.muzzle + 2.5); sfx.play("gun", -5 if not s.big else 0, randf_range(.92, 1.08) * (.55 if s.big else 1.)); shake += .05
 		"launch":
@@ -571,7 +575,7 @@ var slow := false; var was_roam := false; var was_b := Vector3.RIGHT; var retro_
 func _retro(dt: float, m: Dictionary) -> void:       ## the forward nozzles: four short flames beside the bow
 	var r: float = m.get("ret", 0.); if st.has("nav") and int(st.nav.md) == 2 and m.get("brk", 0): r = 1.
 	retro_t -= dt; if r < .05 or retro_t > 0 or inside.on or not ships.has(my_id): return
-	retro_t = .07; var v: Node3D = ships[my_id]; var x: float = 3300. if v.big else [128., 0., 66., 236., 650., 40., 50., 112., 76., 116., 62., 47., 62., 40., 97., 31., 84., 112., 58.][v.kind]; var w: float = 11. * U if v.big else [17., 0., 8., 52., 46., 6., 10., 20., 11., 8., 6., 6., 22., 17., 23., 3., 14., 25., 16.][v.kind]
+	retro_t = .07; var v: Node3D = ships[my_id]; var x: float = 3300. if v.big else [128., 0., 66., 236., 650., 40., 50., 112., 76., 116., 62., 47., 62., 40., 97., 31., 84., 112., 58., 108., 174., 230., 396.][v.kind]; var w: float = 11. * U if v.big else [17., 0., 8., 52., 46., 6., 10., 20., 11., 8., 6., 6., 22., 17., 23., 3., 14., 25., 16., 33., 44., 60., 66.][v.kind]
 	for a in 4: var q := Vector3(0, cos(a * PI / 2 + PI / 4), sin(a * PI / 2 + PI / 4)); fx.jet(Vector3(x, 0, 0) + q * w, Vector3(1, 0, 0) + q * .35, (60. + 60. * r) * U, 9. * U, .16, Color(.55, .78, 1., .9 * r), v)
 
 func _overlook(b: Vector3) -> void:                   ## off round a planet: look ahead, but with the planet in the picture

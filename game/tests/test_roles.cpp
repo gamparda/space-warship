@@ -32,9 +32,16 @@ int main(int c, char** v) {
         }
         CHECK(1 - left[0] < .75 * (1 - left[1]), "cells lost to a missile ship: %.1f%%, without the box %.1f%%", 100 * (1 - left[0]), 100 * (1 - left[1]));
     }
+    {   // a dock that flies: the same broken friend, near it and out of its reach
+        int left[3]; for (int k = 0; k < 3; k++) {
+            World w(4); int f = w.spawn("f", L("destroyer"), {}, {1, 0, 0}), h = w.spawn("h", L("hermit"), {k == 1 ? 6e4 : 6e3, 0, 0}, {0, 1, 0}); w.find(f)->team = 2; w.find(h)->team = k == 2 ? 1 : 2; w.find(h)->in.weaponsFree = w.find(f)->in.weaponsFree = false; for (int i = 0; i < 40; i++) w.rip(*w.find(f), 300);
+            auto gone = [&] { Ship& s = *w.find(f); int n = 0; for (size_t i = 0; i < s.hull.hp.size(); i++) n += s.hull.d->type[i] != Mod::Empty && s.hull.hp[i] <= 0; return n; }; int was = gone(); for (int i = 0; i < 60 * 60; i++) w.step(); left[k] = was - gone(); if (!k) CHECK(was > 20, "%d cells gone", was);
+        }
+        CHECK(left[0] > 20 && left[1] <= 0 && left[2] <= 0, "in a minute the repair ship puts back %d of a friend, %d from too far off, %d of an enemy", left[0], left[1], left[2]);
+    }
     {   // each has a node nobody else has
-        Ups U = Ups::load(dir + "/common.ups"); struct { const char *hull, *key; } Q[] = {{"privateer", "Gj"}, {"jammer", "Ej"}, {"armored", "Dj"}, {"courier", "Hj"}};
-        for (auto& q : Q) { int n = 0; for (auto h : {"privateer", "jammer", "armored", "courier", "gunboat", "missile", "patrol", "survey"}) n += U.suits(*L(h), U.find(q.key)); CHECK(n == 1 && U.suits(*L(q.hull), U.find(q.key)), "%s: %s", q.hull, q.key); }
+        Ups U = Ups::load(dir + "/common.ups"); struct { const char *hull, *key; } Q[] = {{"privateer", "Gj"}, {"jammer", "Ej"}, {"armored", "Dj"}, {"courier", "Hj"}, {"greyhound", "Mk"}, {"wolfhound", "Ek"}, {"hermit", "Dk"}, {"mammoth", "Hk"}};
+        for (auto& q : Q) { int n = 0; for (auto h : {"privateer", "jammer", "armored", "courier", "gunboat", "missile", "patrol", "survey", "greyhound", "wolfhound", "hermit", "mammoth", "tug", "freighter"}) n += U.suits(*L(h), U.find(q.key)); CHECK(n == 1 && U.suits(*L(q.hull), U.find(q.key)), "%s: %s", q.hull, q.key); }
         CHECK(L("courier")->spec.fold_k < .5 * L("survey")->spec.fold_k, "the courier folds softer than the survey ship"); CHECK(L("courier")->spec.post > 1, "and is paid more for the mail");
     }
     printf(bad ? "%d FAILED\n" : "PASSED\n", bad); return bad != 0;

@@ -31,7 +31,7 @@ public:
     double altitude(int& body) const { return altitude(origin, body); }
     double altitude(V3 at, int& body) const;                                     // over the nearest body, by its size
     bool pinned() const;                                                         // somebody close has a firing solution on us
-    int foes(double within = 3e5) const;
+    int foes(double within = 3e5) const; bool snared(const Ship& s) const;      // snared: an enemy that keeps space from folding is near
     int harbour() const;                                                         // index of a harbour in reach, or -1
     bool dock(int ship);                                                         // made good as new
     std::string berth(int ship, bool now);                                       // the pilot brings the ship alongside, or at once; empty, or why not

@@ -161,7 +161,7 @@ func run() -> void:
 			for w in LetterUI.TALE: for c in 5: for l in ([LetterUI.TALE[w].L[c]] if LetterUI.TALE[w].L[c][0] is String else LetterUI.TALE[w].L[c]): check(l.size() == 2 and l[0].length() < 60 and l[1].length() < 120, "tale %d.%d fits: %d, %d" % [w, c, l[0].length(), l[1].length()])
 		"trees":                     # the branches only one hull has (a save with both hulls: rich)
 			var Y: YardUI = main.hud.yard; await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); await until(func(): return main.hud.berthb.visible, 3.); await click(main.hud.berthb.get_global_rect().get_center()); await wait(.6)
-			for q in [[13, "Bb", "B"], [11, "Hd", "Hc"], [15, "Hj", "H"], [16, "Ej", "Ea"], [17, "Dj", "Da"], [18, "Gj", "Ga"]]:
+			for q in [[13, "Bb", "B"], [11, "Hd", "Hc"], [15, "Hj", "H"], [16, "Ej", "Ea"], [17, "Dj", "Da"], [18, "Gj", "Ga"], [19, "Mk", "Ma"], [20, "Ek", "Ea"], [21, "Dk", "Da"], [22, "Hk", "H"]]:
 				main.net.send("hull %d" % q[0]); check(await until(func(): return int(Y.data.k) == q[0] and Y.node.has(q[1]), 4.), "hull %d has %s" % [q[0], q[1]]); await wait(.8); var p: Vector2 = Y.o + Vector2(Y.node[q[1]][0], Y.node[q[1]][1]) * Y.k
 				if Gfx.touch: await click(p)
 				else: await hover(p)

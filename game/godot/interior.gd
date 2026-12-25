@@ -3,7 +3,7 @@ class_name Interior extends Node
 ## so what the crew sees through the glass is the real fight from the real place on the hull. Lamps, screens and the core follow the ship's state.
 const ROOMS := ["bridge", "reactor"]
 ## which plan a kind of ship has (ship/deck_plan.py, ship/plan_ca.py, plan_dd.py, plan_sn.py, plan_cv.py). "": the big one, whose bridge and reactor hall are built here; elsewhere they are rooms like the others, in decks.gd
-const PLANS := {0: "_ca", 2: "_dd", 3: "_sn", 4: "_cv", 5: "_dd", 6: "_dd", 7: "_ca", 8: "_dd", 9: "_ca", 10: "_dd", 11: "_dd", 12: "_dd", 13: "_dd", 14: "_ca", 15: "_dd", 16: "_ca", 17: "_ca", 18: "_dd"}; var plan := ""; var halls: Array = ROOMS; var core := Vector3.ZERO
+const PLANS := {0: "_ca", 2: "_dd", 3: "_sn", 4: "_cv", 5: "_dd", 6: "_dd", 7: "_ca", 8: "_dd", 9: "_ca", 10: "_dd", 11: "_dd", 12: "_dd", 13: "_dd", 14: "_ca", 15: "_dd", 16: "_ca", 17: "_ca", 18: "_dd", 19: "_ca", 20: "_sn", 21: "_cv", 22: "_cv"}; var plan := ""; var halls: Array = ROOMS; var core := Vector3.ZERO
 const Wreck := preload("res://wreck.gd"); var wreck: Node3D; const Wc := preload("res://wc.gd"); var wc: Node3D; var decks: Decks; var hurt := 0.; var alarm := false; var pmat: ShaderMaterial; var words := ""; var words_t := 0.; var stand := EYE
 const GLASS := ["bridge", "captain", "astronomy", "dome", "airlock", "wc5", "bridge_dd", "bridge_ca", "bridge_sn"]          ## from here one sees out
 const EYE := 1.66; const SIT := 1.20; const FOV := 68.
@@ -91,7 +91,7 @@ func _build() -> void:
 	sm = ShaderMaterial.new(); sm.shader = load("res://shaders/screen.gdshader"); em = sm.duplicate(); sm.set_shader_parameter("tex", pvp.get_texture()); em.set_shader_parameter("tex", main.zoom.get_texture())
 	for r in halls: for q in A[r].screens: shows.append([screen(q, vp), r])
 	# the plot over the table
-	holo = Node3D.new(); holo.position = holo_at; holo.scale = Vector3.ONE * holo_k; holo.rotation.z = -.16; vp.add_child(holo); own = ShipView.holo(main.net.kind(int(main.st.me.c)), Color(.25, .7, 1, .55)); own.scale = Vector3.ONE * (.62 / ShipView.LEN[main.net.kind(int(main.st.me.c))]); own.material_override = ShipView.mats.holo.duplicate(); own.material_override.set_shader_parameter("pitch", [10., 260., 6., 23., 48., 3.6, 5., 9.3, 6.6, 8., 5.3, 4.3, 6.6, 5.6, 8.6, 3., 9.3, 10.6, 7.6][main.net.kind(int(main.st.me.c))]); holo.add_child(own)
+	holo = Node3D.new(); holo.position = holo_at; holo.scale = Vector3.ONE * holo_k; holo.rotation.z = -.16; vp.add_child(holo); own = ShipView.holo(main.net.kind(int(main.st.me.c)), Color(.25, .7, 1, .55)); own.scale = Vector3.ONE * (.62 / ShipView.LEN[main.net.kind(int(main.st.me.c))]); own.material_override = ShipView.mats.holo.duplicate(); own.material_override.set_shader_parameter("pitch", [10., 260., 6., 23., 48., 3.6, 5., 9.3, 6.6, 8., 5.3, 4.3, 6.6, 5.6, 8.6, 3., 9.3, 10.6, 7.6, 10.3, 21., 17., 30.][main.net.kind(int(main.st.me.c))]); holo.add_child(own)
 	var lm := StandardMaterial3D.new(); lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; lm.vertex_color_use_as_albedo = true; lm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; lm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; lm.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var li := MeshInstance3D.new(); li.mesh = lines; li.material_override = lm; holo.add_child(li); var sp := SphereMesh.new(); sp.radius = 1.; sp.height = 2.; sp.radial_segments = 8; sp.rings = 4; dots.transform_format = MultiMesh.TRANSFORM_3D; dots.use_colors = true; dots.mesh = sp; dots.instance_count = 220; dots.visible_instance_count = 0; var di := MultiMeshInstance3D.new(); di.multimesh = dots; di.material_override = lm; di.custom_aabb = AABB(Vector3(-2, -2, -2), Vector3(4, 4, 4)); holo.add_child(di)
 	for r in halls:
@@ -148,7 +148,7 @@ func _catch(dark: bool, fl: float, cv: float) -> void:                ## what sh
 	for p in probes: p.intensity = clampf((white * fl if absf(p.position.x + 54.) > 1. or p.position.z != 0 else cv * .6 + white * .4) / maxf(caught, .3) + .02, .02, 1.3)
 func leave() -> void:
 	if not on: return
-	map.close(); main.xo_inside(false); on = false; layer.visible = false; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED; main.hud.set_inside(false); main.mouse(); Gfx.apply(main); hum.stop(); hum2.stop(); main.get_viewport().disable_3d = false; main.cam.near = [2., 12., 1.5, 3., 4., 1.2, 1.4, 1.9, 1.6, 1.7, 1.4, 1.3, 1.6, 1.4, 1.7, 1.1, 1.9, 2., 1.6][main.net.kind(int(main.st.me.c))]; main.sfx.play("door", -4, 1.2)
+	map.close(); main.xo_inside(false); on = false; layer.visible = false; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; pvp.render_target_update_mode = SubViewport.UPDATE_DISABLED; main.hud.set_inside(false); main.mouse(); Gfx.apply(main); hum.stop(); hum2.stop(); main.get_viewport().disable_3d = false; main.cam.near = [2., 12., 1.5, 3., 4., 1.2, 1.4, 1.9, 1.6, 1.7, 1.4, 1.3, 1.6, 1.4, 1.7, 1.1, 1.9, 2., 1.6, 2., 2.8, 2.6, 3.4][main.net.kind(int(main.st.me.c))]; main.sfx.play("door", -4, 1.2)
 	if away(): main.net.send("exit"); main.ashore.call_deferred(self)
 
 func _over_there() -> void:                                          ## through the holes and windows of a dead ship one sees what is round her, not round us
@@ -158,12 +158,12 @@ func _eye_on_hull() -> Vector3:                                       ## a spot 
 	var v: ShipView = main.ships[main.my_id]; var tops := {}; var hw := maxf(60. if v.big else 6., v.C * .6)
 	for i in v.tab.base.size():
 		if v.tab.base[i] > 0: var c := v.cell_pos(i); if absf(c.z) < hw: tops[roundi(c.x / v.C)] = maxf(tops.get(roundi(c.x / v.C), -1e9), c.y)
-	var x := roundi([25., 2600., -8., 112., 380., 8., 30., 84., 10., 60., 10., 10., 30., 10., 60., 20., 60., 40., 20.][v.kind] / v.C); var bow: int = tops.keys().max(); var L := []; for k in range(x, bow + 1): if tops.has(k): L.append(tops[k])
+	var x := roundi([25., 2600., -8., 112., 380., 8., 30., 84., 10., 60., 10., 10., 30., 10., 60., 20., 60., 40., 20., 60., -34., -34., -250.][v.kind] / v.C); var bow: int = tops.keys().max(); var L := []; for k in range(x, bow + 1): if tops.has(k): L.append(tops[k])
 	L.sort(); var deck: float = L[L.size() / 2]                         # the usual height of the deck ahead; stand behind it, clear of towers
 	if v.big: deck = maxf(tops.get(x, deck), tops.get(x + 1, deck))        # right behind the second battery, looking up at it
 	else:
 		while x < bow and tops.get(x, 1e9) > deck: x += 1
-	return Vector3(x * v.C, deck + v.C * .5 + [3.5, -24., 2.5, 18., 22., 1.6, 2.2, 3.5, 2.6, 2.4, 1.8, 2., 2.6, 2.2, 2.8, 1.3, 3., 3.8, 2.6][v.kind], 0)
+	return Vector3(x * v.C, deck + v.C * .5 + [3.5, -24., 2.5, 18., 22., 1.6, 2.2, 3.5, 2.6, 2.4, 1.8, 2., 2.6, 2.2, 2.8, 1.3, 3., 3.8, 2.6, 3., 7., 6., 9.][v.kind], 0)
 
 func input(e: InputEvent) -> bool:                                    ## true: handled here
 	if not on: return false

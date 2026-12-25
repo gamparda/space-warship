@@ -19,7 +19,7 @@ double* Spec::get(const std::string& k) {
 #define P(x) if (k == #x) return &x;
     P(reactor_w) P(cap_j) P(engine_n) P(rcs_n) P(radar_w) P(tur_j) P(tur_w) P(slug_v) P(slug_kg) P(slug_dmg) P(slug_kind) P(slew) P(el_min) P(el_max) P(pivot) P(muzzle) P(ammo)
     P(radar_k) P(tough) P(tank_k) P(retro_k) P(drift) P(pd_torp) P(dark_guns) P(flak) P(slope) P(share) P(ghost_hot) P(pierce) P(turnback) P(torp_cold) P(torp_decoy) P(aux_throw) P(puff) P(purge) P(tail) P(salvage) P(hold) P(survey) P(fold_k) P(threat)
-    P(ion) P(spaced) P(veil) P(post) P(ram) P(prow) P(swerve) P(sneak) P(dash) P(dash_t) P(dash_cd) P(scope) P(gimbal) P(jerk) P(locks) P(warp) P(role) P(over) P(torp_dmg) P(torp_hp) P(torp_reload) P(torp_r) P(field_heat) P(nano_k) P(field_torp) P(field_w) P(lock_k) P(jam_r) P(spin_v) P(spin_kg) P(spin_dmg) P(spin_spool) P(spin_dark) P(steer) P(bow) P(radius) P(tip) P(mass_k) P(hp_k) P(sig) P(heat_j) P(rad_w) P(eng_heat)
+    P(slip) P(snare) P(mend) P(bulk) P(ion) P(spaced) P(veil) P(post) P(ram) P(prow) P(swerve) P(sneak) P(dash) P(dash_t) P(dash_cd) P(scope) P(gimbal) P(jerk) P(locks) P(warp) P(role) P(over) P(torp_dmg) P(torp_hp) P(torp_reload) P(torp_r) P(field_heat) P(nano_k) P(field_torp) P(field_w) P(lock_k) P(jam_r) P(spin_v) P(spin_kg) P(spin_dmg) P(spin_spool) P(spin_dark) P(steer) P(bow) P(radius) P(tip) P(mass_k) P(hp_k) P(sig) P(heat_j) P(rad_w) P(eng_heat)
     P(m_salvo) P(m_ammo) P(m_reload) P(m_dmg) P(pd_range) P(pd_dps) P(pd_w) P(field_r) P(field_auto) P(phantom_n) P(phantom_t) P(phantom_cd) P(phantom_keep) P(craft) P(craft_t) P(craft_dmg) P(bay_y) P(bay_z) P(aux_w) P(plate) P(vent) P(best_lo) P(best_hi)
 #undef P
     return nullptr;
