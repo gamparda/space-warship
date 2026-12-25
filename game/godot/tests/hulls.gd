@@ -38,7 +38,7 @@ func _ready() -> void:
 	print("HULLS PASSED" if bad == 0 else "HULLS %d FAILED" % bad); get_tree().quit(bad)
 func run_down(port: int, n: String) -> void:          ## the ram, flown by hand, against a cruiser
 	main.hud.menu.visible = false; main.play("127.0.0.1", "시험", true, 1, port, 13, "cruiser", main.hud.gear()); var hit := []
-	main.net.event.connect(func(e): if e.t == "hit" and int(e.get("sp", 0)) == 5: hit.append(e))
+	main.net.event.connect(func(e): if e.y == "hit" and int(e.get("sp", 0)) == 5 and e.f == main.net.me: hit.append(e))
 	check(await until(func(): return main.st.size() and main.st.trk.size() and main.ships.size(), 15.), "in battle"); main.net.send("radar 1"); main.net.send("free 1")
 	await until(func(): return main.st.trk.any(func(t): return t.l >= 2), 20.); var big := -1; var far := 0.; var t0 := Time.get_ticks_msec(); var shot := false
 	while hit.is_empty() and main.st.me.alive and Time.get_ticks_msec() - t0 < 150000:
