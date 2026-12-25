@@ -60,7 +60,8 @@ int main(int c, char** v) {
     for (int i = 5; i < c && mode != "ships"; i++) { std::string s = v[i]; size_t d = s.find('.'), e = s.find('='); rf.option[std::string("KDES").find(s[0])][s[1] - '0'] += "param " + s.substr(d + 1, e - d - 1) + " " + s.substr(e + 1) + "\n"; }
     std::vector<P> D(256); for (int i = 0; i < 256; i++) D[i] = rf.make(i);
     if (mode == "fleet" || mode == "fleetkit" || mode == "fleetnode") {                                  // every hull against every other one (both with TEAM ships); or with all it can buy against itself bare
-        static const char* F[] = {"spine", "destroyer", "sniper", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile"}; std::vector<P> H; for (auto f : F) H.push_back(std::string(f) == "spine" ? D[0] : Design::load(dir + "/" + f + ".ship"));
+        static const char* F[] = {"spine", "destroyer", "sniper", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer"}; std::vector<P> H; for (auto f : F) H.push_back(std::string(f) == "spine" ? D[0] : Design::load(dir + "/" + f + ".ship"));
+        if (N == 0) { for (size_t x = 0; x < H.size(); x++) { Hull h(H[x]); const Spec& S = H[x]->spec; int e = 0; for (auto& m : H[x]->modules) e += m.type == Mod::Engine; printf("%12s %7.0f t  %5.1f g  %d cells\n", F[x], h.mass / 1000, S.engine_n * e / h.mass / 9.81, H[x]->count()); } return 0; }
         size_t size = getenv("TEAM") ? atoi(getenv("TEAM")) : 1; Ups U = Ups::load(dir + "/common.ups"), C = Ups::load(dir + "/cruiser.ups"); if (mode == "fleet") { printf("%12s", ""); for (auto f : F) printf("%7.6s", f); puts(""); }
         if (mode == "fleetnode") {                                                // hull ROW: every node alone, all its levels, against the same hull bare
             size_t x = atoi(getenv("ROW")); auto& u = x ? U : C; std::string only = getenv("KEY") ? std::string(",") + getenv("KEY") + "," : "";
@@ -72,7 +73,7 @@ int main(int c, char** v) {
             return 0;
         }
         for (size_t x = 0; x < H.size(); x++) {
-            if (getenv("ROW") && int(x) < atoi(getenv("ROW"))) continue;          // only from this one on
+            if (getenv("ROW") && int(x) < atoi(getenv("ROW"))) continue; if (getenv("ONE") && int(x) != atoi(getenv("ONE"))) continue;          // only from this one on
             printf("%12s", F[x]); double all = 0;
             for (size_t y = 0; y < H.size(); y++) {
                 if (mode == "fleetkit" && y > 2) break;

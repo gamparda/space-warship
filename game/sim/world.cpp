@@ -110,7 +110,7 @@ void World::sense(Ship& s) {
     if (!s.real()) return;
     assign(s);
     double eff = (s.blackout > 0 && s.spec().dark_guns <= 0) || !s.alive ? 0 : s.hull.efficiency(Mod::Sensor) * s.fit(FSensor, .5) * (s.blackout > 0 ? .4 : 1);
-    bool radarOn = s.in.radar && eff > 0;
+    bool radarOn = s.in.radar && eff > 0; std::vector<Ship*> veils; for (auto& q : ships) if (q->in.jam && q->real() && q->alive && q->team && q->team != s.team && q->spec().veil > 0) veils.push_back(q.get());
     for (auto& up : ships) {
         Ship& o = *up;
         if (o.id == s.id || o.phantomOf == s.id) continue;
@@ -126,7 +126,7 @@ void World::sense(Ship& s) {
         bool ir = eff > 0 && dist < IR_R * std::sqrt(sig) * s.spec().radar_k;
         bool esm = eff > 0 && o.alive && o.in.radar && o.blackout <= 0 && o.hull.efficiency(Mod::Sensor) > 0 && dist < ESM_R;
         bool noise = o.in.jam && o.real();                                       // a jammer tells everybody where it is, and nobody what it is doing
-        double jam = noise && dist < o.spec().jam_r && dist > .16 * o.spec().jam_r ? o.hull.efficiency(Mod::Jammer) : 0; if (jam > 0 && s.in.oracle) jam *= .4;
+        double jam = noise && dist < o.spec().jam_r && dist > .16 * o.spec().jam_r ? o.hull.efficiency(Mod::Jammer) : 0; for (auto* q : veils) if (q != &o && q->team == o.team && len(q->pos - o.pos) < q->spec().veil && dist > .16 * q->spec().veil) jam = std::max(jam, q->hull.efficiency(Mod::Jammer)); if (jam > 0 && s.in.oracle) jam *= .4;
         esm |= noise && eff > 0;
         // no sensor left: the crew looks out of the windows. Near ships only, and the guns shoot by eye
         bool eye = eff <= 0 && s.alive && dist < EYE_R * std::clamp(o.spec().radius / 260, 1., 4.);
@@ -296,7 +296,7 @@ void World::gunnery(Ship& s) {
     const Spec& S = D.spec;
     s.energy += s.power() * s.fit(FArc, .6) * DT;
     if (s.in.radar && s.blackout <= 0) s.draw(S.radar_w * s.hull.switchedOn(Mod::Sensor) * (1 + .1 * std::max(0, int(s.locks.size()) - 1)));      // every further ship held costs power and heat
-    s.blackout = std::max(0., s.blackout - DT);
+    s.blackout = std::max(0., s.blackout - DT); s.ionT = std::max(0., s.ionT - DT);
 
     auto it = s.tracks.find(s.in.target);
     const Track* t = it == s.tracks.end() ? nullptr : &it->second;
@@ -395,6 +395,10 @@ void World::moveSlugs(const std::vector<std::pair<V3, Q4>>& before) {
             DamageResult r = s.hull.penetrate(unrot(before[best].second, p0 - before[best].first), unrot(s.q, g.pos - s.pos), g.spinal == 1 ? bite(g.owner, s, g.energy) : g.energy);
             if (r.hit) {
                 Ship* o = find(g.owner); bool on = g.spinal == 1 && g.skip < 0 && o && o->spec().pierce > 0; applyDamage(s, r, g);
+                if (g.spinal == 0 && o && o->spec().ion > 0 && s.alive) {               // charged shot: it empties the capacitor, and an empty ship goes dark for a while
+                    s.energy = std::max(0., s.energy - o->spec().ion);
+                    if (s.energy < .03 * s.spec().cap_j && s.blackout <= 0 && s.ionT <= 0) { s.blackout = 5; s.ionT = 14; s.stuns++; s.spool = 0; s.spinalReq = false; events.push_back({Event::Stun, tick, g.owner, s.id, -1, 5, {}, {}, 0}); }
+                }
                 if (on) g.skip = s.id, g.energy *= .5;
                 return !on;
             }

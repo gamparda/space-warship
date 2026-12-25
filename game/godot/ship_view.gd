@@ -1,6 +1,6 @@
 class_name ShipView extends Node3D
 ## One ship: Blender hull with live damage, aiming turrets, plumes, and the big ship's exotic systems.
-const BODY := ["Hull", "Titan", "Dagger", "Longbow", "Quiver", "Sparrow", "Mule", "Ox", "Aegis", "Heron", "Wasp", "Magpie", "Badger", "Boar", "Porcupine"]; const LEN := [300., 8000., 182., 700., 1500., 110., 150., 280., 200., 240., 160., 130., 200., 170., 260.]          # cruiser, the 8 km ship, destroyer, sniper, carrier, then the small ones (fleet.gd): how the mesh is called, how long it is in metres
+const BODY := ["Hull", "Titan", "Dagger", "Longbow", "Quiver", "Sparrow", "Mule", "Ox", "Aegis", "Heron", "Wasp", "Magpie", "Badger", "Boar", "Porcupine", "Swift", "Moth", "Rhino", "Jackal"]; const LEN := [300., 8000., 182., 700., 1500., 110., 150., 280., 200., 240., 160., 130., 200., 170., 260., 90., 280., 320., 230.]          # cruiser, the 8 km ship, destroyer, sniper, carrier, then the small ones (fleet.gd): how the mesh is called, how long it is in metres
 static func kind_of(d: Dictionary) -> int: var k := int(d.get("k", 0)); return 0 if k in [2, 3] and absf(float(d.get("cell", 5.)) - 5.) < .1 else k          # an older server builds these two from the cruiser
 static var parts := {}
 static var tables := {}                 # shared per design: cell maps, exposed look-ups, machinery blocks
@@ -48,7 +48,7 @@ func cell_pos(i: int) -> Vector3:          # local, Godot axes
 	return Vector3(i / (nz * ny) + .5 - nx * .5, i % nz + .5 - nz * .5, -((i / nz) % ny + .5 - ny * .5)) * C
 
 func setup(design: Dictionary) -> void:
-	load_parts(); D = design; N = D.n; nx = int(N[0]); ny = int(N[1]); nz = int(N[2]); C = D.get("cell", 5.0); S = C / 5.0; big = C > 40.; cls = 1 if big else int(D.get("k", D.get("c", 0))); kind = kind_of(D); K = [1., 9., .6, 2., 3.6, .42, .52, .8, .65, .65, .52, .46, .65, .55, .75][kind]
+	load_parts(); D = design; N = D.n; nx = int(N[0]); ny = int(N[1]); nz = int(N[2]); C = D.get("cell", 5.0); S = C / 5.0; big = C > 40.; cls = 1 if big else int(D.get("k", D.get("c", 0))); kind = kind_of(D); K = [1., 9., .6, 2., 3.6, .42, .52, .8, .65, .65, .52, .46, .65, .55, .75, .36, .8, .95, .7][kind]
 	prepare(D); prepared(D, true)
 	tab = tables[D.name]; alive = tab.base.duplicate()
 	for z in nz:
@@ -58,7 +58,7 @@ func setup(design: Dictionary) -> void:
 	for g in D.get("gone", []): for j in tab.near.get(int(g), []): bytes[j % nz][((j / nz) % ny * nx + j / (nz * ny)) * 2] = 0
 	if D.has("gone"): for z in nz: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z])
 	dirty.resize(nz); vol.create(Image.FORMAT_RG8, nx, ny, nz, false, img)
-	mat = make_mat([26., 230., 20., 60., 96., 13., 16., 26., 20., 20., 16., 14., 20., 18., 22.][kind]); mat.shader = load(HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
+	mat = make_mat([26., 230., 20., 60., 96., 13., 16., 26., 20., 20., 16., 14., 20., 18., 22., 11., 24., 28., 21.][kind]); mat.shader = load(HURT); mat.set_shader_parameter("dmg", vol); mat.set_shader_parameter("grid", Vector3(nx, ny, nz)); mat.set_shader_parameter("cell", C)
 	sound = mat.duplicate(); sound.shader = load(WHOLE); hull = Node3D.new(); add_child(hull)
 	var hn: String = BODY[kind] + "_%d"; var hk := 0
 	while parts.has(hn % hk): var hs := MeshInstance3D.new(); hs.mesh = parts[hn % hk]; hull.add_child(hs); _skin(hs, hn % hk); hk += 1
@@ -226,7 +226,8 @@ func _plume(i: int, at: Vector3, r0: float, r1: float, rings: int) -> void:
 const JETS := {"ENG_L": [-91.5, 9.4, 14., .8], "ENG_R": [-91.5, 9.4, 14., .8], "ENG_U": [-81.5, 3.2, 5., .35], "ENG_D": [-81.5, 3.2, 5., .35], "ENG_M": [-349., 25., 44., 2.2], "ENG_A": [-315., 8.6, 14., .9], "ENG_B": [-315., 8.6, 14., .9], "ENG_C": [-315., 8.6, 14., .9], "ENG_D3": [-315., 8.6, 14., .9],
 	"ENG_LU": [-704., 29., 48., 2.6], "ENG_LM": [-704., 33., 54., 2.9], "ENG_LD": [-704., 29., 48., 2.6], "ENG_RU": [-704., 29., 48., 2.6], "ENG_RM": [-704., 33., 54., 2.9], "ENG_RD": [-704., 29., 48., 2.6]}
 const JETS2 := {5: {"ENG_L": [-48., 5.2, 8., .5], "ENG_R": [-48., 5.2, 8., .5], "ENG_M": [-54., 3.1, 5., .3]}, 6: {"": [-70., 7.9, 12., .7]}, 7: {"ENG_L": [-162., 12.5, 19., 1.1], "ENG_R": [-162., 12.5, 19., 1.1], "": [-152., 5., 8., .5]}, 8: {"": [-95., 6.6, 10., .7]}, 9: {"": [-124., 9.2, 14., .9]}, 10: {"": [-76.5, 5.2, 8., 1.]},
-	11: {"ENG_R": [-60., 5.8, 9., .6], "": [-57., 3.5, 6., .4]}, 12: {"ENG_L": [-101., 7.6, 12., .8], "ENG_R": [-101., 7.6, 12., .8], "": [-95., 3.7, 6., .5]}, 13: {"": [-79., 7.4, 12., 1.1]}, 14: {"ENG_L": [-138., 10., 15., .9], "ENG_R": [-138., 10., 15., .9], "": [-128., 4.2, 7., .5]}}          # by hull; "": all others
+	11: {"ENG_R": [-60., 5.8, 9., .6], "": [-57., 3.5, 6., .4]}, 12: {"ENG_L": [-101., 7.6, 12., .8], "ENG_R": [-101., 7.6, 12., .8], "": [-95., 3.7, 6., .5]}, 13: {"": [-79., 7.4, 12., 1.1]}, 14: {"ENG_L": [-138., 10., 15., .9], "ENG_R": [-138., 10., 15., .9], "": [-128., 4.2, 7., .5]},
+	15: {"": [-39., 2., 5., .35]}, 16: {"": [-125., 6.5, 10., .7]}, 17: {"": [-158., 8.5, 13., .9]}, 18: {"ENG_M": [-116., 9.7, 15., .9], "": [-101., 5.3, 8., .5]}}          # by hull; "": all others
 func _nozzle(i: int, d: Dictionary) -> void:                   ## where the bell of this engine ends, how wide it is, how wide and long its flame
 	var j: Array = JETS2[kind].get(String(d.name), JETS2[kind].get("", [])) if kind > 4 else JETS[String(d.name) + ("3" if kind == 3 and d.name == "ENG_D" else "")]; var c := Net.g(d.c); _plume(i, Vector3(j[0], c.y, c.z), j[1], j[2], 8); plumes[-1].set_meta("len", j[3])
 
@@ -242,7 +243,7 @@ func _gun(i: int, d: Dictionary, lift: float, py: Vector3, set_: Array, m: Shade
 	return t
 
 func _turret(i: int, d: Dictionary) -> void:
-	var k: float = [1., 1., .55, 1.45, 3., .55, .55, .68, .72, .55, .55, .5, .8, .6, .7][kind]; var t := _gun(i, d, 1.15 * k if kind == 0 else 0., Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; t.root.basis = t.root.basis.scaled_local(Vector3.ONE * k); turrets.append(t)
+	var k: float = [1., 1., .55, 1.45, 3., .55, .55, .68, .72, .55, .55, .5, .8, .6, .7, .3, .7, .95, .7][kind]; var t := _gun(i, d, 1.15 * k if kind == 0 else 0., Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; t.root.basis = t.root.basis.scaled_local(Vector3.ONE * k); turrets.append(t)
 
 func _battery(i: int, d: Dictionary) -> void:
 	turrets.append(_gun(i, d, 0., Vector3(0, D.pivot, 0), [["BBase", 0, 0.], ["BHouse", 1, 0.], ["BGun", 2, 0.]], mats.battery))
@@ -252,7 +253,7 @@ func _pd(i: int, d: Dictionary) -> void:
 		var t := _gun(i, d, 0., Vector3(1, 2.9, 0), [["Base", 0, 0.], ["House", 1, 0.], ["Gun", 2, -2.85], ["Gun", 2, 2.85]], mats.turret); t.yaw.position.y = 2.2; t.tip = 27.; pds[i] = t
 		for m in t.meshes: m.visibility_range_end = 7000.
 	else:
-		var root := _root(d, 2.2 if kind == 0 else .4); root.basis = root.basis.scaled_local(Vector3.ONE * [1., 1., .6, 1.7, 2.8, .45, .55, .8, .7, .55, .5, .5, .7, .6, .75][kind]); var yaw := Node3D.new(); root.add_child(yaw); var pitch := Node3D.new(); pitch.position.y = 1.7; yaw.add_child(pitch); var b := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 1.5; c.bottom_radius = 2.; c.height = 1.8; b.mesh = c; b.material_override = mats.steel; root.add_child(b)
+		var root := _root(d, 2.2 if kind == 0 else .4); root.basis = root.basis.scaled_local(Vector3.ONE * [1., 1., .6, 1.7, 2.8, .45, .55, .8, .7, .55, .5, .5, .7, .6, .75, .32, .75, .95, .7][kind]); var yaw := Node3D.new(); root.add_child(yaw); var pitch := Node3D.new(); pitch.position.y = 1.7; yaw.add_child(pitch); var b := MeshInstance3D.new(); var c := CylinderMesh.new(); c.top_radius = 1.5; c.bottom_radius = 2.; c.height = 1.8; b.mesh = c; b.material_override = mats.steel; root.add_child(b)
 		var s := MeshInstance3D.new(); var sp := SphereMesh.new(); sp.radius = 1.4; sp.height = 2.8; s.mesh = sp; s.material_override = mats.hatch; pitch.add_child(s); var l := MeshInstance3D.new(); var lc := CylinderMesh.new(); lc.top_radius = .7; lc.bottom_radius = .8; lc.height = 1.2; l.mesh = lc; l.material_override = mats.lens; l.rotation.z = -PI / 2; l.position.x = 1.3; pitch.add_child(l)
 		pds[i] = {m = i, root = root, yaw = yaw, pitch = pitch, meshes = [], dead = false, tip = 2.}
 

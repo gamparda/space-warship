@@ -192,3 +192,5 @@ FLEET = [('Sparrow', sparrow, 2.5, (50, 26, 20), .05, 4, 1.8), ('Mule', mule, 4.
 
 from fleet2 import FLEET2
 FLEET += FLEET2          # four more, and the frontier yard
+from fleet3 import FLEET3
+FLEET += FLEET3          # two that take ships whole, one that stays whole, and the post

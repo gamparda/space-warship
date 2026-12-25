@@ -57,7 +57,7 @@ struct Ship {
     double push = 1;                                  // the drive helps the engines where nobody is fighting; 1 in battle
     std::shared_ptr<Dock> dk;                         // coming alongside a harbour, or made fast to it (dock.cpp)
     double steer() const { return spec().steer * (spinalReq ? 1.5 : 1); }   // deg; once charging the field reaches further, so a crossing target is not lost
-    double spool = 0, blackout = 0; bool spinalReq = false;
+    double spool = 0, blackout = 0, ionT = 0; int stuns = 0; bool spinalReq = false;
     int ammo = 0;
     std::vector<Turret> turrets;
     std::unordered_map<int, Track> tracks;
@@ -123,7 +123,7 @@ struct Threat { V3 at; double t; int kind; };
 struct Danger { int kind, from; double t; V3 dir; int part = -1, count = 1; };     // kind 0 spinal gun charging at us, 1 its slug on the way, 2 torpedoes, 3 a ram on its way into us
 
 struct Event {
-    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock, Fault, Mended, Burnt, Scramble, CraftLost } type;
+    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock, Fault, Mended, Burnt, Scramble, CraftLost, Stun } type;
     uint64_t tick; int from, to; int module = -1; int count = 0; V3 a, b; int spinal = 0; V3 dir;          // dir: a hit, where it came from as the ship lies
 };
 

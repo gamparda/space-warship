@@ -41,6 +41,7 @@ struct Spec {
     double salvage = 1, hold = 10, survey = 1, fold_k = 1, threat = 1;                    // what boats bring from a wreck; t of cargo; pay for a survey; how hard space lets go after a fold; how strong pirates think we are
     double puff = 0, purge = 0, tail = 0;                                                // a jump aside before a heavy shot; heat let out at once; the exhaust burns what comes from behind
     double ram = 0, prow = 3000, swerve = 0, sneak = 1;                                               // damage done by running into somebody at 1 km/s; what the bow takes itself; m/s2 its side nozzles give on the way in; how likely pirates notice us between places
+    double ion = 0, spaced = 1, veil = 0, post = 1;                                       // J a turret hit takes out of the capacitor; share of a missile that gets through the outer box; how far its jammer covers friends; pay for the mail
     double power() const { return reactor_w + aux_w; }
     double* get(const std::string& k);
 };

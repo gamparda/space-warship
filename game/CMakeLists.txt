@@ -59,5 +59,7 @@ target_compile_definitions(test_dock PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data"
 add_executable(test_craft tests/test_craft.cpp)
 target_link_libraries(test_craft sim)
 add_executable(test_ram tests/test_ram.cpp)
+add_executable(test_roles tests/test_roles.cpp)
 target_link_libraries(test_ram sim)
+target_link_libraries(test_roles sim)
 target_compile_definitions(test_craft PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")

@@ -254,7 +254,7 @@ void World::moveMissiles() {
                 if (len(off) > 14 + s.hull.d->cell * .5) continue;                 // proximity fuse
                 lb = m.off; la = lb + norm(la - lb) * (s.hull.d->cell * 2);
             } else { V3 dir = norm(lb - la); lb = at + dir * (s.hull.d->cell * 12); la = at - dir; }
-            DamageResult r = s.hull.penetrate(la, lb, m.torp ? bite(m.owner, s, m.dmg) : m.dmg);
+            DamageResult r = s.hull.penetrate(la, lb, (m.torp ? bite(m.owner, s, m.dmg) : m.dmg) * s.spec().spaced);
             if (r.hit) applyDamage(s, r, Slug{m.id, m.owner, m.pos, m.vel, m.dmg, 0, m.torp ? 4 : 2});
             if (m.torp) shock(m, m.pos, s.id);
             m.hp = 0; break;
@@ -263,7 +263,7 @@ void World::moveMissiles() {
             m.bent = true; o->load += m.torp ? .08 : .01;
             if (rng.uni() < o->spec().field_torp * o->field) { V3 r = norm(m.pos - o->pos), v = m.vel - o->vel, side = v - r * dot(v, r); m.vel += (len(side) > 1 ? norm(side) : norm(cross(r, V3{.3, .5, .8}))) * (len(v) * .9); m.target = -1; }
         }
-        if (o && m.hp > 0 && m.age > 1 && o->real() && o->in.jam && !m.lost && len(m.pos - o->pos) < 2.4e4) { m.lost = true; if (rng.uni() < .25 * o->hull.efficiency(Mod::Jammer)) m.target = -1; }     // seeker blinded
+        if (o && m.hp > 0 && m.age > 1 && o->real() && o->in.jam && !m.lost && len(m.pos - o->pos) < 2.4e4) { m.lost = true; if (rng.uni() < (o->spec().veil > 0 ? .6 : .25) * o->hull.efficiency(Mod::Jammer)) m.target = -1; }     // seeker blinded
         if (o && !o->real() && len(m.pos - o->pos) < 600) m.hp = 0;                // flew through a phantom
     }
     std::erase_if(missiles, [](const Missile& m) { return m.hp <= 0 || m.age > 90; });

@@ -234,7 +234,7 @@ void Voyage::raiders(int n, double far, V3 from) {
     bool light = threat < .6; int D = here().danger; if (n <= 0) n = big ? 2 + D : 1 + D / 2; else if (light) n = (n + 1) / 2; n = std::min(big ? 12 : light ? 4 : 5, n * std::max(1, (m + 1) / 2));      // nobody sends cruisers after a patrol boat
     V3 f = norm(from), a = anyPerp(f), b = cross(f, a);
     for (int i = 0; i < n; i++) {
-        bool odd = !big && w.rng.uni() < .4; double g = w.rng.uni() * 6.283, k = .25 + .5 * w.rng.uni(); int cls = big ? (i % 3 == 1 ? 3 : i % 5 == 3 ? 8 : 2) : light ? (D >= 3 && i % 2 == 0 ? i % 4 ? 10 : 8 : D >= 1 && i % 3 == 1 ? 10 : odd ? 11 : 5) : D >= 4 && i == 1 ? 3 : odd && !i ? D >= 3 && g > 3.14 ? 14 : g > 1.57 ? 13 : 12 : i % 2 ? (i % 4 == 3 ? 10 : 2) : i % 4 == 2 ? 8 : 0; double r = far * (cls == 3 ? 1.9 : .9 + .4 * w.rng.uni());
+        bool odd = !big && w.rng.uni() < .4; double g = w.rng.uni() * 6.283, k = .25 + .5 * w.rng.uni(); int cls = big ? (i % 3 == 1 ? 3 : i % 5 == 3 ? 8 : 2) : light ? (D >= 3 && i % 2 == 0 ? i % 4 ? 10 : 8 : D >= 1 && i % 3 == 1 ? 10 : odd ? 11 : 5) : D >= 4 && i == 1 ? 3 : odd && !i ? D >= 3 && g > 4.7 ? 14 : D >= 2 && g > 3.14 ? 18 : g > 1.57 ? 13 : 12 : i % 2 ? (i % 4 == 3 ? 10 : 2) : i % 4 == 2 ? odd && D >= 3 ? 16 : 8 : 0; double r = far * (cls == 3 ? 1.9 : .9 + .4 * w.rng.uni());
         V3 at = c + norm(f + (a * std::cos(g) + b * std::sin(g)) * k) * r; int id = spawn(cls, at, norm(c - at), 1, ""); if (Ship* s = w.find(id)) s->vel = v;
     }
     wasFoes = true; calm = 0;
@@ -313,8 +313,8 @@ void Voyage::bots() {                                                           
     for (auto& up : w.ships) {
         Ship& s = *up; if (!s.bot || !s.alive || !s.real() || s.team != 1) continue;
         auto it = std::find_if(fleeing.begin(), fleeing.end(), [&](auto& f) { return f.first == s.id; });
-        if (it == fleeing.end()) { if (w.tick % 30 == 0) { double hurt = 0; int n = 0; for (size_t i = 0; i < s.hull.hp.size(); i++) if (s.hull.d->type[i] != Mod::Empty) n++, hurt += s.hull.hp[i] <= 0; if (!s.truce && !s.wanted && (hurt > .3 * n || s.hull.efficiency(Mod::Engine) < .45)) {
-                if (!quiet && w.rng.uni() < .4) { s.truce = true; s.team = 2; s.in.radar = s.in.weaponsFree = false; s.in.throttle = 0; given.push_back({s.id, 0}); notes.push_back({"yield", s.id}); continue; }      // enough of it
+        if (it == fleeing.end()) { if (w.tick % 30 == 0) { double hurt = 0; int n = 0; for (size_t i = 0; i < s.hull.hp.size(); i++) if (s.hull.d->type[i] != Mod::Empty) n++, hurt += s.hull.hp[i] <= 0; if (!s.truce && !s.wanted && (hurt > .3 * n || s.hull.efficiency(Mod::Engine) < .45 || s.stuns > 1)) {
+                if (!quiet && w.rng.uni() < (s.stuns ? .8 : .4)) { s.truce = true; s.team = 2; s.in.radar = s.in.weaponsFree = false; s.in.throttle = 0; given.push_back({s.id, 0}); notes.push_back({"yield", s.id}); continue; }      // enough of it
                 fleeing.push_back({s.id, 0}); s.busy = true; notes.push_back({"flee", s.id}); } } continue; }
         bool held = false; for (int c : crew) if (Ship* m = w.find(c)) if (auto q = m->tracks.find(s.id); q != m->tracks.end() && q->second.level >= 3 && len(m->pos - s.pos) < 1e5) held = true;
         it->second += held ? DT / 2 : DT;
