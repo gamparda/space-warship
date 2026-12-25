@@ -1,1 +1,1 @@
- bridge_ca bridge_sn reactor_ca reactor_sn gun_sn
+bridge_ca bridge_sn reactor_ca reactor_sn gun_sn captain cargo coolant decon dome engine_ctl greenhouse hangar lasers laundry magazine mess missiles navcomp officers pantry pumps radar radiator reactor_ctl sensors switchgear torpedoes turret warpcoil warpfield water workshop
