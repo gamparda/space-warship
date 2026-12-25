@@ -2,7 +2,7 @@
 import net from 'node:net';
 const port = +process.argv[2], secs = +(process.argv[3] || 40), url = `ws://127.0.0.1:${port}/ws`; let fails = 0, seed = 12345, sent = 0, closed = 0;
 const ok = (c, t) => { console.log(c ? '  ok  ' : '  FAIL', t); fails += !c; }, wait = ms => new Promise(r => setTimeout(r, ms)), R = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n, one = L => L[R(L.length)];
-const OPS = 'arrive yard thr tbuy target respawn refit market hull clear xo wing warp undock turn tsell torp take sw spinal roam radar ping phantom peek pass part oracle nano missile match loot jump jam inertia gun go free fold fix fit field exit enter eject drop dock dkpush dkhand dest delta cruise class buy brake board answer aim jump dash'.split(' ');
+const OPS = 'arrive yard thr tbuy target respawn refit market hull mate mend clear xo wing warp undock turn tsell torp take sw spinal roam radar ping phantom peek pass part oracle nano missile match loot jump jam inertia gun go free fold fix fit field exit enter eject drop dock dkpush dkhand dest delta cruise class buy brake board answer aim jump dash'.split(' ');
 const NUM = ['0', '1', '2', '3', '-1', '5', '7', '99', '255', '1000', '-2147483648', '2147483647', '99999999999999999999', '1e308', '-1e308', 'nan', 'inf', '.5', '', 'x', 'Wa', 'Bb', '가', 'p', 's', '-', '\u0000', '1'.repeat(300), 'A'.repeat(5000)];
 const line = () => { let s = one(OPS); for (let i = R(6); i > 0; i--) s += ' ' + (R(3) ? String(R(20) - 2) : one(NUM)); return s; };
 const talk = async (n, how) => { while (Date.now() < end) { await new Promise(res => { const w = new WebSocket(url); let t; w.onerror = () => {}; w.onclose = () => { clearInterval(t); closed++; res(); };

@@ -64,7 +64,7 @@ Ship* World::find(int id) { for (auto& s : ships) if (s->id == id) return s.get(
 void World::respawn(Ship& s, V3 pos, V3 facing) {
     std::erase_if(crafts, [&](auto& c) { return c.owner == s.id; });
     Ship f(s.id, s.name, s.hull.d);
-    f.cls = s.cls; f.team = s.team; f.alias = s.alias;
+    f.cls = s.cls; f.team = s.team; f.alias = s.alias; f.chief = s.chief;
     f.bot = s.bot; f.kills = s.kills; f.pos = pos; f.q = facingTo(facing); f.in.aim = norm(facing);
     f.hull.version = s.hull.version + 1;
     bool xo = s.xo; s = std::move(f); order(s, xo);
@@ -525,6 +525,26 @@ void World::snipe(Ship& s, const Track& t) {
     s.in.throttle = need > 60 && dot(s.bow(), s.in.aim) > .9 ? std::clamp(need / 250, .1, 1.) : 0;
 }
 
+// ---------------------------------------------------------------------- a ship of ours that goes along
+int World::prey(const Ship& s) const {                                          // nobody far from the ship it looks after; first the one that ship has picked
+    const Ship* c = nullptr; for (auto& o : ships) if (o->id == s.chief) c = o.get(); if (!c || !c->alive) return -1;
+    double best = 2.5e5; int id = -1;
+    for (auto& [k, t] : s.tracks) for (auto& o : ships) if (o->id == k && o->alive && !o->truce && t.level >= 1 && o->team && o->team != s.team) { double d = len(o->pos - c->pos); if (d < 2.5e5) d *= k == c->in.target ? .3 : k == s.in.target ? .7 : 1; if (d < best) best = d, id = k; }
+    return id;
+}
+void World::follow(Ship& s) {
+    s.in.target = -1; s.in.match = s.in.gun = s.in.manual = s.in.jam = s.in.nano = s.in.brake = false; s.in.throttle = 0; Ship* c = find(s.chief); if (!c || s.busy) return;
+    V3 d = s.pos - c->pos; double R = (s.spec().radius + c->spec().radius) * 1.6 + (c->dk ? 7000 : 900), r = len(d), a = std::max(.5, s.thrustMax() * s.push / s.hull.mass);
+    V3 out = r > 1 ? d * (1 / r) : V3{0, 1, 0}, go = out * (R - r); double far = len(go), v = std::min({std::sqrt(.6 * a * far), far * .08, 4000.}); V3 dv = c->vel + (far > R * .3 ? norm(go) * v : V3{}) - s.vel; double need = len(dv);
+    if (need < (s.lastFollow ? 4 : 20)) { s.lastFollow = false; s.in.aim = c->alive ? c->bow() : s.bow(); return; }
+    s.lastFollow = true; s.in.aim = norm(dv); s.in.throttle = dot(s.bow(), s.in.aim) > .97 ? std::clamp(need / (a * 1.5), .03, 1.) : 0;
+}
+void World::leash(Ship& s) {                                                    // fighting, but not out of reach of the ship it looks after: the turrets go on while the engines bring it back
+    Ship* c = find(s.chief); if (!c || !s.alive) return; V3 d = s.pos - c->pos; double r = len(d), far = s.spec().role == 2 || s.big() ? 8e4 : 3e4; if (r < far) return;
+    V3 in = d * (-1 / r), dv = c->vel + in * std::min(1500., (r - far * .7) * .05) - s.vel; if (dot(dv, in) < 60) return;
+    s.in.match = s.in.gun = s.in.brake = false; s.in.aim = norm(dv); s.in.throttle = dot(s.bow(), s.in.aim) > .9 ? 1 : 0;
+}
+
 // ---------------------------------------------------------------------- simple opponent
 void World::think(Ship& s) {
     if (!s.alive) return;
@@ -544,6 +564,7 @@ void World::think(Ship& s) {
         std::vector<int> same; for (auto& [k, t] : s.tracks) if (Ship* o = find(k); o && o->alive && t.level >= 1 && root(*o) == root(*find(id))) same.push_back(k);
         std::sort(same.begin(), same.end()); id = same[size_t(rng.uni() * same.size()) % same.size()];
     }
+    if (s.chief >= 0) { id = prey(s); if (id < 0) return follow(s); }
     s.in.target = id;
     if (id < 0) { s.in.throttle = 0; s.in.match = false; return; }
     const Track& t = s.tracks[id];
@@ -565,7 +586,7 @@ void World::think(Ship& s) {
     if (s.spec().torp_dmg > 0 && t.level >= 3 && dist < s.spec().best_hi) fireTorpedoes(s.id);
     if (s.fuse > 0 && s.fuse < 1.2) s.in.eject = true;
     if (!s.big()) {                                                    // a cruiser with borrowed end-tier parts
-        s.in.oracle = s.h() < .7 && s.hull.efficiency(Mod::Oracle) > 0;
+        s.in.oracle = s.h() < .7 && s.hull.efficiency(Mod::Oracle) > 0; s.in.jam = s.spec().veil > 0 && s.h() < (s.in.jam ? .85 : .7) && s.hull.efficiency(Mod::Jammer) > 0; s.in.nano = s.spec().mend > 0 && s.matter > .02 && s.h() < .8 && s.hull.efficiency(Mod::Foundry) > 0;
         if (t.level >= 3 && s.phantomCd <= 0 && s.hull.efficiency(Mod::Decoy) > 0 && (!missiles.empty() || s.h() > .3 || tick > 1200)) firePhantoms(s.id);
     } else {                                           // end-tier captain
         bool threat = false; for (auto& g : slugs) threat |= g.owner != s.id && len(g.pos - s.pos) < 1.2e5;
@@ -605,7 +626,7 @@ void World::step() {
     events.clear();
     tick++; bool hush = false; for (auto& s : ships) hush |= s->truce && s->team == 1;      // while they talk nobody opens fire by himself
     std::vector<std::pair<V3, Q4>> before;
-    for (auto& s : ships) if (s->bot) { if (!s->truce) think(*s); } else if (s->xo && !hush) officer(*s);
+    for (auto& s : ships) if (s->bot) { if (s->chief >= 0 && hush) follow(*s), s->in.weaponsFree = false; else if (!s->truce) { think(*s); if (s->chief >= 0 && s->in.target >= 0) leash(*s); } } else if (s->xo && !hush) officer(*s);
     for (auto& s : ships) if (s->in.torpedo) { s->in.torpedo = false; fireTorpedoes(s->id); }      // inside the step, so that everyone hears of it
     spawnPhantoms();
     for (auto& s : ships) if (s->real()) jump(*s);

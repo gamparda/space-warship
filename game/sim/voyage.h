@@ -22,6 +22,9 @@ public:
     const StarSystem& here() const { return G.sys[sys]; }
     void step();
     // orders. The ship that gives them flies; everyone in `crew` that is still here when the drive starts goes along
+    std::vector<int> fleet() const;                                            // the captains' ships and those that go along with them
+    void along(int ship);                                                       // this one is of the party, with its escort
+    bool whole() const;                                                         // nobody stays behind
     std::string cruise(int ship, bool on);                                       // empty, or why not
     std::string jump(int ship, int system, int level = 2);
     void head(Dest d);

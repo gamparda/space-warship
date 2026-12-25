@@ -140,6 +140,7 @@ func note(k: String, v: int) -> void:                ## what the drive, the harb
 		"trap": S.call("함정! 매복한 적 출현", bad); sfx.play("klaxon", 3)
 		"den": S.call("해적 소굴", bad); sfx.play("klaxon", 2)
 		"distress": S.call("구조 신호: 상선 호위함 피격 중", OR); sfx.play("alarm", 2)
+		"matelost": S.call("호위함 %s 격침. 정비소로 예인" % Fleet.NAME[v], bad); sfx.play("klaxon", 2)
 		"lostfriend": S.call("상선 호위함 격침", bad)
 		"chase": S.call("추격하던 적 %d척 도착" % v, bad); sfx.play("klaxon", 2)
 		"flee": S.call("%s 도주 준비. 락온하면 지연" % who(v), OR)
@@ -166,7 +167,7 @@ func note(k: String, v: int) -> void:                ## what the drive, the harb
 		"docked": S.call("정박. 수리·보급 완료", GR); sfx.play("groan", -8); main.hud.berth(true)
 func who(i: int) -> String: return main.net.names.get(i, "적")
 func refuse(op: String, why: String) -> void:
-	if op in ["buy", "fit", "idle", "hull", "tbuy", "tsell", "market"]: hud.yard.say(YardUI.NO.get(why, PortUI.NO.get(why, why))); return
+	if op in ["buy", "fit", "idle", "hull", "mate", "mend", "tbuy", "tsell", "market"]: hud.yard.say(YardUI.NO.get(why, PortUI.NO.get(why, why))); return
 	main.say("다른 함장이 항행 준비 중" if why == "busy" and op in ["cruise", "jump"] else NO.loose if why == "loose" else "정박 불가" if op == "refit" else "갈 수 없는 별" if why == "nowhere" and op == "jump" else NO.get(why, why), Color(1, .42, .34)); main.sfx.play("unlock")
 func ask(n: String, to: int) -> void: asked = {n = n, to = to, t = Net.now()}; main.sfx.play("lock")
 func log_(m: Dictionary) -> void:
@@ -256,9 +257,14 @@ func _strip(v: Dictionary) -> void:
 	var pt := "예비 부품 %d" % v.pa; if not Gfx.touch: txt(o + Vector2(w - 14 - font.get_string_size(pt, 0, -1, 13).x, 22), pt, DIM.lightened(.3), 13)
 	if hint: var hw := font.get_string_size(hint, 0, -1, 14).x; draw_style_box(chip(), Rect2(o + Vector2(w - 30 - hw, 31), Vector2(hw + 18, 22))); txt(o + Vector2(w - 21 - hw, 47), hint, CY, 14)
 	if bar >= 0: gauge(o + Vector2(14, 58), w - 28, bar, col, 2.)
+	if v.has("wg") and not hud.docking.moored(): _mate(v, o + Vector2(w / 2, 84 if not asked.size() else 112))
 	if asked.size(): mid(o + Vector2(w / 2, 84), "%s 함장이 %s 출발합니다.  Y 함께 가기" % [asked.n, "%s(으)로" % Space.systems[asked.to].name if asked.to >= 0 else "곧"], GR, 16)
 	if v.b >= 0 and v.md < 2 and alt < B[int(v.b)].stop * .6: mid(Vector2(hud.cx, size.y * .3), "고도 %s   상승하세요" % far(alt), RD if alt < B[int(v.b)].stop * .3 else OR, 20)
 
+func _mate(v: Dictionary, p: Vector2) -> void:              ## the ship that goes along: what is left of it, and how far off it is
+	var hp: float = v.wg[1]; var t := "호위 %s  %d%%" % [Fleet.NAME[main.net.kind(main.net.cls.get(int(v.wg[0]), 0))], ceili(hp * 100)]
+	for k in main.st.trk: if k.i == int(v.wg[0]) and k.has("pos"): t += "  %s" % Hud.km(k.pos.length()) if v.md == 0 else ""
+	mid(p, t, GR if hp > .7 else OR if hp > .4 else RD, 14)
 static func chip() -> StyleBox: return UiKit.box("chip_on", Vector4(10, 3, 10, 3))
 func _wreck(v: Dictionary) -> int:
 	var N: Array = sys().sites

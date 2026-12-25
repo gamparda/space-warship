@@ -131,6 +131,9 @@ bool Voyage::snared(const Ship& s) const {
     for (auto& o : w.ships) if (o->spec().snare > 0 && o->real() && o->alive && !o->truce && o->team != s.team && o->blackout <= 0 && !o->hot && o->hull.efficiency(Mod::Jammer) > .3 && len(o->pos - s.pos) < o->spec().snare) return true;
     return false;
 }
+std::vector<int> Voyage::fleet() const { auto f = crew; for (auto& s : w.ships) if (s->chief >= 0 && s->alive && s->real()) f.push_back(s->id); return f; }
+void Voyage::along(int ship) { party.push_back(ship); for (auto& s : w.ships) if (s->chief == ship && s->alive && s->real()) party.push_back(s->id); }
+bool Voyage::whole() const { for (int c : crew) if (std::find(party.begin(), party.end(), c) == party.end()) return false; return true; }
 std::string Voyage::cruise(int ship, bool on) {
     Ship* s = w.find(ship); if (!s) return "";
     if (asked && on) answer(false);                                              // running is an answer too
@@ -142,7 +145,7 @@ std::string Voyage::cruise(int ship, bool on) {
     if (s->dk && s->dk->phase != Dock::Far && s->dk->phase != Dock::Fly) return "docked";
     s->dk.reset(); if (auto e = fit(*s, Mod::Engine); e.size() || mode != Free) return mode != Free ? "busy" : e;
     if (dest.kind && distance() < std::max(3e4, .05 * (radius(dest)))) return "there"; if (snared(*s)) return "snared";
-    lead = ship; party = {ship}; mode = Charge; t = 0; gear = dest.kind ? 1 : .5; s->in.brake = false; full = (dest.kind || foes(4e5) ? CHARGE : 4) * s->spec().slip; trip = distance(); job = -1; notes.push_back({"charge", 0, -1}); return "";
+    lead = ship; party.clear(); along(ship); mode = Charge; t = 0; gear = dest.kind ? 1 : .5; s->in.brake = false; full = (dest.kind || foes(4e5) ? CHARGE : 4) * s->spec().slip; trip = distance(); job = -1; notes.push_back({"charge", 0, -1}); return "";
 }
 Voyage::Toll Voyage::toll(double ly, int level) {
     static const double T[5] = {6, 3, 1.6, .9, .5}, D[5] = {4, 10, 17, 26, 36}, H[5] = {.2, .42, .6, .8, 1}, R[5] = {0, 0, .008, .03, .07}, M[5] = {0, .3, 1.5, 6, 20}, W[5] = {0, 0, .15, .4, .75};
@@ -158,7 +161,7 @@ std::string Voyage::jump(int ship, int system, int n) {
     if (s->dk && s->dk->phase != Dock::Far && s->dk->phase != Dock::Fly) return "docked";
     s->dk.reset(); if (auto e = fit(*s, Mod::Reactor); e.size() || (mode != Free && mode != Cruise)) return mode != Free && mode != Cruise ? "busy" : e;
     if (snared(*s)) return "snared"; if (mode == Cruise) { speed = 0; settle(); }
-    lead = ship; party = {ship}; goal = system; level = std::clamp(n, 1, 5); mode = JumpCharge; t = 0; full = JUMP_CHARGE * s->spec().slip; job = -1; notes.push_back({"jcharge", system, -1}); return "";
+    lead = ship; party.clear(); along(ship); goal = system; level = std::clamp(n, 1, 5); mode = JumpCharge; t = 0; full = JUMP_CHARGE * s->spec().slip; job = -1; notes.push_back({"jcharge", system, -1}); return "";
 }
 void Voyage::leaveCharge(const char* why) { mode = Free; for (auto& s : w.ships) s->busy = false; notes.push_back({"abort", why[0] == 'o' ? 0 : why[0] == 'd' ? 1 : 2}); }
 
@@ -183,7 +186,7 @@ void Voyage::fly(double dt) {
         if (t >= full && dot(s->bow(), want) < .995) t = full;                     // not before the bow is round
         else if (t >= full) {
             chase = 0; for (auto& q : w.ships) if (q->bot && q->team == 1 && q->alive && q->real() && q->thrustMax() > .6 * q->spec().engine_n && len(q->pos - s->pos) < 4e5) chase += w.rng.uni() < .5;
-            chaseT = 10 + w.rng.uni() * 12; bool j = mode == JumpCharge; mode = j ? Jump : Cruise; t = 0; if (!j && crew.size() == party.size() && !foes(1e6)) centre(s->pos); full = j ? toll(G.ly(sys, goal), level).time : 1; if (j) chase = 0; else s->heat += .06 * s->spec().heat_j; ripple = false;
+            chaseT = 10 + w.rng.uni() * 12; bool j = mode == JumpCharge; mode = j ? Jump : Cruise; t = 0; if (!j && whole() && !foes(1e6)) centre(s->pos); full = j ? toll(G.ly(sys, goal), level).time : 1; if (j) chase = 0; else s->heat += .06 * s->spec().heat_j; ripple = false;
             trip = distance(); ambushAt = !quiet && !chase && !j && trip > 3e9 && w.rng.uni() < fate * (leader() ? leader()->spec().sneak : 1) * (.2 + .04 * here().danger) ? .25 + .5 * w.rng.uni() : -1; notes.push_back({j ? "jump" : "cruise", chase, lead});
         }
         return;
@@ -234,8 +237,8 @@ void Voyage::fly(double dt) {
 // ------------------------------------------------------------------ who else is out here
 void Voyage::raiders(int n, double far, V3 from) {
     if (!spawn) return;
-    bool big = false; double threat = 0; V3 c, v; int m = 0; for (int i : crew) if (Ship* s = w.find(i)) { big |= s->big(); threat = std::max(threat, s->spec().threat); c += s->pos; v += s->vel; m++; } if (m) c = c * (1. / m), v = v * (1. / m);
-    bool light = threat < .6; int D = here().danger; if (n <= 0) n = big ? 2 + D : 1 + D / 2; else if (light) n = (n + 1) / 2; n = std::min(big ? 12 : light ? 4 : 5, n * std::max(1, (m + 1) / 2));      // nobody sends cruisers after a patrol boat
+    bool big = false; double threat = 0; V3 c, v; int m = 0; for (int i : crew) if (Ship* s = w.find(i)) { big |= s->big(); threat = std::max(threat, s->spec().threat); c += s->pos; v += s->vel; m++; } int more = 0; for (auto& s : w.ships) if (s->chief >= 0 && s->alive && s->real()) big |= s->big(), threat = std::max(threat, s->spec().threat), more += s->spec().threat >= .6; if (m) c = c * (1. / m), v = v * (1. / m);
+    bool light = threat < .6; int D = here().danger; if (n <= 0) n = big ? 2 + D : 1 + D / 2; else if (light) n = (n + 1) / 2; n = std::min(big ? 12 : light ? 4 : 5, n * std::max(1, (m + 1) / 2) + more);      // nobody sends cruisers after a patrol boat
     V3 f = norm(from), a = anyPerp(f), b = cross(f, a);
     for (int i = 0; i < n; i++) {
         bool odd = !big && w.rng.uni() < .4; double g = w.rng.uni() * 6.283, k = .25 + .5 * w.rng.uni(); int cls = big ? (i % 7 == 4 ? 20 : i % 3 == 1 ? 3 : i % 5 == 3 ? 8 : 2) : light ? (D >= 3 && i % 2 == 0 ? i % 4 ? 10 : 8 : D >= 1 && i % 3 == 1 ? 10 : odd ? 11 : 5) : D >= 4 && i == 1 ? 3 : D >= 4 && i == 2 && odd ? 20 : D >= 3 && !i && g > 5.5 ? 19 : odd && !i ? D >= 3 && g > 4.7 ? 14 : D >= 2 && g > 3.14 ? 18 : g > 1.57 ? 13 : 12 : i % 2 ? (i % 4 == 3 ? 10 : 2) : i % 4 == 2 ? odd && D >= 3 ? 16 : 8 : 0; double r = far * (cls == 3 ? 1.9 : .9 + .4 * w.rng.uni());
@@ -267,7 +270,7 @@ bool Voyage::within(int ship, int hulk) const {
 }
 int Voyage::hulk(int ship) const {
     const Ship* m = const_cast<World&>(w).find(ship); int best = -1; double bd = WORK; if (!m) return -1;
-    for (auto& s : w.ships) if (double d = len(s->pos - m->pos); !s->alive && s->id != ship && s->real() && !s->big() && d < bd && std::find(crew.begin(), crew.end(), s->id) == crew.end()) bd = d, best = s->id;
+    for (auto& s : w.ships) if (double d = len(s->pos - m->pos); !s->alive && s->id != ship && s->chief < 0 && s->real() && !s->big() && d < bd && std::find(crew.begin(), crew.end(), s->id) == crew.end()) bd = d, best = s->id;
     return best >= 0 && within(ship, best) ? best : -1;
 }
 int Voyage::loot(int ship, int hulk) {
@@ -311,7 +314,7 @@ void Voyage::piers() {                                                          
 }
 bool Voyage::dock(int ship) {
     Ship* s = w.find(ship); if (!s || !s->alive || harbour() < 0 || foes()) return false;
-    V3 p = s->pos, v = s->vel, f = s->bow(); int team = s->team, keep = s->parts; auto k = s->dk; Q4 q = s->q; w.respawn(*s, p, f); if (Ship* n = w.find(ship)) { n->vel = v; n->team = team; n->dk = k; n->q = q; } if (Ship* n = w.find(ship)) n->parts = std::max(keep, 3); return true;
+    V3 p = s->pos, v = s->vel, f = s->bow(); int team = s->team, keep = s->parts; auto k = s->dk; Q4 q = s->q; w.respawn(*s, p, f); if (Ship* n = w.find(ship)) { n->vel = v; n->team = team; n->dk = k; n->q = q; } if (Ship* n = w.find(ship)) n->parts = std::max(keep, 3); for (auto& m : w.ships) if (m->chief == ship && m->alive && m->real()) { V3 at = m->pos, u = m->vel, b = m->bow(); w.respawn(*m, at, b); m->vel = u; m->parts = 3; } return true;
 }
 void Voyage::bots() {                                                            // cripples run, by the same rules as we do
     for (auto& up : w.ships) {
@@ -364,7 +367,7 @@ void Voyage::repairs() {                                                        
     if ((mendT -= DT) > 0) return;
     mendT = 1;
     if (mode == Free && calm < 12) return;
-    for (int c : crew) if (Ship* s = w.find(c); s && s->alive) {
+    for (int c : fleet()) if (Ship* s = w.find(c); s && s->alive) {
         int all = 0, gone = 0; for (size_t i = 0; i < s->hull.hp.size(); i++) if (s->hull.d->type[i] != Mod::Empty) all++, gone += s->hull.hp[i] <= 0;
         bool free = s->spec().mend > 0, rich = (free || s->parts > 0) && gone > all / 200; int n = std::max(1, all / (rich ? 220 : 900)); if (w.mend(*s, gone ? n : 0, rich ? .03 : .01) && rich && !free && w.tick % (60 * 15) < 60) { s->parts--; notes.push_back({"parts", s->parts, c}); }
     }
@@ -373,9 +376,9 @@ void Voyage::centre(V3 c) { origin += c; for (auto& s : w.ships) s->pos += c * -
 void Voyage::share(int n) { for (int c : crew) if (Ship* s = w.find(c)) s->parts += n; }
 std::unique_ptr<Voyage> Voyage::split() {
     auto n = std::make_unique<Voyage>(G, sys, origin, w.rng.next()); Voyage& v = *n; v.w.ids = w.ids; v.w.tick = w.tick; v.spawn = nullptr;
-    for (int c : party) if (auto s = w.release(c)) { v.w.adopt(std::move(s)); v.crew.push_back(c); std::erase(crew, c); }
+    for (int c : party) if (auto s = w.release(c)) { v.w.adopt(std::move(s)); v.party.push_back(c); if (std::erase(crew, c)) v.crew.push_back(c); }
     if (Ship* s = v.w.find(lead)) v.centre(s->pos);
-    v.party = v.crew; v.mode = mode; v.gear = gear; v.t = t; v.full = full; v.speed = speed; v.trip = trip; v.lead = lead; v.goal = goal; v.dest = dest; v.hand = hand; v.done = done; v.chase = chase; v.level = level; v.ripple = ripple; v.chaseT = chaseT; v.ambushAt = ambushAt; v.quiet = quiet; v.fate = fate; v.drift = drift; v.calm = calm; v.age = age;
+    v.mode = mode; v.gear = gear; v.t = t; v.full = full; v.speed = speed; v.trip = trip; v.lead = lead; v.goal = goal; v.dest = dest; v.hand = hand; v.done = done; v.chase = chase; v.level = level; v.ripple = ripple; v.chaseT = chaseT; v.ambushAt = ambushAt; v.quiet = quiet; v.fate = fate; v.drift = drift; v.calm = calm; v.age = age;
     mode = Free; party.clear(); lead = goal = -1; speed = 0; chase = 0; settle(); return n;
 }
 void Voyage::join(Voyage& o) {
@@ -396,7 +399,7 @@ void Voyage::join(Voyage& o) {
 }
 void Voyage::step() {
     bool quietHere = mode == Free && !foes(4e5);                                  // where nobody is fighting the drive helps the engines: about 30 g for every ship, less with damaged ones
-    for (int c : crew) if (Ship* s = w.find(c)) { double e = s->hull.efficiency(Mod::Engine), a = s->thrustMax() / s->hull.mass; s->push = quietHere && a > 0 ? std::max(1., 300 * e / a) : 1; }
+    for (int c : fleet()) if (Ship* s = w.find(c)) { double e = s->hull.efficiency(Mod::Engine), a = s->thrustMax() / s->hull.mass; s->push = quietHere && a > 0 ? std::max(1., 300 * e / a) : 1; }
     age += DT; piers(); w.step(); hazards(); fly(DT); talk(); bots(); beset(); repairs();
     if (job >= 0) {
         bool near = false; for (auto& q : wrecks) if (q.site == job) if (Ship* o = w.find(q.ship)) for (int c : crew) if (Ship* m = w.find(c)) near |= m->alive && len(o->pos - m->pos) < WORK * 1.3;

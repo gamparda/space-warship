@@ -200,7 +200,7 @@ bool Dock::nigh(const Ship& s, double k) const {
     const Q4 B = frame(); V3 c = unrot(B, s.pos + rot(s.q, s.hull.com) - zero()), e = want(s, LANE, 0) - c; return len(e) < 1800 * k && len(s.vel) < 150 * k;
 }
 void Dock::take(Ship& s, bool on) {
-    push = {}; stop = false;
+    push = {}; stop = halting = rest = false;
     if (!on) { if (phase == Fly || phase == Hand) { if (phase == Hand && std::abs(togo.x) < 5 && std::abs(togo.z) < 5 && gap > 3) phase = Slide, t = 0, hand = false; else approach(); } return; }
     if (phase == Pull || phase == Held || phase == Hold || phase == Leave || phase == Hand || phase == Fly) return;
     hand = true; t = 0; phase = (phase >= Line && phase <= Touch) || nigh(s, 1) ? Hand : Fly;
@@ -208,7 +208,7 @@ void Dock::take(Ship& s, bool on) {
 void Dock::guide(Ship& s) {
     t += DT; all += DT; u.assign(rig->noz.size(), 0); const Q4 B = frame(), Bi{B.w, -B.x, -B.y, -B.z}, q = normq(Bi * s.q); V3 c = unrot(B, s.pos + rot(s.q, s.hull.com) - zero());
     Q4 e = Q4{q.w, -q.x, -q.y, -q.z} * NOSE_IN; tilt = 2 * std::atan2(std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z), std::abs(e.w)) * 180 / M_PI; gap = (c + rot(q, rig->port - s.hull.com)).y + WALL;
-    togo = unrot(q, want(s, 0, 0) - c); rate = unrot(s.q, s.vel); if (nigh(s, 1)) phase = Hand, t = 0;
+    togo = unrot(q, want(s, 0, 0) - c); rate = unrot(s.q, s.vel); if (stop) s.in.brake = true, s.in.throttle = 0; if (nigh(s, 1)) phase = Hand, t = 0;
 }
 // With nozzles on one side only: everything but turning is done by the engines
 void Dock::oddLine(const Ship& s, V3 c, V3 v, Q4 q, Q4& face, V3& a) {
@@ -247,7 +247,7 @@ void Dock::step(Ship& s, World& w) {
     const double side = std::min(way4[0], way4[1]), up = std::min(way4[2], way4[3]); for (int k = 0; k < 3; k++) tq[k] = std::min(tq[k], qt[k]);       // the weaker way counts: some may be shot away or switched off
     double lat = std::max(.01, .5 * std::min(side, up)), al = .5 * std::min({tq.x / h.inertia.m[0][0], tq.y / h.inertia.m[1][1], tq.z / h.inertia.m[2][2]}); al = std::max(al, 1e-5);
     // where nobody fights the drive helps the small nozzles as it helps the engines: each pushes harder, where it sits and the way it points
-    help = s.push <= 1.01 ? 1 : rig->big ? std::clamp(.005 / al, 1., 32.) : phase <= Line ? std::clamp(.06 / al, 1., std::max(2., s.push)) : std::clamp(.022 / al, 1., 9.); lat *= help; al *= help; fore = std::max(.02, fore * .6); aft = std::max(.02, aft * .6);
+    help = s.push <= 1.01 ? 1 : rig->big ? std::clamp(.005 / al, 1., 32.) : phase <= Line || halting ? std::clamp(.06 / al, 1., std::max(2., s.push)) : std::clamp(.022 / al, 1., 9.); lat *= help; al *= help; fore = std::max(.02, fore * .6); aft = std::max(.02, aft * .6);
     double laty = lat, latz = lat; if (!rig->big) { measure(s); laty = std::clamp(.8 * help * std::min(can[0], can[WAYS / 2]), .02, std::max(.02, lat)); latz = std::clamp(.8 * help * std::min(can[WAYS / 4], can[WAYS * 3 / 4]), .02, std::max(.02, lat)); }      // what is really there, not the sum of all
     double drive = 1; V3 vw, plain; const int phase0 = phase; const bool single = odd && !rig->big; auto ease = [](double e, double a, double most) { double m = std::min({most, std::sqrt(2 * .5 * a * std::abs(e)), std::abs(e) * .35}); return e < 0 ? -m : m; };
     auto hold = [&](V3 to, V3 most) { V3 e = to - c; vw = {ease(e.x, std::min(aft, phase == Line || phase == Back ? 16. : 8.), most.x), ease(e.y, laty, most.y), ease(e.z, latz, most.z)}; };
@@ -337,13 +337,19 @@ void Dock::step(Ship& s, World& w) {
     case Touch: wantAt = want(s, 0, 0); hold(wantAt, {.3, 1, .3}); vw.y = -.6; if (single ? loose > 6 && gap > 4 : loose > 2 || tilt > 3) go(Slide); break;
     case Leave: wantAt = want(s, LANE, 0); hold(wantAt, {.5, 9, .5}); if (gap < 8) vw.x = vw.z = 0; if (gap > 25) go(Back); break;
     case Back: wantAt = want(s, LANE, 0); wantAt.x = gate(s); hold(wantAt + V3{400, 0, 0}, {130, 9, 9}); if (c.x > wantAt.x - 30) say = Free; break;
-    case Hand: wantAt = want(s, 0, 0); break;
+    case Hand: wantAt = want(s, 0, 0);
+        if (const double sp = len(v); stop && sp > (halting ? 4 : 8)) {          // still fast: the end that stops the ship sooner goes to the front, and its engines give all they have
+            halting = true; drive = s.push; const V3 bow = rot(q, {1, 0, 0}); double best = sp / (2 * lat); V3 nose = bow;      // the small ones alone, without turning
+            for (int k = 0; k < 2; k++) { V3 n = v * ((k ? 1. : -1.) / sp); double T = spin(std::acos(std::clamp(dot(bow, n), -1., 1.)), al, .3) + sp / ((k ? aft : fore) * s.push / .6) + 1; if (T < best) best = T, nose = n; }
+            V3 x = cross(bow, nose); const double sn = len(x), an = std::atan2(sn, dot(bow, nose)); face = an > 1e-6 ? normq(axisAngle(sn > 1e-9 ? x : rot(q, {0, 0, 1}), an) * q) : q;
+        } else { if (halting) lies = q, rest = true; halting = false; if (!stop) rest = false; if (rest) face = lies; }      // and it stays as it lies until the captain wants to go on
+        break;
     default: wantAt = want(s, 0, 0);
     }
     // turn: a rate that can still be stopped, then the torque for it
     { Q4 e = Q4{q.w, -q.x, -q.y, -q.z} * face; if (e.w < 0) e = {-e.w, -e.x, -e.y, -e.z}; V3 x{e.x, e.y, e.z}; double sn = len(x), a = 2 * std::atan2(sn, e.w); er = sn > 1e-12 ? x * (a / sn) : V3{}; }
     const bool calm = t < 6 && single && (phase == Slide || phase == Touch);      // gently here: what the engines cannot turn the nozzles would, and push it off the collar
-    double ea = len(er); V3 wd = ea > 1e-9 ? er * (std::min({std::sqrt(al * ea), ea * .8, rig->big ? .045 : phase == Far ? .3 : calm ? .03 : .16}) / ea) : V3{}, T = h.inertia * ((wd - s.w) * (phase == Far ? 3 : calm ? .35 : 1.6)) + cross(s.w, h.inertia * s.w), a;
+    double ea = len(er); V3 wd = ea > 1e-9 ? er * (std::min({std::sqrt(al * ea), ea * .8, rig->big ? .045 : phase == Far || halting ? .3 : calm ? .03 : .16}) / ea) : V3{}, T = h.inertia * ((wd - s.w) * (phase == Far || halting ? 3 : calm ? .35 : 1.6)) + cross(s.w, h.inertia * s.w), a;
     if (phase == Hand) {                                                         // further off the engines may push harder; stopping uses all there is
         V3 b = push; a = rot(q, V3{b.x * std::min(std::clamp(len(want(s, 0, 0) - c) / 250, 1.5, 8.), b.x > 0 ? fore : aft), b.y * lat * 2, b.z * lat * 2}); if (stop) a = v * -2.5;
     } else a = (vw - v) * (phase == Far ? 1.5 : 1.1);
