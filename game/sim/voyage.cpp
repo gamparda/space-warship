@@ -394,6 +394,7 @@ std::unique_ptr<Voyage> Voyage::split() {
     for (int c : party) if (auto s = w.release(c)) { v.w.adopt(std::move(s)); v.party.push_back(c); if (std::erase(crew, c)) v.crew.push_back(c); }
     if (Ship* s = v.w.find(lead)) v.centre(s->pos);
     v.mode = mode; v.gear = gear; v.t = t; v.full = full; v.speed = speed; v.trip = trip; v.lead = lead; v.goal = goal; v.dest = dest; v.hand = hand; v.done = done; v.chase = chase; v.level = level; v.ripple = ripple; v.chaseT = chaseT; v.ambushAt = ambushAt; v.quiet = quiet; v.fate = fate; v.drift = drift; v.calm = calm; v.age = age;
+    if (task && crew.empty()) task->leave(*this), v.notes = std::move(notes), v.task = std::move(task);      // nobody stays to see it through
     mode = Free; party.clear(); lead = goal = -1; speed = 0; chase = 0; settle(); return n;
 }
 void Voyage::join(Voyage& o) {
@@ -406,6 +407,7 @@ void Voyage::join(Voyage& o) {
         if (n == 4) s->dk.reset(), notes.push_back({"dkfree", 0, i}); else if (n) { bool fast = moored(i); auto& k = *s->dk; k.berth = (b + n) % 4; if (fast) k.at = here().sites[k.site].pos - origin, k.snap(*s), k.say = 0; else k.phase = Dock::Far, k.t = 0, k.hand = false; }
     }
     if (fight < 0) fight = o.fight;
+    if (o.task && (!task || (task->over && !o.task->over))) task = std::move(o.task);
     if (friendId < 0) friendId = o.friendId;
     for (auto& [h, n] : o.taken) taken[h] = std::max(taken[h], n);
     if (besieged != 1 && o.besieged) besieged = o.besieged, waves = o.waves, siegeT = o.siegeT;
@@ -413,7 +415,7 @@ void Voyage::join(Voyage& o) {
     wasFoes |= o.wasFoes; if (!chase) { chase = o.chase; chaseT = o.chaseT; }
 }
 void Voyage::step() {
-    bool quietHere = mode == Free && !foes(4e5);                                  // where nobody is fighting the drive helps the engines: about 30 g for every ship, less with damaged ones
+    bool quietHere = mode == Free && !foes(4e5) && !(task && task->drag);                                  // where nobody is fighting the drive helps the engines: about 30 g for every ship, less with damaged ones
     for (int c : fleet()) if (Ship* s = w.find(c)) { double e = s->hull.efficiency(Mod::Engine), a = s->thrustMax() / s->hull.mass; s->push = quietHere && a > 0 ? std::max(1., 300 * e / a) : 1; }
     age += DT; piers(); w.step(); if (battle) battle->step(w); if (task) task->step(*this); hazards(); fly(DT); talk(); bots(); beset(); repairs();
     if (job >= 0) {
