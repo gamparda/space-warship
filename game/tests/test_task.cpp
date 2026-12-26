@@ -61,17 +61,19 @@ static void pilot(Voyage& v, Task& T, Ship& s, Style how, bool armed) {
         if (s.in.throttle > 0 && hush) s.in.throttle = std::min(s.in.throttle, .14); break; }
     case Task::Wounded: { still(); if (!T.phase) { V3 o = T.marks[0].at - v.origin; Task::steer(s, o + norm(s.pos - o) * (3000 + s.spec().radius), {}, gee, 1e5); } else Task::steer(s, goal, {}, rush ? 1e9 : T.twist == Task::Lied ? 75 : 105, 1e5); break; }
     case Task::Mines: {
-        s.bot = false; s.in.weaponsFree = !rush; if (rush) { Task::steer(s, goal, {}, gee, 3000); return; } const Missile* m = nullptr; double d = 1e18; for (auto& q : v.w.missiles) if (q.target < 0 && std::find(T.field.begin(), T.field.end(), q.id) != T.field.end() && len(q.pos - s.pos) < d) d = len(q.pos - s.pos), m = &q;
-        if (m) Task::steer(s, m->pos + norm(s.pos - m->pos) * (3500 + s.spec().radius), {}, 100, 700); break; }
+        s.bot = false; s.in.weaponsFree = !rush; if (rush) { Task::steer(s, goal, {}, gee, 3000); return; } V3 way = norm(goal - (T.from - v.origin)); const Missile* m = nullptr; double d = 1e18;      // straight through, bending a little towards what is next, and round again for what is left
+        for (auto& q : v.w.missiles) if (q.target < 0 && std::find(T.field.begin(), T.field.end(), q.id) != T.field.end()) { double x = len(q.pos - s.pos) - 1.5 * dot(q.pos - s.pos, norm(s.vel, way)); if (x < d) d = x, m = &q; }
+        if (m) { V3 rel = m->pos - s.pos, on = norm(rel), off = norm(on * dot(rel, s.bow()) - rel, norm(cross(on, {0, 0, 1}))); Task::steer(s, m->pos + off * (3000 + s.spec().radius), on * (s.big() ? 200 : 350), 100, 900); } break; }
     case Task::Patrol: if (rush) { still(); Task::steer(s, goal + V3{3e5, 0, 0}, {}, gee, 1e5); } else if (v.foes(2e5) && len(s.pos - goal) < 1e5) fight(); else still(), s.in.radar = true, Task::steer(s, goal, {}, gee, 2000); break;
     default: if (rush) { still(); s.in.throttle = 0; return; } fight();
     }
 }
 static Out play(int kind, int cls, int level, int twist, Style how, uint64_t seed) {
-    auto up = open(cls, level, seed); Voyage& v = *up; int me = v.crew[0]; Out o; v.task = std::make_unique<Task>(v, kind, twist, seed); Task& T = *v.task; o.limit = T.limit; bool armed = cls != 7 && cls != 27 && cls != 15 && cls != 9;
+    auto up = open(cls, level, seed); static const bool talk = getenv("TASK_TALK"); Voyage& v = *up; int me = v.crew[0]; Out o; v.task = std::make_unique<Task>(v, kind, twist, seed); Task& T = *v.task; o.limit = T.limit; bool armed = cls != 7 && cls != 27 && cls != 15 && cls != 9;
     for (int i = 0; i < 60 * 1000 && !T.over; i++) {
         if (Ship* s = v.w.find(me)) pilot(v, T, *s, how, armed);
         v.step(); for (auto& n : v.notes) o.go += n.k == "taskgo", o.won += n.k == "taskwon", o.lost += n.k == "tasklost", o.steps += n.k == "taskstep"; v.notes.clear();
+        if (talk && i % 600 == 0) if (Ship* s = v.w.find(me)) { double near = 1e18; for (int f : T.foes) if (Ship* o = v.w.find(f); o && o->alive) near = std::min(near, len(o->pos - s->pos)); printf("%4.0f done %d phase %d seen %.1f harsh %.1f v %.0f thr %.2f nearest %.0f km goal %.0f km hull %.2f alarm %d foes %d\n", T.t, T.done, T.phase, T.seen, T.harsh, len(s->vel), s->throttle, near / 1e3, len(T.goal - v.origin - s->pos) / 1e3, s->hull.left(), T.alarm, v.foes()); }
         if (i % 600 == 0) { std::string l = T.line(); o.sound &= l.rfind(",\"tsk\":{", 0) == 0 && l.back() == '}' && l.size() < 200; if (i == 600) o.line = l; if (Ship* s = v.w.find(me)) o.sound &= finite(s->pos) && finite(s->vel); }
     }
     o.over = T.over; o.why = T.why; o.t = T.t; o.done = T.done; o.pay = T.pay(); o.hash = v.w.hash(); Ship* s = v.w.find(me); o.alive = s && s->alive;
@@ -80,8 +82,9 @@ static Out play(int kind, int cls, int level, int twist, Style how, uint64_t see
 }
 
 int main(int argc, char** argv) {
-    setvbuf(stdout, nullptr, _IONBF, 0); const int only = argc > 1 ? atoi(argv[1]) : 0, N = argc > 2 ? atoi(argv[2]) : 6; std::map<int, int> lostIn;
+    setvbuf(stdout, nullptr, _IONBF, 0); const int only = argc > 1 ? atoi(argv[1]) : 0, N = argc > 2 ? atoi(argv[2]) : 6; 
     for (int c : {0, 1, 5, 7, 27, 2, 3, 8, 11, 12, 18, 17, 20, 22, 10}) D(c);
+    if (argc > 4) { Out o = play(only, atoi(argv[3]), atoi(argv[4]), argc > 5 ? atoi(argv[5]) : 0, Able, N); printf("over %d why %d t %.0f\n", o.over, o.why, o.t); return 0; }      // one of them, told as it goes
     struct Job { int kind, cls, level, twist; Style how; std::vector<std::future<Out>> f; }; std::vector<Job> jobs;
     auto add = [&](int k, int c, int l, int t, Style s, int n) { if (!only || only == k) jobs.push_back({k, c, l, t, s, {}}), jobs.back().f.resize(n); };
     for (int k = 1; k < Task::Count; k++) {
