@@ -23,7 +23,7 @@ void World::launchCraft(Ship& s) {
     int out = 0; for (auto& c : crafts) out += c.owner == s.id;
     if (!bays.empty() && out + s.ready + int(s.rearm.size()) < int(S.craft) && (s.buildT += DT) > 45) { s.buildT = 0; s.rearm.push_back(S.craft_t); }      // the workshop puts another one together
     s.launchT = std::max(0., s.launchT - DT);
-    if (!s.alive || s.in.wing <= 0 || s.ready <= 0 || bays.empty() || s.launchT > 0 || s.blackout > 0 || s.busy || crafts.size() >= 200) return;
+    if (!s.able() || s.in.wing <= 0 || s.ready <= 0 || bays.empty() || s.launchT > 0 || s.blackout > 0 || s.busy || crafts.size() >= 200) return;
     if (s.in.wing == 1 && !quarry(s)) return;                                    // nobody to fly at
     const ModuleDef& m = D.modules[bays[s.bay++ % bays.size()]];
     Craft c; c.id = nextSlug++; c.owner = s.id; c.at = S.bay_y > 0 ? V3{m.center.x, std::copysign(S.bay_y, m.center.y), std::round(m.center.z / S.bay_z) * S.bay_z} : m.center; c.hp = HP; c.fuel = FUEL; c.weave = rng.uni() * 6.28; c.off = rng.gauss3(); c.slot = s.sent++;

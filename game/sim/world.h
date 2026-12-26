@@ -97,8 +97,15 @@ struct Ship {
     bool xo = false, xoHurt = false; int xoMine = 0, xoPick = -1; double xoThr = -1, xoCalm = 99;      // xoMine: switches it turned on; xoThr: ordered throttle, kept during a dodge
     std::array<double, XCount> xoHand{}, xoWait{}; std::vector<std::pair<int, int>> xoSay;            // when the captain last did it by hand; reports to the captain
     // faults in the rooms (faults.cpp)
-    struct Broken { int kind; double left, age; }; std::vector<Broken> faults; double faultT = 0, fixT = 0; int fix = -1;      // fix, fixT: what the captain is working on with their own hands
+    struct Broken { int kind; double left, age, burn = -1, out = 0; }; std::vector<Broken> faults;      // burn: seconds its room has been on fire, -1 not; out: seconds the room is still without air
+    double faultT = 0, fixT = 0; int fix = -1;      // fix, fixT: what the captain is working on with their own hands
     double fit(int fault, double hurt) const;         // hurt while that fault lasts, otherwise 1
+    // hard to kill (faults.cpp): without its command deck a ship is crippled, and dead when nothing of it comes back in time
+    double lame = 0, deck = 0; int by = -1; bool stout = false;                                        // lame: seconds left; deck: how far the repair is, 0..1; by: who did it; stout: holds out like the captains' ships
+    struct Crew { int kind = 0, room = -1; double way = 0, hurt = 0; int from = -1; };                 // a repair party: 0 free 1 on its way 2 at work 3 hurt; rooms go by their fault, FCount is the command deck
+    std::vector<Crew> crews; int first = -1; std::vector<uint8_t> doused; uint16_t shut = 0, byHand = 0;      // first: the fault the captain wants seen to first; doused: extinguishers spent; doors shut, and those the captain has seen to himself
+    bool able() const { return alive && lame <= 0; }
+    bool holds() const; bool doomed() const { return alive && lame > 0 && !holds(); }                  // holds: 90 s and may come back; doomed: its crew is leaving, no need to shoot any more
     // the craft of a carrier (craft.cpp)
     int ready = 0, bay = 0, sent = 0; std::vector<double> rearm; double launchT = 0, buildT = 0;       // ready: armed and on board; rearm: seconds each of the others still needs
     const Spec& spec() const { return hull.d->spec; }
@@ -124,7 +131,7 @@ struct Threat { V3 at; double t; int kind; };
 struct Danger { int kind, from; double t; V3 dir; int part = -1, count = 1; };     // kind 0 spinal gun charging at us, 1 its slug on the way, 2 torpedoes, 3 a ram on its way into us
 
 struct Event {
-    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock, Fault, Mended, Burnt, Scramble, CraftLost, Stun } type;
+    enum Type { Fire, Hit, Disabled, PowerLost, Detonation, Severed, Killed, SpinalFire, Launch, Overheat, FieldDown, Phantom, Unmask, Tear, Intercept, Warp, WarpFail, Vent, Arc, Burst, Fuse, Blast, Eject, Shock, Fault, Mended, Burnt, Scramble, CraftLost, Stun, Lame, Revived, Spread, Doused, Vented } type;
     uint64_t tick; int from, to; int module = -1; int count = 0; V3 a, b; int spinal = 0; V3 dir;          // dir: a hit, where it came from as the ship lies
 };
 
@@ -155,7 +162,8 @@ public:
     void fault(Ship&, V3 a, V3 b, int killed, double extra = 0); void tend(Ship&);     // rooms along the way of a shot
     void crash(Ship&);
     int flying(const Ship&) const; void recall(Ship&); Ship* quarry(Ship&);
-    void kill(Ship& s, int from);                                      // checks whether the command deck is gone
+    void kill(Ship& s, int from, bool now = false);                    // checks whether the command deck is gone; now: no hope, whatever is left
+    void cripple(Ship&, int from); bool door(Ship&, int kind, bool shut); bool vent(Ship&, int kind); static double toil(const Ship&, const Ship::Crew&);      // orders for a room; false: no such room, or no fire in it
     int* ids = &nextId;                                                // several places share one count, so that a number always means the same ship
     bool lead(const Ship& s, const Track& t, V3 aimOffset, double muzzle, V3 from, V3& dir, double& tof) const;
     uint64_t hash() const;

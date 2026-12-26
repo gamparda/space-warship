@@ -173,10 +173,13 @@ void Hull::refresh(DamageResult& r) {
     version++;
     std::vector<int> st; std::vector<uint8_t> seen(D.count());
     // 1. anything no longer attached to the core drifts off
-    for (auto& m : D.modules) if (m.type == Mod::Core) for (int i : m.cells) if (alive(i)) { seen[i] = 1; st.push_back(i); }
+    for (auto& m : D.modules) if (m.type == Mod::Core) {
+        int n = 0; for (int i : m.cells) n += alive(i);
+        if (n >= .4 * m.cells.size()) for (int i : m.cells) if (alive(i)) { seen[i] = 1; st.push_back(i); }      // a deck shot to rags holds nothing, and lets go of nothing: the ship is crippled as it is
+    }
     if (st.empty()) { r.coreLost = coreAlive; coreAlive = false; }
     else {
-        flood(D, st, seen, [&](int j) { return alive(j); });
+        coreAlive = true; flood(D, st, seen, [&](int j) { return alive(j); });
         for (int i = 0; i < D.count(); i++) if (alive(i) && !seen[i]) { hp[i] = 0; r.severed.push_back(i); }
     }
     // 2. power flows from live reactor cells through conducting cells

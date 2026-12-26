@@ -41,7 +41,7 @@ void World::shear(Ship& s, double share) {                                      
 void World::crash(Ship& s) {
     DamageResult r; const Design& D = *s.hull.d;
     for (int i = 0; i < D.count(); i++) if (D.type[i] == Mod::Core && s.hull.alive(i)) s.hull.damageCell(i, 1e9, r);
-    s.hull.refresh(r); kill(s, s.id);
+    s.hull.refresh(r); kill(s, s.id, true);
 }
 double World::mortar(int owner, const Ship& s) { Ship* o = find(owner); if (!o) return 1; double k = o->spec().siege, r = o->spec().runup; return (k <= 1 ? 1 : s.spec().radius > 240 ? k : .8) * (r <= 0 ? 1 : 1 + r * std::clamp(dot(o->vel - s.vel, norm(s.pos - o->pos)) / RUSH, 0., 1.)); }      // a fast ship adds its own way to the shell; made for walls: a small ship lets most of it through
 void World::jury(Ship& s) {                                                      // patched together from the start: every few seconds one dead system is hooked up to something else
@@ -55,7 +55,7 @@ bool World::mend(Ship& s, int cells, double heal) {
     Hull& h = s.hull; const Design& D = *h.d; V3 core; for (auto& m : D.modules) if (m.type == Mod::Core) core = m.center;
     std::vector<std::pair<double, int>> c; bool any = false;
     for (int i = 0; i < D.count(); i++) {
-        if (D.type[i] == Mod::Empty) continue;
+        if (D.type[i] == Mod::Empty || (s.lame > 0 && D.type[i] == Mod::Core)) continue;      // the deck is the business of the repair parties
         if (h.alive(i)) { double f = h.full(i); if (h.hp[i] < f) { h.hp[i] = float(std::min(f, h.hp[i] + f * heal)); any = true; } continue; }
         int k[3]; D.coords(i, k); bool edge = false; any = true;
         for (int a = 0; a < 3 && !edge; a++) for (int b : {-1, 1}) { int e[3] = {k[0], k[1], k[2]}; e[a] += b; if (D.inside(e) && h.alive(D.idx(e[0], e[1], e[2]))) edge = true; }
@@ -71,16 +71,16 @@ void World::systems(Ship& s) {
     const Spec& S = s.spec(); const Hull& h = s.hull;
     double hh = s.h();
     s.heat += S.eng_heat * (s.dashT > 0 ? S.dash : 1) * std::max(s.throttle, .8 * S.retro_k * s.retro) * DT;
-    s.dashT = s.alive && s.blackout <= 0 && !s.hot ? std::max(0., s.dashT - DT) : 0; s.dashCd = std::max(0., s.dashCd - DT);
+    s.dashT = s.able() && s.blackout <= 0 && !s.hot ? std::max(0., s.dashT - DT) : 0; s.dashCd = std::max(0., s.dashCd - DT);
     s.heat = std::max(0., s.heat - S.rad_w * (.08 + .92 * h.efficiency(Mod::Radiator)) * s.fit(FPump, .6) * (.05 + 1.35 * hh) * DT);
     hh = s.h();
     if (!s.hot && hh > 1 && s.alive) { s.hot = true; events.push_back({Event::Overheat, tick, s.id, s.id, -1, 0, {}, {}, 0}); }
     if (s.hot && hh < .75) s.hot = false;
     if (!s.alive) { s.field = 0; s.queued = 0; s.beams.clear(); return; }
 
-    tend(s);
+    tend(s); if (!s.alive) return;
     s.puffCd = std::max(0., s.puffCd - DT); s.purgeCd = std::max(0., s.purgeCd - DT); s.purgeT = std::max(0., s.purgeT - DT); s.backCd = std::max(0., s.backCd - DT);
-    if (S.puff > 0 && s.puffCd <= 0 && s.blackout <= 0 && !s.dk && !s.busy && (tick + s.id) % 6 == 0 && h.efficiency(Mod::Tank) > 0)
+    if (S.puff > 0 && s.lame <= 0 && s.puffCd <= 0 && s.blackout <= 0 && !s.dk && !s.busy && (tick + s.id) % 6 == 0 && h.efficiency(Mod::Tank) > 0)
         for (auto& g : dangers(s)) if (g.kind == 1 && g.t < 3) {                 // propellant out of one side: past the thin side of the hull
             V3 c = cross(s.bow(), g.dir); s.puffV = (len(c) > .1 ? norm(c) : rot(s.q, V3{0, 1, 0})) * (rng.uni() < .5 ? -1. : 1.); s.puffT = .8; s.puffCd = 150; events.push_back({Event::Vent, tick, s.id, s.id, -1, 0, {}, s.puffV, 0}); break;
         }
@@ -89,7 +89,7 @@ void World::systems(Ship& s) {
     s.tearT -= DT;
     if (s.tearT <= 0 && (hh > 1.2 || s.debt > 1)) { s.tearT = .6; gash(s, std::max(hh - 1.2, s.debt - 1)); }
 
-    bool power = s.blackout <= 0 && !s.hot;
+    bool power = s.lame <= 0 && s.blackout <= 0 && !s.hot;
     // inertia debt drains as heat, and only while nothing more is being borrowed
     if (s.debt > 0) {
         double coil = h.efficiency(Mod::Coil), d = std::min(s.debt, (s.in.inertia && power ? .002 : .016) * (.2 + .8 * coil) * DT);
@@ -180,7 +180,7 @@ void World::broken(Ship& s, const std::vector<int>& mods, int from) {
 
 void World::fireMissiles(int id) {
     Ship* s = find(id);
-    if (!s || !s->alive || !s->real() || s->busy || s->mReload > 0 || s->queued > 0 || s->missiles <= 0 || s->hot || s->hull.efficiency(Mod::Launcher) <= 0) return;
+    if (!s || !s->able() || !s->real() || s->busy || s->mReload > 0 || s->queued > 0 || s->missiles <= 0 || s->hot || s->hull.efficiency(Mod::Launcher) <= 0) return;
     bool any = false; for (int i : s->locks) any |= s->tracks[i].level >= 2;
     if (auto it = s->tracks.find(s->in.target); !any && (it == s->tracks.end() || it->second.level < 2)) return;
     s->queued = std::min(s->missiles, int(std::ceil(s->spec().m_salvo * s->hull.efficiency(Mod::Launcher)))); s->mReload = s->spec().m_reload;
@@ -188,7 +188,7 @@ void World::fireMissiles(int id) {
 
 // Torpedoes: slow, tough and heavy. One from every canister that is still there.
 void World::fireTorpedoes(int id) {
-    Ship* s = find(id); if (!s || !s->alive || s->busy || s->tReload > 0 || s->hot || s->spec().torp_dmg <= 0) return;
+    Ship* s = find(id); if (!s || !s->able() || s->busy || s->tReload > 0 || s->hot || s->spec().torp_dmg <= 0) return;
     Ship* o = find(s->in.target); auto it = s->tracks.find(s->in.target);
     if (!o || it == s->tracks.end() || it->second.level < 2) return;
     const Design& D = *s->hull.d; const Design& O = *o->hull.d; int n = 0;
@@ -207,8 +207,8 @@ void World::fireTorpedoes(int id) {
 }
 
 std::vector<Danger> World::dangers(const Ship& s) const {
-    std::vector<Danger> r; if (!s.alive || s.blackout > 0 || s.hull.efficiency(Mod::Sensor) <= 0) return r;
-    for (auto& up : ships) if (const Ship& o = *up; o.real() && o.alive && o.spec().ram > 0 && o.in.target == s.id && o.team != s.team) {
+    std::vector<Danger> r; if (!s.able() || s.blackout > 0 || s.hull.efficiency(Mod::Sensor) <= 0) return r;
+    for (auto& up : ships) if (const Ship& o = *up; o.real() && o.able() && o.spec().ram > 0 && o.in.target == s.id && o.team != s.team) {
         V3 a = o.pos - s.pos, v = o.vel - s.vel; double d = len(a), in = -dot(a, v) / std::max(d, 1.), t = d / std::max(in, 1.); auto k = s.tracks.find(o.id);
         if (in > 400 && t < 12 && len(a + v * t) < 2500 && k != s.tracks.end() && k->second.level >= 1) r.push_back({3, o.id, t, norm(a)});
     }
@@ -295,7 +295,7 @@ void World::shock(const Missile& m, V3 at, int direct) {
 // ------------------------------------------------------------------ laser point defence
 void World::defend(Ship& s) {
     s.beams.clear(); s.flakHold = false;
-    if (!s.alive || s.blackout > 0 || (missiles.empty() && crafts.empty())) return;
+    if (!s.able() || s.blackout > 0 || (missiles.empty() && crafts.empty())) return;
     const Spec& S = s.spec(); const Hull& h = s.hull;
     double range = S.pd_range * (s.in.oracle ? 1.6 : 1), reach = range + S.radius;
     struct Tgt { Missile* m; V3 p; double d; int n; Craft* c = nullptr; double& hp() const { return c ? c->hp : m->hp; } uint32_t id() const { return c ? c->id : m->id; } }; std::vector<Tgt> near;
@@ -337,7 +337,7 @@ void World::defend(Ship& s) {
 
 // ------------------------------------------------------------------ short jump
 bool World::startWarp(int id, V3 dir) {
-    Ship* s = find(id); if (!s || !s->alive || !s->real() || s->spec().warp <= 0 || s->busy || s->warpT > 0 || s->warpCd > 0 || s->hot || s->blackout > 0 || s->spool > 0) return false;
+    Ship* s = find(id); if (!s || !s->able() || !s->real() || s->spec().warp <= 0 || s->busy || s->warpT > 0 || s->warpCd > 0 || s->hot || s->blackout > 0 || s->spool > 0) return false;
     if (s->hull.efficiency(Mod::Ring) < .4 || s->energy < .6 * s->spec().cap_j) return false;
     s->warpDir = norm(dir); s->warpTo = -1; double d = s->spec().warp / 4;
     auto it = s->tracks.find(s->in.target); Ship* o = find(s->in.target);
@@ -348,7 +348,7 @@ bool World::startWarp(int id, V3 dir) {
 void World::jump(Ship& s) {
     s.warpCd = std::max(0., s.warpCd - DT);
     if (s.warpT <= 0) return;
-    if (!s.alive || s.hot || s.blackout > 0 || s.hull.efficiency(Mod::Ring) < .4) { s.warpT = 0; s.warpCd = 10; events.push_back({Event::WarpFail, tick, s.id, s.id, -1, 0, {}, {}, 0}); return; }
+    if (!s.able() || s.hot || s.blackout > 0 || s.hull.efficiency(Mod::Ring) < .4) { s.warpT = 0; s.warpCd = 10; events.push_back({Event::WarpFail, tick, s.id, s.id, -1, 0, {}, {}, 0}); return; }
     s.warpT -= DT;
     if (s.warpT > 0) return;
     s.warpT = 0; s.warpCd = 40;
@@ -389,7 +389,7 @@ void World::bend(Slug& g) {
 
 // ------------------------------------------------------------------ nano foundry
 void World::grow(Ship& s) {
-    s.eating = -1; jury(s); if (tick % 30 == 0) { s.led = false; if (s.team) for (auto& o : ships) s.led |= o->id != s.id && o->team == s.team && o->alive && o->real() && o->spec().lead > 0 && o->blackout <= 0 && len(o->pos - s.pos) < o->spec().lead; }
+    s.eating = -1; if (s.lame > 0) { s.grown = 0; return; } jury(s); if (tick % 30 == 0) { s.led = false; if (s.team) for (auto& o : ships) s.led |= o->id != s.id && o->team == s.team && o->able() && o->real() && o->spec().lead > 0 && o->blackout <= 0 && len(o->pos - s.pos) < o->spec().lead; }
     if (s.spec().mend > 0 && s.team && tick % 30 == 0 && !s.hot && s.blackout <= 0 && s.matter > 0 && s.hull.efficiency(Mod::Foundry) > 0) for (auto& o : ships) if (o->id != s.id && o->team == s.team && o->real() && o->alive && len(o->pos - s.pos) < s.spec().mend) {      // a dock that flies: friends within reach
         double e = s.hull.efficiency(Mod::Foundry); int gone = 0; for (size_t i = 0; i < o->hull.hp.size(); i++) gone += o->hull.hp[i] <= 0 && o->hull.d->type[i] != Mod::Empty; int n = std::min(gone, int(std::ceil(6 * e)));
         if (gone && s.draw(.15 * s.spec().reactor_w * .5)) { mend(*o, n, .02 * e); s.matter = std::max(0., s.matter - n / 1800.); s.heat += .001 * s.spec().heat_j; s.helped = o->id; break; }
@@ -427,7 +427,7 @@ void World::grow(Ship& s) {
 // ------------------------------------------------------------------ phantom fleet
 void World::firePhantoms(int id) {
     Ship* s = find(id);
-    if (s && s->alive && s->real() && s->phantomCd <= 0 && !s->hot && s->blackout <= 0 && s->energy > .3 * s->spec().cap_j && s->hull.efficiency(Mod::Decoy) > 0) s->phantomReq = true;
+    if (s && s->able() && s->real() && s->phantomCd <= 0 && !s->hot && s->blackout <= 0 && s->energy > .3 * s->spec().cap_j && s->hull.efficiency(Mod::Decoy) > 0) s->phantomReq = true;
 }
 void World::spawnPhantoms() {
     for (size_t i = 0; i < ships.size(); i++) {
@@ -458,7 +458,7 @@ void World::spawnPhantoms() {
     std::vector<int> gone;
     for (auto& up : ships) if (!up->real()) {
         Ship& p = *up; Ship* o = find(p.phantomOf); p.ttl -= DT;
-        if (!o || !o->alive || p.ttl <= 0) { gone.push_back(p.id); continue; }
+        if (!o || !o->able() || p.ttl <= 0) { gone.push_back(p.id); continue; }
         double k = std::min(1., (p.ttl0 - p.ttl) / 14); V3 v = o->vel + p.drift * (k < 1 ? 1. : .06);
         p.acc = o->acc; p.vel = v; p.pos += v * DT; p.q = o->q; p.w = o->w; p.throttle = o->throttle; p.heat = o->heat; p.field = o->field; p.turrets = o->turrets;
     }
