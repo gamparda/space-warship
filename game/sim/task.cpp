@@ -88,7 +88,7 @@ void Task::begin(Voyage& v) {
         if (light) send(v, 8, c + side * room, in, u, 2, "길잡이");
         break; }
     case Raid: {
-        int n = big ? 5 : 4 + (danger > 3); need = int(std::ceil(n * .6)); limit = 900; if (light) send(v, 8, c - side * room, side, u, 2, "길잡이"); drag = true; V3 mid = c + side * (big ? 5e4 : 4.5e4) + dir * 3e4; goal = from + mid + dir * 1.9e5;
+        int n = big ? 5 : 4 + (danger > 3); need = int(std::ceil(n * .6)); limit = 900; if (light) send(v, 8, c - side * room, side, u, 2, "길잡이"); drag = true; V3 mid = c + side * (big ? 5e4 : 4.5e4) + dir * 3e4; goal = from + mid + dir * 2.2e5;
         for (int i = 0; i < n; i++) { Mark k; V3 at = mid - dir * (i * 4500.) + cross(dir, side) * ((i % 2) * 3000.); k.ship = send(v, ship, at, dir, u + dir * 150, 1, "보급선", false); k.at = V3{0, 0, 0} - dir * (i * 4500.) + cross(dir, side) * ((i % 2) * 3000.); marks.push_back(k); }
         pack(v, .7, mid, u + dir * 150, c - mid, 1.4e4); break; }
     case Scout: {
@@ -109,9 +109,9 @@ void Task::begin(Voyage& v) {
     case Courier: {
         need = 1; limit = std::min(900., 720 + 2 * slow); V3 p = hb < 0 ? side * wide : home + dir * L - from; Mark k; k.ship = send(v, 27, p, norm(r.gauss3()), {}, 2, "맡긴 배", false); k.at = from + p; marks.push_back(k); break; }      // somebody hands it over out there
     case Survey: case Salvage: case Rescue: {
-        need = 3; int n = kind == Rescue ? 4 : twist == Rival ? 5 : 3; limit = std::min(900., (kind == Rescue ? 560 : 780) + slow); V3 at = c;
+        need = 3; int n = kind == Rescue ? 4 : twist == Rival ? 5 : 3; limit = std::min(900., kind == Rescue ? 540 + 5 * slow : 740 + 2 * slow); V3 at = c;
         static const char* N[] = {"", "부서진 화물선", "구명정"};
-        for (int i = 0; i < n; i++) { V3 way = norm(dir * .7 + side * (i % 2 ? -.8 : .8) + r.gauss3() * .35); at += way * ((kind == Rescue ? 2.8e5 : 3.6e5) * (.8 + .4 * r.uni())); Mark k; if (kind != Survey) k.ship = wreck(v, kind == Salvage ? 7 : 27, at, N[kind - Survey]); k.at = from + at; k.eye = kind == Rescue ? limit * (.55 + .15 * i) : 0; marks.push_back(k); }
+        for (int i = 0; i < n; i++) { V3 way = norm(dir * .7 + side * (i % 2 ? -.8 : .8) + r.gauss3() * .35); at += way * ((kind == Rescue ? 2.8e5 : 3.6e5) * std::min(1., 1.35 / (1 + slow / 45)) * (.8 + .4 * r.uni())); Mark k; if (kind != Survey) k.ship = wreck(v, kind == Salvage ? 7 : 27, at, N[kind - Survey]); k.at = from + at; k.eye = kind == Rescue ? limit * (.6 + .13 * i) : 0; marks.push_back(k); }
         break; }
     case Mines: {
         int n = 40 * two; need = 25 * two; limit = 690 + (two > 1 ? 240 : 0); double pd = 0; for (int s : v.fleet()) if (Ship* m = v.w.find(s)) for (auto& q : m->hull.d->modules) if (q.type == Mod::Pd) pd += m->spec().pd_dps;
@@ -223,7 +223,7 @@ void Task::race(Voyage& v) {                                                    
     Ship* s = v.w.find(rival); if (!s || !s->alive || s->bot || kind == Mines) return;
     double a = s->thrustMax() / s->hull.mass; s->push = a > 0 ? std::max(1., 200 / a) : 1;
     if (kind == Run) { if (steer(*s, goal - v.origin, {}, 60, len(goal - from) / 420) || len(goal - v.origin - s->pos) < ARRIVED) end(v, false, Beaten); }
-    else if (kind == Survey || kind == Salvage || kind == Rescue) { for (size_t i = marks.size(); i-- > 0;) if (Mark& k = marks[i]; !k.out) { V3 at = k.at - v.origin; if (steer(*s, at + side * 1500., {}, 60, 3000) || len(at - s->pos) < 6000) if ((rivalT += DT) > 60) rivalT = 0, k.out = true, theirs++; return; } }      // from the far end
+    else if (kind == Survey || kind == Salvage || kind == Rescue) { for (size_t i = marks.size(); i-- > 0;) if (Mark& k = marks[i]; !k.out) { V3 at = k.at - v.origin; if (steer(*s, at + side * 1500., {}, 60, 3000) || len(at - s->pos) < 6000) if ((rivalT += DT) > 110) rivalT = 0, k.out = true, theirs++; return; } }      // from the far end
     else if (kind == Wounded || kind == Courier) { if (phase) { s->in.throttle = 0; return; } if (Ship* o = v.w.find(marks[0].ship); o && steer(*s, o->pos + side * (o->spec().radius + 900.), {}, 100, len(marks[0].at - from) / (limit * .42)) && (rivalT += DT) > 45) end(v, false, Beaten); }
     else if (kind == Scout) { if (theirs < 3) { if (len(marks[theirs].at - v.origin - s->pos) < 6.5e4) { if ((rivalT += DT) > 110) rivalT = 0, theirs++; } steer(*s, marks[theirs < 3 ? theirs : 2].at - v.origin + dir * -5e4, {}, 60, 1500); } else end(v, false, Beaten); }
 }
