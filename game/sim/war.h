@@ -14,8 +14,8 @@ struct War {
     enum Kind { Capital, Yard, Works, Gate, Watch, Plain };
     enum Act { Op, Job, Skirmish, Fleet, Last, Guard };                          // Guard: a fleet battle for one of ours
     enum End { Open, Won, Truce, Lost };
-    struct Place { int sys = 0, site = 0, kind = Plain, owner = 1; int def = 0; int threat = 0; std::vector<int> next; bool had = false, fell = false; };   // owner 2 ours, 1 theirs; def 0..100, of theirs; threat: turns until they strike, 0 none, -1 they are here; next: neighbours, indices; had: theirs at first, and we have taken it once; fell: they took it from us
-    int no = -1, side = 0, foe = 0, turn = 0, cap = 36, end = Open, taken = 0, lost = 0; uint64_t seed = 0;      // side, foe: powers; taken: places won from them; lost: places of ours they hold
+    struct Place { int sys = 0, site = 0, kind = Plain, owner = 1; int def = 0; int threat = 0; std::vector<int> next; bool had = false, fell = false, home = false; };   // owner 2 ours, 1 theirs; def 0..100, of theirs; threat: turns until they strike, 0 none, -1 they are here; next: neighbours, indices; had: theirs by right, and we have taken it once, now or in the campaign before; fell: they took it from us; home: ours by right, but lost in the campaign before: to win it back opens nothing
+    int no = -1, side = 0, foe = 0, turn = 0, cap = 36, end = Open, taken = 0, lost = 0; uint64_t seed = 0;      // side, foe: powers; taken: places won from them, those of the campaign before among them; lost: places of ours they hold
     std::vector<Place> at; std::vector<int> ops;                                 // ops: which operations of this campaign are done
     int prep = 0;                                                                // bits: 1 scouted 2 supplied 4 reinforced, for the next fleet battle
     int aid = 0, calm = 0, pacts = 0, spoke = 0;                                 // aid: borrowed squadrons, one comes to each of the next fleet battles; calm: strikes that will not come; pacts: bits, powers won over; spoke: the turn of the last pact

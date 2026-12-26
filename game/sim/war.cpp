@@ -7,8 +7,8 @@
 
 // What the balance hangs on; tests/test_war.cpp plays thousands of campaigns against these. More pressure alone sinks the good captain along with the bad one: the gap between them comes from the odds of one battle, over and over.
 namespace tune {
-constexpr int EVERY = 6, WAIT = 2;                                               // turns between two strikes; turns from the first sign to the fleet
-constexpr int LATE = 99, MANY = 1;                                               // from this turn on so many at once
+constexpr int EVERY = 8, WAIT = 2;                                               // turns between two strikes; turns from the first sign to the fleet
+constexpr int LATE = 24, MANY = 2;                                               // from this turn on so many at once
 constexpr int CAP = 36, FALL = 3;                                                // turns until both are tired; places we may lose
 }
 static const int OFF[3] = {30, 20, 10}, ROOM[2] = {60, 20};                      // what an operation, a skirmish and a job take off the defence; how low it must be for a fleet, and at the capital
@@ -24,7 +24,9 @@ struct Region { std::vector<int> sys; int prev = 0; std::vector<int> next; };   
 static std::vector<Region> regions(const Galaxy& G) {
     std::vector<int> H; for (auto& s : G.sys) if (s.cat == 0 && len(s.at) <= REACH && std::any_of(s.sites.begin(), s.sites.end(), [](auto& n) { return n.kind == Site::Harbour; })) H.push_back(s.id);
     std::vector<Region> R(CAMPAIGNS); std::vector<char> used(G.sys.size());
-    auto middle = [](int k) { double a = (k - 1) * 6.283185307 / (CAMPAIGNS - 1); return k ? V3{std::cos(a), std::sin(a), 0} * 18 : V3{}; };
+    const double TURN = 1.69, LEAN = 1.49, ROUND = 4.92, OUT = 17.4; const V3 HOME{4, 3, 6};      // how the flower stands and where its heart is, ly: found by trying many, for ground on which all six can be laid out and none is much harder than the others
+    const V3 up{std::sin(LEAN) * std::cos(ROUND), std::sin(LEAN) * std::sin(ROUND), std::cos(LEAN)}, p = norm(cross(up, {0, 0, 1})), q = cross(up, p);
+    auto middle = [&](int k) { double a = TURN + (k - 1) * 6.283185307 / (CAMPAIGNS - 1); return k ? (p * std::cos(a) + q * std::sin(a)) * OUT : HOME; };
     auto near = [&](std::vector<int> L, int k) { V3 m = middle(k); std::sort(L.begin(), L.end(), [&](int a, int b) { double x = len(G.sys[a].at - m), y = len(G.sys[b].at - m); return x != y ? x < y : a < b; }); return L; };
     for (int k = 0; k < CAMPAIGNS; k++) {
         if (k) { auto& P = R[k - 1]; auto own = near({P.sys.begin() + P.prev, P.sys.end()}, k); own.resize(std::min<size_t>(own.size(), k == 1 ? 2 : 3));
@@ -40,17 +42,14 @@ static std::vector<int> hops(const Links& L, std::vector<int> Q, int shut = -1) 
     for (size_t i = 0; i < Q.size(); i++) for (int a = Q[i]; int b : L[a]) if (b != shut && d[b] == 99) { d[b] = d[a] + 1; Q.push_back(b); }
     return d;
 }
-static Links links(const Galaxy& G, const std::vector<int>& S, int each) {      // everybody with its nearest few, then the shortest bridges until all hang together
-    int n = int(S.size()); Links L(n); auto tie = [&](int a, int b) { if (std::find(L[a].begin(), L[a].end(), b) == L[a].end()) { L[a].push_back(b); L[b].push_back(a); } };
-    for (int a = 0; a < n; a++) { std::vector<std::pair<double, int>> D; for (int b = 0; b < n; b++) if (b != a) D.push_back({G.ly(S[a], S[b]), b}); std::sort(D.begin(), D.end()); for (int i = 0; i < each && i < int(D.size()); i++) tie(a, D[i].second); }
+static Links links(const Galaxy& G, const std::vector<int>& S) {                  // the shortest net that holds all together
+    int n = int(S.size()); Links L(n); if (!n) return L;
     for (;;) {
         auto d = hops(L, {0}); double best = 1e30; int x = -1, y = -1;
         for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) if (d[a] < 99 && d[b] == 99 && G.ly(S[a], S[b]) < best) { best = G.ly(S[a], S[b]); x = a; y = b; }
-        if (x < 0) break;
-        tie(x, y);
+        if (x < 0) return L;
+        L[x].push_back(y); L[y].push_back(x);
     }
-    for (auto& l : L) std::sort(l.begin(), l.end());
-    return L;
 }
 struct Lay { int a = -1, b = -1, ga = -1, gb = -1, far = 0; std::vector<char> ours; };      // capitals, gates, links between the capitals
 static bool lay(const Galaxy& G, const Region& R, const Links& L, int n, int a, int b, Lay& out) {
@@ -67,6 +66,15 @@ static bool lay(const Galaxy& G, const Region& R, const Links& L, int n, int a, 
     if (out.ga < 0 || out.gb < 0) return false;
     auto W = hops(L, us, b); for (int i = 0; i < N; i++) if (i != b && W[i] == 99) return false;      // nothing may lie behind their capital, or it could never be reached
     return true;
+}
+static void more(const Galaxy& G, const Region& R, const Lay& y, Links& L) {      // and the next shortest ways besides, as long as they are no short cut to a capital
+    int N = int(R.sys.size()); std::vector<std::pair<double, std::pair<int, int>>> D; for (int a = 0; a < N; a++) for (int b = 0; b < a; b++) if (std::find(L[a].begin(), L[a].end(), b) == L[a].end()) D.push_back({G.ly(R.sys[a], R.sys[b]), {a, b}});
+    std::sort(D.begin(), D.end()); int left = N / 2;
+    for (auto& [d, e] : D) { auto [a, b] = e; if (!left) break;
+        if (L[a].size() >= 3 || L[b].size() >= 3 || ((a == y.a || b == y.a) && y.ours[a] != y.ours[b])) continue;
+        Links T = L; T[a].push_back(b); T[b].push_back(a); auto B = hops(T, {y.b}); bool good = B[y.a] >= y.far - 1 && B[y.a] > CLEAR; for (int i = 0; i < N; i++) good &= !(y.ours[i] || i < R.prev) || B[i] >= CLEAR;
+        if (good) { L = T; left--; } }
+    for (auto& l : L) std::sort(l.begin(), l.end());
 }
 std::array<int, 2> warSides(int no, const Legacy& l) {
     static const int S[CAMPAIGNS - 1][2] = {{0, 3}, {1, 3}, {0, 2}, {1, 0}, {2, 1}};
@@ -85,11 +93,10 @@ static int foeOf(int no, int side, const Legacy& l) {
 War warOpen(const Galaxy& G, int no, int side, const Legacy& l, uint64_t seed) {
     War w; if (no < 0 || no >= CAMPAIGNS) return w;
     auto all = regions(G); const Region& R = all[no]; int N = int(R.sys.size()); if (N < SIZE[no]) return w;
-    std::vector<Lay> C; Links L; for (int each = 2; each >= 1 && C.empty(); each--) {      // fewer links make a longer way
-        L = links(G, R.sys, each); int far = 0; Lay y; for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) if (lay(G, R, L, OURS[no], a, b, y)) { far = std::max(far, y.far); C.push_back(y); }
-        std::erase_if(C, [&](auto& c) { return c.far < far - 1; }); }
+    std::vector<Lay> C; Links L = links(G, R.sys); int far = 0; Lay y; for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) if (lay(G, R, L, OURS[no], a, b, y)) { far = std::max(far, y.far); C.push_back(y); }
+    std::erase_if(C, [&](auto& c) { return c.far < far - 1; });
     if (C.empty()) return w;
-    Rng r = dice(seed, 0, uint64_t(no) + 100); Lay y = C[pick(r, C.size())]; auto S = warSides(no, l);
+    Rng r = dice(seed, 0, uint64_t(no) + 100); y = C[pick(r, C.size())]; more(G, R, y, L); auto S = warSides(no, l);
     w.no = no; w.side = side == S[1] ? S[1] : S[0]; w.foe = foeOf(no, w.side, l); w.cap = tune::CAP; w.seed = seed; w.at.resize(N);
     static const int SHARED[3] = {War::Works, War::Plain, War::Yard}; static const std::array<int, 6> MANY[3] = {{2, 1, 1, 2, 1, 1}, {2, 2, 3, 2, 1, 2}, {2, 2, 4, 2, 1, 3}};
     std::vector<int> K(N, -1), rest; for (int i = 0; i < R.prev; i++) K[i] = SHARED[i];
@@ -102,6 +109,7 @@ War warOpen(const Galaxy& G, int no, int side, const Legacy& l, uint64_t seed) {
         auto& p = w.at[i]; const auto& s = G.sys[R.sys[i]].sites; p.sys = R.sys[i]; p.site = int(std::find_if(s.begin(), s.end(), [](auto& n) { return n.kind == Site::Harbour; }) - s.begin()); p.next = L[i];
         if (K[i] < 0) { size_t n = pick(r, rest.size()); K[i] = rest[n]; rest.erase(rest.begin() + long(n)); }
         p.kind = K[i]; p.owner = (P && i < R.prev ? l.held[no - 1] >> P->next[i] & 1 : y.ours[i]) ? 2 : 1; p.def = p.owner == 1 ? 100 : 0;
+        p.had = p.owner == 2 && !y.ours[i]; p.home = p.owner == 1 && y.ours[i]; w.taken += p.had;      // what was won before is a step on the way already; what was lost is one more thing to do
     }
     return w;
 }
@@ -141,7 +149,7 @@ void warDone(War& w, int act, int place, bool won, int op) {
     if (act == War::Op) { if (op == -1) op = firstOp(w); if (!warOpOpen(w, op)) return; if (won) w.ops.push_back(op); }
     auto& p = w.at[place]; bool fleet = act == War::Fleet || act == War::Last || act == War::Guard;
     if (p.owner == 2) { if (won) p.threat = 0; else if (act == War::Guard) fall(w, p); }
-    else if (fleet) { if (won) { p.owner = 2; p.def = 0; if (p.fell) w.lost--; else w.taken++, p.had = true; p.fell = false; if (act == War::Last) w.end = War::Won; } }      // a battle lost leaves the defence as it is: what was worn down stays so
+    else if (fleet) { if (won) { p.owner = 2; p.def = 0; if (p.fell) w.lost--; else if (!p.home && !p.had) { w.taken++; p.had = true; } p.fell = false; if (act == War::Last) w.end = War::Won; } }      // a battle lost leaves the defence as it is: what was worn down stays so
     else if (won) p.def = std::max(0, p.def - OFF[act == War::Op ? 0 : act == War::Skirmish ? 1 : 2]);
     if (fleet) { w.prep = 0; if (w.aid) w.aid--; }
     w.turn++;
@@ -173,7 +181,7 @@ std::string warSave(const War& w) {
     std::string s = "W1"; auto put = [&](long long v) { s += ' ' + std::to_string(v); };
     for (int v : {w.no, w.side, w.foe, w.turn, w.cap, w.end, w.taken, w.lost, w.prep, w.aid, w.calm, w.pacts, w.spoke}) put(v);
     put((long long)w.seed); put((long long)w.ops.size()); for (int o : w.ops) put(o);
-    put((long long)w.at.size()); for (auto& p : w.at) { for (int v : {p.sys, p.site, p.kind, p.owner, p.def, p.threat, int(p.had), int(p.fell), int(p.next.size())}) put(v); for (int j : p.next) put(j); }
+    put((long long)w.at.size()); for (auto& p : w.at) { for (int v : {p.sys, p.site, p.kind, p.owner, p.def, p.threat, int(p.had), int(p.fell), int(p.home), int(p.next.size())}) put(v); for (int j : p.next) put(j); }
     return s;
 }
 bool warLoad(const Galaxy& G, const std::string& s, War& out) {
@@ -186,9 +194,9 @@ bool warLoad(const Galaxy& G, const std::string& s, War& out) {
     w.at.resize(size_t(n));
     for (auto& p : w.at) {
         p.sys = get(0, (long long)G.sys.size() - 1); if (!ok) return false;
-        p.site = get(0, (long long)G.sys[p.sys].sites.size() - 1); p.kind = get(0, War::Plain); p.owner = get(1, 2); p.def = get(0, 100); p.threat = get(-1, 9); p.had = get(0, 1); p.fell = get(0, 1);
+        p.site = get(0, (long long)G.sys[p.sys].sites.size() - 1); p.kind = get(0, War::Plain); p.owner = get(1, 2); p.def = get(0, 100); p.threat = get(-1, 9); p.had = get(0, 1); p.fell = get(0, 1); p.home = get(0, 1);
         for (int m = get(0, n - 1); ok && m > 0; m--) p.next.push_back(get(0, n - 1));
-        if (!ok || G.sys[p.sys].sites[p.site].kind != Site::Harbour || (p.owner == 1 && p.threat) || (p.owner == 2 && p.fell)) return false;
+        if (!ok || G.sys[p.sys].sites[p.site].kind != Site::Harbour || (p.owner == 1 && p.threat) || (p.owner == 2 && p.fell) || (p.had && p.home)) return false;
         capitals += p.kind == War::Capital; had += p.had; fell += p.fell; }
     if (i != V.size()) return false;
     if (w.no < 0) { if (n) return false; out = w; return true; }
