@@ -295,8 +295,11 @@ std::string Voyage::work(int ship) {
     return "nothing";
 }
 std::string Voyage::berth(int ship, bool now) {
-    Ship* s = w.find(ship); int hb = harbour(); if (!s || !s->able()) return "dead"; if (hb < 0 || mode == Cruise || mode == Jump) return "nowhere"; if (foes()) return "foes"; if (s->busy) return "busy";
+    Ship* s = w.find(ship); int hb = s ? reach(*s) : -1; if (!s || !s->able()) return "dead"; if (hb < 0) return "nowhere"; if (foes()) return "foes";
     if (moored(ship)) return "";
+    if (mode != Free) { if (lead != ship || mode == Jump) return "busy"; cruise(ship, false); for (int c : party) if (Ship* m = w.find(c)) m->busy = false; if (foes()) return "foes"; }      // under way: stop, and go in from here
+    if (s->busy) return "busy";
+    if (harbour() != hb) { if (battle || task) return "busy"; V3 p = here().sites[hb].pos - origin; centre(p + norm(s->pos - p) * 2e4); settle(); }      // the harbour becomes the middle of this place, however far off the ship is
     auto k = s->dk; if (!k) {
         k = std::make_shared<Dock>(); k->rig = rigOf(s->hull.d); k->site = hb; k->at = here().sites[hb].pos - origin; k->cx = std::max(3400., 2850 + k->rig->bow - k->rig->port.x);
         int b = Dock::nearest(k->at, s->pos), n = 0; auto used = [&](int i) { for (auto& o : w.ships) if (o->dk && o.get() != s && o->alive && !o->dk->rig->big && o->dk->berth == i) return true; return false; };
@@ -400,7 +403,7 @@ void Voyage::repairs() {                                                        
         bool free = s->spec().mend > 0, rich = (free || s->parts > 0) && gone > all / 200; int n = std::max(1, all / (rich ? 220 : 900)); if (w.mend(*s, gone ? n : 0, rich ? .03 : .01) && rich && !free && w.tick % (60 * 15) < 60) { s->parts--; notes.push_back({"parts", s->parts, c}); }
     }
 }
-void Voyage::centre(V3 c) { origin += c; for (auto& s : w.ships) s->pos += c * -1; }     // the zero point follows a ship that has flown far
+void Voyage::centre(V3 c) { origin += c; for (auto& s : w.ships) { s->pos += c * -1; for (auto& [i, t] : s->tracks) t.pos += c * -1; } for (auto& q : w.slugs) q.pos += c * -1; for (auto& q : w.missiles) q.pos += c * -1; for (auto& q : w.crafts) q.pos += c * -1; }     // the zero point follows a ship that has flown far
 void Voyage::share(int n) { for (int c : crew) if (Ship* s = w.find(c)) s->parts += n; }
 std::unique_ptr<Voyage> Voyage::split() {
     auto n = std::make_unique<Voyage>(G, sys, origin, w.rng.next()); Voyage& v = *n; v.w.ids = w.ids; v.w.tick = w.tick; v.spawn = nullptr;

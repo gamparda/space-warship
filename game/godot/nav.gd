@@ -85,18 +85,19 @@ func work() -> void:
 	if main.hud.docking.busy(): if main.hud.docking.ph() < DockUI.HELD or main.hud.docking.by_hand() or main.hud.docking.flying() or main.hud.docking.going(): main.hud.docking.skip()
 	if v.has("dk"): return
 	var no := why_not(nav()); if no: main.say(no, Color(1, .42, .34)); main.sfx.play("unlock"); return
-	if v.hb >= 0: main.net.send("dock"); return
+	if v.hb >= 0 or v.md: main.net.send("dock"); return              # under way: she stops and goes in from here
 	if v.get("hk", -1) >= 0 or v.has("rn"): main.net.send("enter"); return
-	main.net.send("work")
+	main.net.send("dock" if v.get("hr", -1) >= 0 and _wreck(nav()) < 0 else "work")
 func why_not(v: Dictionary) -> String:               ## H cannot do anything now: what is in the way, and what to do about it
-	var stop := "멈춤 버튼으로" if Gfx.touch else "J로"; var h := "정박 버튼이 나옵니다" if Gfx.touch else "H로 정박"
+	var h := "정박 버튼이 나옵니다" if Gfx.touch else "H로 정박"
+	if int(v.md) < 4 and v.get("hr", -1) >= 0 and v.job < 0: return ""
 	match int(v.md):
-		1, 3: return "출발 준비 중. 정박하려면 %s 취소" % stop
-		2: return "항행 중. %s 멈춘 뒤 정박" % stop
+		1, 3: return "출발 준비 중"
+		2: return "항행 중. 정박지 300 km 안에서 %s" % h
 		4: return "도약 중. 도착한 뒤 가능"
 	if v.job >= 0: return "작업정이 돌아온 뒤 가능"
 	if v.hb >= 0 or v.get("hk", -1) >= 0 or v.has("rn") or _wreck(v) >= 0: return ""
-	var g := harbour_gap(v); return "정박지까지 %s. 60 km 안에서 %s" % [far(g), h] if g < 2e6 else ""
+	var g := harbour_gap(v); return "정박지까지 %s. 300 km 안에서 %s" % [far(g), h] if g < 2e6 else ""
 func harbour_gap(v: Dictionary) -> float:            ## to the nearest harbour of this system
 	var b := INF; for n in Space.systems[int(v.sy)].sites: if n.kind == 0: b = minf(b, Space.gap(n.p, v.at))
 	return b
@@ -275,9 +276,9 @@ func _strip(v: Dictionary) -> void:
 			elif v.hb >= 0 and v.foe == 0: hint = "H 정박"
 			elif v.foe == 0 and v.has("rn"): hint = "H 안으로"
 			elif v.foe == 0 and v.job < 0 and _wreck(v) >= 0: hint = "H 안으로" if v.get("hk", -1) >= 0 else "H 작업정"
-			elif v.foe == 0 and not Gfx.touch and not hint and harbour_gap(v) < 3e5: hint = "60 km 안에서 H"
+			elif v.foe == 0 and v.job < 0 and v.get("hr", -1) >= 0: hint = "H 정박"
 		1: a = "항행 준비" + (": %s" % brief(name_of(d)) if v.d != "-" else ""); b = "적 조준 중: 준비 2배" if v.pin else "선회 중" if v.mt >= v.mf - .02 else "%d초" % ceili(v.mf - v.mt); bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
-		2: a = "항행   " + pace(v.sp); b = "%s까지 %s   %s" % [brief(name_of(d)), far(off(d)), clock(eta(d))] if v.d != "-" else "자유 항행   %s까지 %s" % [near if near else sort(s.stars[0]), far(alt)]; hint = "J 멈춤"
+		2: a = "항행   " + pace(v.sp); b = "%s까지 %s   %s" % [brief(name_of(d)), far(off(d)), clock(eta(d))] if v.d != "-" else "자유 항행   %s까지 %s" % [near if near else sort(s.stars[0]), far(alt)]; hint = "J 멈춤" if Gfx.touch or v.get("hr", -1) < 0 or v.foe else "H 정박   J 멈춤"
 		3: a = "도약 준비: %s" % Space.systems[int(v.gl)].name; b = "적 조준 중: 준비 2배" if v.pin else "선회 중" if v.mt >= v.mf - .02 else "%d초   %s   %d단계" % [ceili(v.mf - v.mt), ly(s.at.distance_to(Space.systems[int(v.gl)].at)), int(v.get("fo", 2))]; bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
 		4: var g: Dictionary = Space.systems[int(v.gl)]; var fo := int(v.get("fo", 2)); a = "도약 중   %d단계 %s" % [fo, HARD[fo - 1]]; b = "%s까지 %s   %s" % [g.name, ly(Space.along(v.mt / v.mf, s.at.distance_to(g.at))[1]), clock(v.mf - v.mt)]; col = HC[fo - 1]; hint = "J 더 세게" if fo < 5 else ""; bar = v.mt / v.mf
 	said = [a, b, hint, "%s 함장이 출발합니다.  Y 함께 가기" % asked.n if asked.size() else ""]; if main.inside.on: return

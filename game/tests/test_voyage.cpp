@@ -50,6 +50,11 @@ int main() {
       Trip t = at(0, g.sys[0].sites[0].pos + V3{2e4, 0, 0}, 5); Voyage& v = *t.v; v.berth(t.me, false); for (int i = 0; i < 60; i++) v.step();
       Ship* s = v.w.find(t.me); V3 out = norm({-.6, .3, .74}), lat = norm(cross(out, {.2, 1, .1})); s->pos = v.here().sites[0].pos - v.origin + out * D; s->vel = (out * .4 + lat * .9165) * (D > 1e6 ? 15140 : 8680); s->dk->again = ag;
       int n = 0; for (; n < 60 * 500 && !v.moored(t.me); n++) v.step(); CHECK(v.moored(t.me), "%.0f km off, %d ways tried before: fast after %.0f s", D / 1000, ag, n * DT); }
+    for (double D : {7e4, 1.5e5, 2.9e5}) for (int k = 0; k < 4; k++) {                 // one word to the pilot from anywhere near, whatever way she goes; the last one out of a cruise
+      Trip t = at(0, g.sys[0].sites[0].pos + V3{D * .6, -D * .8, 0}); Voyage& v = *t.v; for (int i = 0; i < 30; i++) v.step(); Ship* s = v.w.find(t.me); if (k == 1) s->vel = {5e3, -5e3, 2e3}; if (k == 2) s->vel = {-1.6e4, 1.6e4, 0};
+      if (k == 3) { v.head({}); v.cruise(t.me, true); for (int i = 0; i < 60 * 40 && v.mode != Voyage::Cruise; i++) v.step(); s = v.w.find(t.me); }
+      int h = v.reach(*s); double d0 = len(v.origin + s->pos - g.sys[0].sites[0].pos); auto e = v.berth(t.me, false); if (h < 0) { CHECK(d0 >= Voyage::REACH && e == "nowhere", "%.0f km: too far", d0 / 1000); continue; }
+      int n = 0; for (; n < 60 * 400 && !v.moored(t.me); n++) v.step(); s = v.w.find(t.me); CHECK(e.empty() && v.moored(t.me) && v.harbour() == h && v.dock(t.me), "one word from %.0f km, case %d: fast after %.0f s", d0 / 1000, k, n * DT); }
     { Trip t = at(0, g.sys[0].sites[0].pos + V3{9e6, 0, 0}); Voyage& v = *t.v; v.w.find(t.me)->vel = {0, 4000, 0}; double T = go(v, t.me, {'n', 0}); Ship* s = v.w.find(t.me); double d = len(v.origin + s->pos - g.sys[0].sites[0].pos);
       CHECK(T > 0 && d < 2e4 && len(s->vel) < 50, "under way with 4 km/s to the side: she herself arrives, %.1f km off, %.0f m/s", d / 1000, len(s->vel)); CHECK(v.call(*s) == 0); s->pos += V3{0, 7e4, 0}; CHECK(v.call(*s) < 0, "nobody answers from 70 km");
       s->vel = {0, 3000, 0}; double U = go(v, t.me, {'n', 0}); d = len(v.origin + v.w.find(t.me)->pos - g.sys[0].sites[0].pos); CHECK(U > 0 && d < 2e4, "and from there the drive brings her back, %.1f km off", d / 1000); }

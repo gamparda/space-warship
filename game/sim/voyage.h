@@ -15,7 +15,7 @@ struct Note { std::string k; int v = 0; int ship = -1; };                       
 class Voyage {
 public:
     enum Mode { Free, Charge, Cruise, JumpCharge, Jump };
-    static constexpr double CHARGE = 10, JUMP_CHARGE = 20, DOCK = 1.2e5, CALL = 6e4, WORK = 4e4;
+    static constexpr double CHARGE = 10, JUMP_CHARGE = 20, DOCK = 1.2e5, CALL = 6e4, REACH = 3e5, WORK = 4e4;
     // Folding space: any distance, at a strength of 1..5. The harder the fold the shorter the way, and the more it costs when space lets go again
     struct Toll { double time, dark, heat, tear, miss, wake; };                 // s on the way, s without power, heat, share of the hull, times the usual distance off, how likely hunters feel it
     static Toll toll(double ly, int level);
@@ -38,6 +38,7 @@ public:
     double altitude(V3 at, int& body) const;                                     // over the nearest body, by its size
     bool pinned() const;                                                         // somebody close has a firing solution on us
     int foes(double within = 3e5) const; bool snared(const Ship& s) const;      // snared: an enemy that keeps space from folding is near
+    int reach(const Ship& s) const { if (s.dk) return s.dk->site; if (mode == Jump) return -1; int h = -1; double b = REACH; const auto& N = here().sites; for (size_t i = 0; i < N.size(); i++) if (double l = len(N[i].pos - origin - s.pos); N[i].kind == Site::Harbour && l < b) b = l, h = int(i); return h; }      // the harbour the pilot would bring her to from here
     int harbour() const;                                                         // index of a harbour in reach, or -1
     bool dock(int ship);                                                         // made good as new
     std::string berth(int ship, bool now);                                       // the pilot brings the ship alongside, or at once; empty, or why not
