@@ -7,7 +7,7 @@ struct Squad {
     enum Order { Attack, Hold, Flank, Back, Close };                    // go for `prey`, keep `at`, round the side of `prey`, fall back, gather round the captain
     int id, team; std::string name; std::vector<int> ships; int order = Hold, prey = -1; V3 at; bool hand = false; double calm = 0; int was = 0;   // hand: the captain gave the order, the staff leaves it alone; was: ships it came with; calm: seconds before the staff thinks about it again
     int role = 0, side = 1, mark = -1; bool broke = false, reserve = false, convoy = false;      // role: 0 line 1 fast 2 far; side: which way round it goes; mark: the ship they all shoot at
-    V3 mid; double force = 0, full = 0, beat = 0;                                 // where it is, what is left of its weight, what it came with; beat: when its turn comes to go in
+    V3 mid; double force = 0, full = 0, beat = 0, rest = 0;                                 // where it is, what is left of its weight, what it came with; beat: when its turn comes to go in; rest: s of falling back in spite of an order
 };
 struct Battle {
     struct Plan { int rule = 0; double size = 1; int heavy = 0; uint64_t seed = 1; std::array<std::vector<int>, 3> line, reserve; std::array<int, 3> manner{}; int ward = 2; };   // hulls as the client counts them (0..29), per team; manner: power 0..3 whose habits the staff has; ward: who brings the convoy or holds the station

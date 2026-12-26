@@ -104,7 +104,7 @@ func update(dt: float) -> void:
 # ------------------------------------------------------------------ a deck plan of one room, and an inside that has nothing else
 class Plan extends Decks:
 	func read(_p: String) -> void:
-		var id: int = inside.hulk.ruin; var s := "ruin_" + "abcdef"[id]; if not Room.exists(s) or not FileAccess.file_exists("res://models/interior_%s.json" % s): s = ["astronomy", "switchgear", "lounge", "archive", "medbay", "mess"][id]
+		var id: int = inside.hulk.ruin; var s := "ruin_" + "abcdfe"[id]; if not Room.exists(s) or not FileAccess.file_exists("res://models/interior_%s.json" % s): s = ["astronomy", "switchgear", "lounge", "archive", "medbay", "mess"][id]
 		var b := Rect2(-1, 0, 2, 2); for f in Interior.anchors(s).floors: b = b.merge(Rect2(f[0], maxf(0., f[2]), f[1] - f[0], f[3] - maxf(0., f[2])))
 		var c := 6.; var o := -60.; D = {pre = "ruinpassage", stairs = "", low = 0, bridge = s, reactor = s, cell = c, x0 = o, z0 = o, high = 5., names = ["", "", Ruin.PLACE[id][1], "", ""], y = [10., 5., 0., -5., -10.], fault = {}, rooms = [], tower = [], crawl = [], sees = [{}, {}, {}, {}, {}]}
 		var r := {slug = s, deck = 2, yaw = 0, at = [0., 0.], door = [0., 0.], cell = [10, 10], side = "d", dw = 1., name = Ruin.PLACE[id][1], rect = [(b.position.x - o) / c, (b.position.y - o) / c, (b.end.x - o) / c, (b.end.y - o) / c], box = [b.position.x, b.end.x, -.2, b.end.y], T = Transform3D.IDENTITY, I = Transform3D.IDENTITY, c = Vector2i(10, 10), D = Vector3.ZERO}
@@ -121,7 +121,7 @@ class House extends Interior:
 		in_t += dt; sun.visible = seen("bridge"); core_l.visible = false; var r: Room = decks.rooms.get(decks.D.bridge); var blind: bool = r != null and r.ready_ and r.A.get("windows", []).is_empty() and r.A.get("glass", []).is_empty(); main.get_viewport().disable_3d = blind
 		env.background_mode = Environment.BG_COLOR if blind else Environment.BG_CLEAR_COLOR
 	func _build() -> void:
-		made = true; plan = "ruin"; halls = []; force = {dark = 0., hurt = 0., e = .4}; chair = Vector3(4, 0, 0); core = Vector3(0, -200, 0); decks = Ruin.Plan.new(); decks.inside = self; decks.read(plan); pos = Vector3(0, 0, 1.2)
+		made = true; plan = "ruin"; halls = []; force = {dark = .85 if int(hulk.ruin) in [1, 2, 4] else 0., hurt = 0., e = .4}; chair = Vector3(4, 0, 0); core = Vector3(0, -200, 0); decks = Ruin.Plan.new(); decks.inside = self; decks.read(plan); pos = Vector3(0, 0, 1.2)
 		pmat = ShaderMaterial.new(); pmat.shader = load("res://shaders/interior_whole.gdshader"); pmat.set_shader_parameter("tex_a", load("res://textures/detail.png")); pmat.set_shader_parameter("tex_n", load("res://textures/panel.png")); pmat.set_shader_parameter("core_room", 0.); pmat.set_shader_parameter("baked", false); mats.append(pmat)
 		env.background_mode = Environment.BG_CLEAR_COLOR; env.background_color = Color.BLACK; env.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED; env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.25; env.glow_enabled = true; env.glow_intensity = .6; env.glow_hdr_threshold = 1.; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE; env.adjustment_enabled = true; env.adjustment_contrast = 1.06; env.ssao_enabled = not Gfx.lean; env.ssao_radius = .6; env.ssao_intensity = 1.6
 		cam.environment = env; cam.near = .06; cam.far = 160.; cam.fov = FOV; vp.add_child(cam); cam.current = true

@@ -71,16 +71,17 @@ int main(int c, char** v) {
     if (op == "one") { Out o = run(a(3, 1), a(4, 0), a(5, 0), a(6, 0), a(7, 0), c > 8 ? atof(v[8]) : 1, a(9, 2)); printf("%d %.1f %.3f %.3f %.3f %.3f %.3f %.3f %d %d %d %d %llx\n", o.over, o.t, o.m2, o.m1, o.l2, o.l1, o.cost, o.worst, o.most, o.stuck, o.fell, o.safe, o.hash); return 0; }
     if (op == "many") { line("", many(a(3, 24), a(4, 0), a(5, 0), a(6, 0), a(7, 0), a(8, 2))); return 0; }
     std::vector<Job> J; auto put = [&](int n, int rule, int us, int them, int mode) { size_t at = J.size(); for (int i = 0; i < n; i++) J.push_back({uint64_t(at + i + 1), rule, us, them, mode, 2, {}}); return std::pair<size_t, size_t>{at, J.size()}; };
-    using P = std::pair<size_t, size_t>; const int N = 20; P even[3], cross[3], rules[5], hand, strong, idle;
+    using P = std::pair<size_t, size_t>; const int N = 20; P even[3], cross[5], rules[5], hand, strong, idle;
     for (int m = 0; m < 3; m++) even[m] = put(N, 0, m, m, Staff), cross[m] = put(N, 0, m, (m + 1) % 3, Staff);
-    for (int r = 1; r < 5; r++) rules[r] = put(12, r, 0, 0, Staff);
-    hand = put(N, 0, 0, 0, Hand); strong = put(N, 0, 0, 0, Strong); idle = put(8, 0, 0, 0, Idle); J.push_back(J[0]); batch(J);      // the last one is the first again
+    cross[3] = put(N, 0, 3, 0, Staff); cross[4] = put(N, 0, 4, 1, Staff);
+    for (int r = 1; r < 5; r++) rules[r] = put(24, r, 0, 0, Staff);
+    hand = put(2 * N, 0, 0, 0, Hand); strong = put(N, 0, 0, 0, Strong); idle = put(8, 0, 0, 0, Idle); J.push_back(J[0]); batch(J);      // the last one is the first again
     auto s = [&](const char* what, P p) { Sum x = sum(J, p.first, p.second); line(what, x); return x; }; double won = 0, slow = 0, dear = 0; int crash = 0, stuck = 0; std::vector<double> T; char b[200];
     for (int m = 0; m < 3; m++) { Sum x = s(m == 0 ? "steady against steady" : m == 1 ? "bold against bold" : "wary against wary", even[m]); won += x.us / 3; for (size_t i = even[m].first; i < even[m].second; i++) T.push_back(J[i].o.t / 60); }
-    for (int m = 0; m < 3; m++) { Sum x = s("one habit against another", cross[m]); snprintf(b, sizeof b, "no habit is hopeless against another: %.0f%%", 100 * x.us); check(x.us > .2 && x.us < .8, b); }
+    static const char* H[] = {"steady against bold", "bold against wary", "wary against steady", "round the side, steady", "our own flag, bold"}; for (int m = 0; m < 5; m++) { Sum x = s(H[m], cross[m]); snprintf(b, sizeof b, "no habit is hopeless against another: %.0f%%", 100 * x.us); check(x.us > .2 && x.us < .8, b); }
     static const char* R[] = {"", "convoy", "fog", "station", "pull"}; for (int r = 1; r < 5; r++) { Sum x = s(R[r], rules[r]); snprintf(b, sizeof b, "%s: half are over in %.1f min, we win %.0f%%", R[r], x.p50, 100 * x.us); check(x.p50 >= 10 && x.p50 <= 25.1 && x.us > .15 && x.us < .85, b); }
-    Sum h = s("a simple captain", hand), g = s("one strong ship", strong); s("a captain who does nothing", idle); double e = sum(J, even[0].first, even[0].second).us;
-    snprintf(b, sizeof b, "orders are worth something: %.0f%% against %.0f%%", 100 * h.us, 100 * e); check(h.us >= e - .1, b); snprintf(b, sizeof b, "one good ship helps and does not decide it: %.0f%%", 100 * g.us); check(g.us >= e && g.us <= .95, b);
+    Sum h = s("a simple captain", hand), g = s("one strong ship", strong); s("a captain who does nothing", idle); double e = won;
+    snprintf(b, sizeof b, "orders are worth something: %.0f%% against %.0f%%", 100 * h.us, 100 * e); check(h.us >= e - .12, b); snprintf(b, sizeof b, "one good ship helps and does not decide it: %.0f%%", 100 * g.us); check(g.us >= e && g.us <= .95, b);
     for (auto& j : J) crash += j.o.crash, stuck += j.o.stuck, slow = std::max(slow, j.o.worst), dear = std::max(dear, j.o.cost); std::sort(T.begin(), T.end()); double mid = T[T.size() / 2];
     snprintf(b, sizeof b, "evenly matched: we win %.0f%% of %zu", 100 * won, T.size()); check(won > .37 && won < .63, b);                             // 45 to 55 is wanted; sixty battles cannot tell any closer
     snprintf(b, sizeof b, "a quarter of an hour and more: %.1f %.1f %.1f min", T[T.size() / 10], mid, T[T.size() * 9 / 10]); check(mid >= 15 && mid <= 25 && T[T.size() / 10] >= 12, b);

@@ -56,6 +56,7 @@ func _ready() -> void:
 	if a.has("--wc"): var dW: Node = load("res://tests/wc.gd").new(); dW.main = self; add_child(dW)
 	if a.has("--decks"): var d12: Node = load("res://tests/decks.gd").new(); d12.main = self; add_child(d12)
 	if a.has("--pv"): var dP: Node = load("res://tests/pv.gd").new(); dP.main = self; add_child(dP)
+	if a.has("--ruin"): var dR: Node = load("res://tests/ruin_test.gd").new(); dR.main = self; add_child(dR)
 	if a.has("--walls"): var dW: Node = load("res://tests/walls.gd").new(); dW.main = self; add_child(dW)
 	if a.has("--doors"): var dD: Node = load("res://tests/doors.gd").new(); dD.main = self; add_child(dD)
 	if a.has("--hands"): var dH: Node = load("res://tests/touch.gd").new(); dH.main = self; add_child(dH)

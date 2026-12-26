@@ -71,7 +71,7 @@ void Battle::look(World& w) {
     for (auto& q : squads) {
         V3 m; double f = 0; for (int id : q.ships) if (Ship* s = w.find(id)) { double u = weight(*s) * s->hull.left(); m += s->pos * u; f += u; }
         if (f > 0) q.mid = m * (1 / f);
-        q.force = f; if (!q.broke && !q.convoy && f < .42 * q.full) { q.broke = true; if (!rout) morale[q.team] -= .05; }
+        q.force = f; if (!q.broke && !q.convoy && f < .42 * q.full) { q.broke = true; if (q.hand) q.rest = 60; if (!rout) morale[q.team] -= .05; }
     }
 }
 
@@ -108,6 +108,7 @@ void Battle::command(int team, bool captain) {                                  
     const Squad* home = nullptr; for (auto& q : squads) if (q.team == team) for (int i : q.ships) if (i == flag[team]) home = &q;
     const Squad* near = nullptr; if (home) { double b = 3e4; for (auto* e : foe) if (!e->convoy && len(e->mid - home->mid) < b) b = len(e->mid - home->mid), near = e; }
     std::vector<int> taken(squads.size()); for (auto& q : squads) if (q.team == team && q.prey >= 0 && !q.ships.empty()) taken[q.prey]++;
+    const Squad* led = nullptr; for (auto& q : squads) if (q.team == team && q.hand && !q.convoy && !q.ships.empty() && q.rest <= 0 && (q.order == Squad::Attack || q.order == Squad::Flank)) if (const Squad* e = get(q.prey); e && !e->ships.empty() && len(e->mid - q.mid) < 1.1e5) led = &q;      // the captain has sent somebody in
     int n = 0;
     for (auto& q : squads) {
         if (q.team != team || q.ships.empty() || q.convoy) continue;
@@ -117,7 +118,7 @@ void Battle::command(int team, bool captain) {                                  
         double close = 1e18; for (auto* e : foe) if (!e->convoy) close = std::min(close, len(e->mid - q.mid));
         if (q.broke && q.calm <= 0 && q.order != Squad::Back && close < 5e4) { q.order = Squad::Back; q.prey = -1; q.calm = 60; q.at = centre + V3{x * 1e5, q.mid.y - centre.y, q.mid.z - centre.z}; continue; }      // it catches its breath, then goes on
         if (near && &q != home && !q.broke && q.prey != near->id && taken[near->id] < 2) { if (q.prey >= 0) taken[q.prey]--; q.prey = near->id; taken[near->id]++; q.order = Squad::Attack; q.calm = 40; continue; }
-        if (double k = std::fmod(t / KW + q.beat, 1.); &q != near && (t < KT || (k > KF + std::max(0., t - KL) / 600 && close < 7e4 * KR))) {          // they take turns: while some are at it the others catch their breath out of reach
+        if (double k = std::fmod(t / KW + q.beat, 1.); &q != near && !(led && !q.broke) && (t < KT || (k > KF + std::max(0., t - KL) / 600 && close < 7e4 * KR))) {          // they take turns: while some are at it the others catch their breath out of reach
             if (q.prey >= 0) taken[q.prey]--;
             q.order = Squad::Hold; q.prey = -1; q.calm = 0; q.at = centre + V3{x * (t < KT ? 8e4 - 2e4 * t / KT : 6.5e4) * std::max(1., KR * .7), q.mid.y - centre.y, q.mid.z - centre.z}; continue;
         }
@@ -127,6 +128,7 @@ void Battle::command(int team, bool captain) {                                  
             int on = taken[e->id] - (e->id == q.prey); double d = len(e->mid - q.mid) / 1e4, c = d + 3 * on;
             if (M == 1) c = d - 1.2 * on; else if (M == 2) c = d + 1.5 * e->force - .5 * on; else if (M == 3) c = d * .6 + 1.2 * e->force + 1.5 * on;
             if (e->convoy) c += on ? 8 : 0; if (e->id == q.prey) c -= 2;
+            if (led && !e->convoy) c -= e->id == led->prey ? 4 : std::max(0., 3 - len(e->mid - led->mid) / 3e4);      // those that are not ordered about go in with them
             if (c < b) b = c, best = e;
         }
         if (q.prey >= 0) taken[q.prey]--;
@@ -144,9 +146,10 @@ void Battle::steer(World& w) {                                                  
         if (q.ships.empty()) continue;
         const double x = q.team == 2 ? -1 : 1; const int M = plan.manner[q.team]; Squad* e = get(q.prey); if (e && (e->ships.empty() || e->team == q.team)) e = nullptr;
         if (q.convoy) { if (!rout) q.at.y += 210; if (q.mid.y > centre.y + 1.3e5) { for (int i : q.ships) { safe[q.team]++; for (auto& o : all) if (o.id == i) o.out = true; w.remove(i); } morale[q.team] = std::min(1., morale[q.team] + .03 * double(q.ships.size())); q.ships.clear(); continue; } }
-        V3 goal = q.at, face{-x, 0, 0}; double reach = q.role == 2 ? 6e4 : q.role == 1 ? 2.2e4 : 2.6e4; if (M == 1) reach *= .85; if (M == 2) reach *= 1.3; reach *= KR;
+        V3 goal = q.at, face{-x, 0, 0}; double reach = q.role == 2 ? 6e4 : q.role == 1 ? 2.2e4 : 2.6e4; if (M == 1) reach *= .95; if (M == 2) reach *= 1.08; reach *= KR;
         bool lead = std::find(q.ships.begin(), q.ships.end(), flag[q.team]) != q.ships.end(); if (lead && !q.hand) reach += 1e4;
-        if (rout == q.team || q.order == Squad::Back) goal = {centre.x + x * (rout ? 4e5 : 1e5), q.mid.y, q.mid.z};
+        q.rest = std::max(0., q.rest - 1); const bool back = q.order == Squad::Back || q.rest > 0;      // shot to pieces under orders: it falls back for a minute, then does as it was told
+        if (rout == q.team || back) goal = {centre.x + x * (rout ? 4e5 : 1e5), q.mid.y, q.mid.z};
         else if (q.order == Squad::Close) goal = cap ? cap->pos : q.team == 2 ? q.at : q.mid;
         else if (e && q.order != Squad::Hold) {
             V3 d = q.mid - e->mid, to = norm(d, {x, 0, 0});
@@ -154,6 +157,10 @@ void Battle::steer(World& w) {                                                  
                 V3 back = norm(e->mid - mid[q.team], {-x, 0, 0}), out = norm(flat(V3{0, double(q.side), .2}, back)), want = norm(out + back * .5);
                 if (dot(to, want) < .75) { double R = 5.5e4; goal = e->mid + (dot(to, want) < 0 ? out : norm(to + want)) * R; } else goal = e->mid + to * reach;
             } else goal = e->mid + to * reach;
+            if (q.hand && !lead) {                                               // sent in by the captain: not alone into the middle of them, but up to where they can be reached, until the others are there
+                double us = q.force, them = 0; for (auto& k : squads) if (&k != &q && !k.convoy && !k.ships.empty()) { double r = len(k.mid - goal); if (k.team == q.team) us += r < 1.1e5 ? k.force : 0; else them += r < 8e4 ? k.force : 0; }
+                if (them > us) goal = e->mid + norm(mid[q.team] - e->mid, to) * 1.05e5;
+            }
             face = norm(e->mid - goal);
         }
         // the marks: all of them on one ship until it is gone, the nearest and the most hurt first
@@ -167,7 +174,7 @@ void Battle::steer(World& w) {                                                  
         V3 u = norm(flat(V3{0, 0, 1}, face), {0, 1, 0}), v = cross(face, u); int i = 0;
         for (int id : q.ships) if (Ship* s = w.find(id)) {
             double a = i * 2.4, r = q.order == Squad::Close ? 4e3 + 900 * i : i ? 1900 * std::sqrt(double(i)) + 1000 + s->spec().radius * 2 : 0; i++;
-            s->sAt = goal + (u * std::cos(a) + v * std::sin(a)) * r; s->sOrder = rout == q.team ? int(Squad::Back) : q.order; s->sPrey = rout ? -1 : q.mark;
+            s->sAt = goal + (u * std::cos(a) + v * std::sin(a)) * r; s->sOrder = rout == q.team || back ? int(Squad::Back) : q.order; s->sPrey = rout ? -1 : q.mark;
         }
     }
 }
@@ -197,7 +204,8 @@ void Battle::step(World& w) {
 
 void Battle::order(int id, int what, int prey, V3 at) {
     Squad* q = get(id); if (!q || q->convoy || rout || what < 0 || what > Squad::Close || !finite(at)) return; Squad* e = get(prey);
-    q->order = what; q->prey = e && e->team != q->team ? prey : -1; if (what == Squad::Hold) q->at = at; q->hand = true; q->mark = -1;
+    if (q->hand && q->order == what && what != Squad::Hold && what != Squad::Back && (what == Squad::Close || (e && q->prey == prey))) return;      // told so already
+    q->order = what; q->prey = e && e->team != q->team ? prey : -1; if (what == Squad::Hold) q->at = at; q->hand = true; q->mark = -1; q->rest = 0;
     if ((what == Squad::Attack || what == Squad::Flank) && q->prey < 0) { double b = 1e18; for (auto& k : squads) if (k.team != q->team && !k.ships.empty() && len(k.mid - q->mid) < b) b = len(k.mid - q->mid), q->prey = k.id; }      // nobody named: the nearest
 }
 void Battle::release(int id) { if (Squad* q = get(id); q && !q->convoy) q->hand = false, q->calm = 0; }
