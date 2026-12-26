@@ -216,7 +216,7 @@ func state() -> Dictionary:
 			if t.has("tur") and o.has("tur"): u.tur0 = o.tur
 		tr.append(u)
 	m.tur0 = a.me.tur; m.k = q; var R := {me = m, trk = tr, pr = b.pr, ms = b.ms, cr = b.get("cr", []), la = b.la, ph = b.ph, o = b.me.p, dt = T - b.at}
-	for q in ["bt2", "tsk"]: if b.has(q): R[q] = b[q]
+	for w in ["bt2", "tsk"]: if b.has(w): R[w] = b[w]
 	if b.has("nav"):                          # where we are in the system, 64-bit
 		var v: Dictionary = b.nav.duplicate(); var u: Dictionary = a.get("nav", b.nav); if u.z != v.z or u.sy != v.sy: u = v
 		var f: float = k if u.sy == v.sy else 1.; var pa: Array = a.me.p if u == a.get("nav") else b.me.p; v.at = range(3).map(func(j): return lerpf(u.o[j] + pa[j], v.o[j] + b.me.p[j], f))
