@@ -57,6 +57,9 @@ func show_() -> void:
 	if visible or L.is_empty(): return
 	var q: Array = L.pop_front(); var T: Dictionary = TALE[q[0]]; from.text = "%s  %d / 5" % [T.name, q[1] + 1]; text.text = UiKit.words(leaf(q[0], q[1], q[2])[1]); var last: bool = q[1] == 4
 	gain.visible = last; gain.text = "끝.  이제부터 %s" % T.gain; ok.text = "닫기" if Gfx.touch else "닫기   Enter"; visible = true; main.sfx.play("lock", -4, .8); hud.lift(); move_to_front(); main.mouse()
+func say(o: Dictionary, k: int) -> void:              ## one of the six has something to tell: what they ask, and how it went
+	var T: Array = o.get("tale", []); if k < 0 or k >= T.size(): return
+	from.text = "%s  %s" % [o.post, o.name]; text.text = UiKit.words(str(T[k].ask) + "\n\n" + str(T[k].done)); gain.visible = false; ok.text = "닫기" if Gfx.touch else "닫기   Enter"; visible = true; main.sfx.play("lock", -4, .8); hud.lift(); move_to_front(); main.mouse()
 func close() -> void:
 	if not visible: return
 	visible = false; hud.lift(); main.mouse(); main.sfx.play("click", -6); show_()

@@ -185,7 +185,7 @@ void passed(Player& p) {                                                        
 void crewTell(Player& p) {
     if (!p.career) return;
     std::string b = fmt("{\"t\":\"staff\",\"cr\":%d,\"wage\":%d,\"L\":[", p.cr, p.staff.wages());
-    for (int i = 0; i < Staff::Count; i++) { auto& o = p.staff.of[i]; b += fmt("%s[%d,%d,%d,%d,%d,%d,%d]", i ? "," : "", i, o.skill, o.hurt, o.tale, Staff::price(i, rankOf(p.merit)), int(p.staff.ripe(i)), Staff::need(o.skill) ? o.xp * 100 / Staff::need(o.skill) : 100); }
+    for (int i = 0; i < Staff::Count; i++) { auto& o = p.staff.of[i]; b += fmt("%s[%d,%d,%d,%d,%d,%d,%d]", i ? "," : "", i, o.skill, o.hurt, int(p.staff.ripe(i)), Staff::price(i, rankOf(p.merit)), o.tale, Staff::need(o.skill) ? o.xp * 100 / Staff::need(o.skill) : 100); }
     p.c.text(b + "]}"); b = fmt("{\"t\":\"base\",\"sys\":%d,\"can\":%d,\"L\":[", p.base.sys, int(mayBase(p)));
     for (int i = 0; i < Base::Sections; i++) b += fmt("%s%d", i ? "," : "", p.base.at[i]);
     b += "],\"price\":["; for (int i = 0; i < Base::Sections; i++) b += fmt("%s%d", i ? "," : "", p.base.next(i));
