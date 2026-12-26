@@ -2,7 +2,7 @@ class_name NavUI extends HudBase
 ## Travelling: the strip that says where we are and what the drive does, names in the sky, the map of the system (L) and the map of the stars (K).
 const SITE := ["항구", "난파선", "구조 신호", "해적 소굴", "미확인 신호"]; const SRC := ["실제 측정값", "일부는 추정값", "가상의 행성"]; const AU := 1.496e11; const C := 2.998e8
 const CAT := ["가까운 별", "블랙홀", "펄서", "성운", "성단", "은하", "퀘이사"]; const HARD := ["잔잔하게", "보통", "세게", "무리하게", "한계까지"]; const HC := [Color(.55, .75, 1), Color(.56, .83, .91), Color(.78, .62, 1), Color(1, .62, .45), Color(1, .38, .34)]
-const NO := {"dead": "기동 불능", "hot": "과열. 냉각 중", "dark": "정전. 항행 장치 정지", "engine": "항행 장치 파손. 수리 필요", "there": "현재 위치", "nowhere": "60 km 안에 항구 없음", "foes": "근처에 적", "nothing": "40 km 안에 난파선 없음", "busy": "지금은 불가", "full": "임무는 세 개까지", "gone": "마감된 임무", "berths": "접안구 만석", "docked": "출항 먼저", "loose": "정박 필요", "snared": "적 전투순양함이 공간을 붙잡고 있음"}
+const NO := {"dead": "기동 불능", "hot": "과열. 냉각 중", "dark": "정전. 항행 장치 정지", "engine": "항행 장치 파손. 수리 필요", "there": "현재 위치", "nowhere": "60 km 안에 항구 없음", "foes": "근처에 적", "nothing": "근처에 항구나 난파선 없음", "busy": "항행이나 작업 중에는 불가", "full": "임무는 세 개까지", "gone": "마감된 임무", "berths": "접안구 만석", "docked": "출항 먼저", "loose": "정박 필요", "snared": "적 전투순양함이 공간을 붙잡고 있음"}
 var hud: Control; var mode := ""; var sel := ["", -1]; var star := -1; var route: Array = []; var been := {}; var done := {}; var home := [0, 0]; var asked := {}; var help_t := 0.
 var list := ItemList.new(); var find := LineEdit.new(); var go := Button.new(); var go2 := Button.new(); var swap := Button.new(); var shut := Button.new(); var quest := Button.new(); var box := VBoxContainer.new(); var side := GridContainer.new(); var area := Rect2()
 var zoom := 0.; var mid_at := [0., 0., 0.]; var focus := ["t", 0]; var yaw := .6; var pit := .5; var reach := 26.; var eye := Vector3.ZERO; var hits: Array = []; var tag: Array = []; var flow := Vector3.ZERO; var was_at: Array = []; var was_md := 0; var speed_dir := Vector3.RIGHT
@@ -84,9 +84,22 @@ func work() -> void:
 	if main.hud.docking.moored(): main.board_port(); return
 	if main.hud.docking.busy(): if main.hud.docking.ph() < DockUI.HELD or main.hud.docking.by_hand() or main.hud.docking.flying() or main.hud.docking.going(): main.hud.docking.skip()
 	if v.has("dk"): return
+	var no := why_not(nav()); if no: main.say(no, Color(1, .42, .34)); main.sfx.play("unlock"); return
 	if v.hb >= 0: main.net.send("dock"); return
 	if v.get("hk", -1) >= 0 or v.has("rn"): main.net.send("enter"); return
 	main.net.send("work")
+func why_not(v: Dictionary) -> String:               ## H cannot do anything now: what is in the way, and what to do about it
+	var stop := "멈춤 버튼으로" if Gfx.touch else "J로"; var h := "정박 버튼이 나옵니다" if Gfx.touch else "H로 정박"
+	match int(v.md):
+		1, 3: return "출발 준비 중. 정박하려면 %s 취소" % stop
+		2: return "항행 중. %s 멈춘 뒤 정박" % stop
+		4: return "도약 중. 도착한 뒤 가능"
+	if v.job >= 0: return "작업정이 돌아온 뒤 가능"
+	if v.hb >= 0 or v.get("hk", -1) >= 0 or v.has("rn") or _wreck(v) >= 0: return ""
+	var g := harbour_gap(v); return "정박지까지 %s. 60 km 안에서 %s" % [far(g), h] if g < 2e6 else ""
+func harbour_gap(v: Dictionary) -> float:            ## to the nearest harbour of this system
+	var b := INF; for n in Space.systems[int(v.sy)].sites: if n.kind == 0: b = minf(b, Space.gap(n.p, v.at))
+	return b
 func _pick(d) -> void:
 	if mode == "sys": sel = d
 	else: star = d
@@ -262,6 +275,7 @@ func _strip(v: Dictionary) -> void:
 			elif v.hb >= 0 and v.foe == 0: hint = "H 정박"
 			elif v.foe == 0 and v.has("rn"): hint = "H 안으로"
 			elif v.foe == 0 and v.job < 0 and _wreck(v) >= 0: hint = "H 안으로" if v.get("hk", -1) >= 0 else "H 작업정"
+			elif v.foe == 0 and not Gfx.touch and not hint and harbour_gap(v) < 3e5: hint = "60 km 안에서 H"
 		1: a = "항행 준비" + (": %s" % brief(name_of(d)) if v.d != "-" else ""); b = "적 조준 중: 준비 2배" if v.pin else "선회 중" if v.mt >= v.mf - .02 else "%d초" % ceili(v.mf - v.mt); bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
 		2: a = "항행   " + pace(v.sp); b = "%s까지 %s   %s" % [brief(name_of(d)), far(off(d)), clock(eta(d))] if v.d != "-" else "자유 항행   %s까지 %s" % [near if near else sort(s.stars[0]), far(alt)]; hint = "J 멈춤"
 		3: a = "도약 준비: %s" % Space.systems[int(v.gl)].name; b = "적 조준 중: 준비 2배" if v.pin else "선회 중" if v.mt >= v.mf - .02 else "%d초   %s   %d단계" % [ceili(v.mf - v.mt), ly(s.at.distance_to(Space.systems[int(v.gl)].at)), int(v.get("fo", 2))]; bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
