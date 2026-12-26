@@ -30,7 +30,7 @@ func input(k: int) -> bool:                          ## keys, while the page is 
 	return true
 
 func _lay() -> void:                                 ## PC: shelves on the left, five cards in a row. Touch: larger, three in a row, and the page is pushed with a finger
-	m = clampf(minf(size.x / 1600., size.y / 900.), .62, 1.8); if Gfx.touch: m = maxf(m, .8)
+	m = clampf(minf(size.x / 1600., size.y / 900.), .62, 1.8); if Gfx.touch: m = clampf(m * 1.2, .9, 1.8)
 	var e := 24. * m; var top := 92. * m; var w := (230. if Gfx.touch else 270.) * m; var g := 12. * m; var room := size.y - top - e; tabs = []; cards = []
 	var th := minf((room - 7 * g * .6) / 8., 84. * m); for i in 8: tabs.append(Rect2(e, top + i * (th + g * .6), w, th))
 	grid = Rect2(e + w + e, top, size.x - w - 3 * e, room); var cols := 5; if Gfx.touch: cols = 3
@@ -71,19 +71,19 @@ func _draw() -> void:
 		var r: Rect2 = tabs[i]; var n := count(i); var on := i == shelf; UiKit.at(self, r, "key_on" if on else "key", m); var y := r.get_center().y
 		_fit(Vector2(r.position.x + 16 * m, y + 2 * m), AlmanacText.SHELF[i], Color.WHITE if on else TX, int(17 * m), 600, r.size.x - 86 * m)
 		T(Vector2(r.end.x - 16 * m, y + 2 * m), "%d / %d" % [n, N], HudBase.GR if n == N else DM, int(14 * m), 500, 2)
-		UiKit.gauge(self, Rect2(r.position.x + 13 * m, y + 10 * m, r.size.x - 26 * m, 13 * m), n / float(N), HudBase.GR if n == N else HudBase.OR)
+		var bar := Rect2(r.position.x + 16 * m, y + 10 * m, r.size.x - 32 * m, maxf(3., 4 * m)); draw_rect(bar, Color(0, 0, 0, .55)); draw_rect(Rect2(bar.position, Vector2(bar.size.x * n / float(N), bar.size.y)), HudBase.GR if n == N else HudBase.OR)
 		for e in fresh: if int(e) / N == i: draw_circle(Vector2(r.end.x - 9 * m, r.position.y + 10 * m), 4 * m, HudBase.OR); break
 	UiKit.at(self, Rect2(0, 0, size.x, 80 * m), "head", m, Color(.72, .74, .78)); var e0 := 40. * m
 	var a := T(Vector2(e0, 50 * m), "탐사 기록", TX, int(26 * m), 700); a += T(Vector2(e0 + a + 16 * m, 50 * m), "%d / %d" % [seen.size(), AlmanacText.E.size()], DM, int(17 * m), 500) + 16 * m
 	var full := count(shelf) == N; var q := "%s을 다 채우면  %s" if not full else "%s 완료  %s"; if not full and not _tail(AlmanacText.SHELF[shelf]): q = "%s를 다 채우면  %s"
 	T(Vector2(out.position.x - 24 * m, 50 * m), q % [AlmanacText.SHELF[shelf], AlmanacText.PRIZE[shelf]], HudBase.GR if full else DM, int(15 * m), 500, 2)
 	UiKit.at(self, out, "key", m); T(out.get_center() + Vector2(0, 6 * m), "닫기", TX, int(17 * m), 500, 1)
-	if most > 0: var h := grid.size.y; var k := h / (h + most); draw_rect(Rect2(size.x - 9 * m, grid.position.y + (h - h * k) * roll / most, 4 * m, h * k), Color(HudBase.CY, .4))
+	if most > 1.: var h := grid.size.y; var k := h / (h + most); draw_rect(Rect2(size.x - 9 * m, grid.position.y + (h - h * k) * roll / most, 4 * m, h * k), Color(HudBase.CY, .4))
 static func _tail(t: String) -> bool: var u := t.unicode_at(t.length() - 1); return u >= 0xAC00 and u <= 0xD7A3 and (u - 0xAC00) % 28 > 0          ## ends in a consonant
 func _card(e: int, r: Rect2) -> void:
 	var on := seen.has(e); var E: Array = AlmanacText.E[e]; var p := 16. * m; var c := Color(E[4]); var w := r.size.x - 2 * p; var z := clampf(r.size.y * .17, 22 * m, 46 * m); var y := r.position.y + p + z * 1.05
 	UiKit.at(self, r, "pane", m, Color.WHITE if on else Color(.62, .65, .7)); if fresh.has(e): draw_rect(r.grow(-3 * m), Color(HudBase.OR, .75), false, 2. * m)
-	_pic(E[3], Vector2(r.position.x + p + z * 1.25, y), z, c if on else Color(.105, .13, .15), on); T(Vector2(r.end.x - p, r.position.y + p + 12 * m), "+%d" % AlmanacText.PAY[e] if not on else "", HudBase.DIM.lightened(.1), int(13 * m), 500, 2)
+	_pic(E[3], Vector2(r.position.x + p + z * 1.1, y), z, c if on else Color(.15, .185, .215), on); T(Vector2(r.end.x - p, r.position.y + p + 12 * m), "+%d" % AlmanacText.PAY[e] if not on else "", HudBase.DIM.lightened(.1), int(13 * m), 500, 2)
 	y += z * 1.05 + 26 * m; var x := r.position.x + p
 	if not on: _fit(Vector2(x, y), "미확인", HudBase.DIM, int(17 * m), 600, w); _para(Vector2(x, y + 24 * m), E[1], HudBase.DIM.lightened(.25), int(14 * m), w); return
 	_fit(Vector2(x, y), E[0], HudBase.TX, int(18 * m), 700, w); _fit(Vector2(x, y + 19 * m), AlmanacText.place(seen[e][0], seen[e][1]), HudBase.CY, int(13 * m), 500, w); _para(Vector2(x, y + 42 * m), E[2], HudBase.TX.darkened(.12), int(14 * m), w, 4)
