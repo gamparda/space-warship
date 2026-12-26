@@ -248,6 +248,7 @@ func _strip(v: Dictionary) -> void:
 	match int(v.md):
 		0:
 			var at := ""; if v.hb >= 0: at = brief(s.sites[int(v.hb)].name)
+			if main.st.has("bt2"): return          # the strip of the battle stands here
 			a = "%s   %s" % [s.name, at if at else "%s 상공 %s" % [near, far(alt)] if v.b >= 0 and alt < B[int(v.b)].r * 60 else "%s까지 %s" % [near, far(alt)] if near else "%s까지 %s" % [sort(s.stars[0]), far(Space.gap(s.stars[0].p, v.at) - s.stars[0].r)]]
 			if v.job >= 0: b = "작업정 %d초" % ceili(15 - v.jt); bar = v.jt / 15.
 			elif hud.quests.running() >= 0: b = "촬영 %d초" % ceili(20 - hud.quests.running()); bar = hud.quests.running() / 20.

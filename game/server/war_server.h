@@ -23,7 +23,7 @@ static std::vector<int> lineOf(int power, int n, int heavy, Rng& r) {
 Battle::Plan planFor(const Player& p, int act, int place) {
     const War& W = p.war; Battle::Plan b; Rng r(W.seed * 31 + uint64_t(W.turn) * 977 + uint64_t(place)); for (int i = 0; i < 4; i++) r.next();
     const int no = std::max(0, W.no), last = act == War::Last, n = std::min(16, 7 + no * 3 / 2 + (last ? 3 : 0)), late = std::min(20 - n, 2 + no / 2 + last);
-    b.seed = r.next(); b.rule = W.no; b.heavy = no >= 2 ? 1 + last : last; b.manner = {0, W.foe, W.side};
+    b.seed = r.next(); b.rule = W.no; if (const char* t = getenv("SHIP_RULE")) b.rule = std::clamp(atoi(t), 0, 5); b.heavy = no >= 2 ? 1 + last : last; b.manner = {0, W.foe, W.side};
     b.line[1] = lineOf(W.foe, n, b.heavy, r); b.line[2] = lineOf(W.side, n - 1 - int(p.mates.size()), b.heavy, r); b.reserve[1] = lineOf(W.foe, late, 0, r); b.reserve[2] = lineOf(W.side, late, 0, r);
     if (W.aid > 0) for (int k : lineOf(2 + int(r.uni() * 2), 4, 0, r)) b.reserve[2].push_back(k);      // a squadron somebody lent us
     if (W.prep & 4) for (int k : lineOf(W.side, 2, 0, r)) b.reserve[2].push_back(k);

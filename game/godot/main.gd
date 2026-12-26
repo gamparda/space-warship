@@ -57,6 +57,7 @@ func _ready() -> void:
 	if a.has("--decks"): var d12: Node = load("res://tests/decks.gd").new(); d12.main = self; add_child(d12)
 	if a.has("--pv"): var dP: Node = load("res://tests/pv.gd").new(); dP.main = self; add_child(dP)
 	if a.has("--ruin"): var dR: Node = load("res://tests/ruin_test.gd").new(); dR.main = self; add_child(dR)
+	if a.has("--warplay"): var dF: Node = load("res://tests/war_play.gd").new(); dF.main = self; add_child(dF)
 	if a.has("--walls"): var dW: Node = load("res://tests/walls.gd").new(); dW.main = self; add_child(dW)
 	if a.has("--doors"): var dD: Node = load("res://tests/doors.gd").new(); dD.main = self; add_child(dD)
 	if a.has("--hands"): var dH: Node = load("res://tests/touch.gd").new(); dH.main = self; add_child(dH)
@@ -110,7 +111,7 @@ func _field(dt: float) -> void:              ## what a battle of fleets is fough
 	if arena and (not on or arena.rule != int(b.ru)): arena.queue_free(); arena = null
 	if on:
 		if not arena:
-			arena = Arena.new(); add_child(arena); arena_at = b.c.duplicate(); arena.lane = Vector3(0, 0, -1); arena.site = Vector3.ZERO; arena.hole = Vector3(0, 0, -.001); arena.setup(int(b.ru), int(v.sy), self)
+			hud.warui.close(); arena = Arena.new(); add_child(arena); arena_at = b.c.duplicate(); arena.lane = Vector3(0, 0, -1); arena.site = Vector3.ZERO; arena.hole = Vector3(0, 0, -.001); arena.setup(int(b.ru), int(v.sy), self)
 			if arena.rule in [Arena.PLAIN, Arena.LANE, Arena.FLAG]: arena_at = v.at.duplicate()          # these can be anywhere: where we begin, and again where the fight has taken us
 		var o := Space.off(arena_at, v.at); if arena.rule in [Arena.PLAIN, Arena.LANE, Arena.FLAG] and o.length() > 6e4: arena_at = v.at.duplicate(); o = Vector3.ZERO
 		arena.tick(dt, o)

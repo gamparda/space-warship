@@ -157,6 +157,7 @@ func _input(e: InputEvent) -> void:
 	get_viewport().set_input_as_handled(); if e.pressed: key(e.keycode, e.echo)
 func key(k: int, echo := false) -> void:
 	var L := tabs.keys(); var step := Vector2i(int(k in [KEY_RIGHT, KEY_D]) - int(k in [KEY_LEFT, KEY_A]), int(k in [KEY_DOWN, KEY_S]) - int(k in [KEY_UP, KEY_W]))
+	if k == KEY_F4: close(); return
 	if k == KEY_ESCAPE:
 		if page == "result" and int(war.get("end", 0)): turn("end")
 		elif page in ["result", "word", "talk"] or page in ["ops", "staff", "base"] and no() >= 0: turn("map")

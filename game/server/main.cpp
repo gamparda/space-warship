@@ -623,6 +623,7 @@ struct Server {
             std::string n; std::getline(in, n); if (!n.empty()) n.erase(0, 1);
             p.name = clean(n); if (p.travel) { embark(p); return; }
             V3 f, at = place(f); p.ship = w.spawn(p.name, designs[p.cls], at, f); w.find(p.ship)->cls = p.cls; testFaults(*w.find(p.ship));
+            if (getenv("SHIP_LAME")) { Ship& q = *w.find(p.ship); DamageResult r; for (int i = 0; i < q.hull.d->count(); i++) if (int m = q.hull.d->owner[i]; m >= 0 && q.hull.d->type[i] == Mod::Core) q.hull.hp[i] = 0; q.hull.refresh(r); w.cripple(q, -1); }      // a test: her command deck is gone
             p.knows.insert(p.cls); p.c.text(designMsg[p.cls]); p.c.text(fmt("{\"t\":\"hello\",\"i\":%d}", p.ship));
             printf("join: ship %d\n", p.ship); fflush(stdout);
             fillBots(); return;

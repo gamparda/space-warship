@@ -8,7 +8,8 @@ varying vec3 ray;
 void vertex() { POSITION = vec4(VERTEX.xy * 2., 1e-7, 1.); vec4 v = INV_PROJECTION_MATRIX * vec4(VERTEX.xy * 2., .5, 1.); ray = mat3(INV_VIEW_MATRIX) * (v.xyz / v.w); }
 void fragment() {
 	vec3 D = normalize(ray); float z = texture(depth_tex, SCREEN_UV).r; vec4 v = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2. - 1., z, 1.); bool sky = z < 1e-7; float d = sky ? 9e4 : length(v.xyz / v.w);
-	vec2 uv = vec2(atan(D.z, D.x) / TAU + .5, .5 - asin(clamp(D.y, -1., 1.)) / PI); vec4 g = mix(textureLod(gas_a, uv, 0.), textureLod(gas_b, uv, 0.), mixed); float x = max(0., d - near_) / reach * g.a, al = 1. - exp(-x); if (sky) al = 1. - clearing * exp(-max(0., g.a - .55) * 5.);
+	vec2 uv = vec2(atan(D.z, D.x) / TAU + .5, .5 - asin(clamp(D.y, -1., 1.)) / PI); vec4 g = mixed <= 0. ? textureLod(gas_a, uv, 0.) : mixed >= 1. ? textureLod(gas_b, uv, 0.) : mix(textureLod(gas_a, uv, 0.), textureLod(gas_b, uv, 0.), mixed);          // the other one may not have been painted yet: nothing times rubbish is still rubbish
+	 float x = max(0., d - near_) / reach * g.a, al = 1. - exp(-x); if (sky) al = 1. - clearing * exp(-max(0., g.a - .55) * 5.);
 	vec3 c = g.rgb * gain * al; vec3 eye = CAMERA_POSITION_WORLD;
 	for (int i = 0; i < fn; i++) {
 		vec3 F = fl[i].xyz - eye; float b = dot(F, D), h2 = max(0., dot(F, F) - b * b) + fl[i].w * fl[i].w, h = sqrt(h2); if (h > fl[i].w * 26.) continue;

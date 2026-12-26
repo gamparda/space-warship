@@ -196,9 +196,9 @@ static func _ro(w: String) -> String: return w + ("으로" if not _tail(w) in [0
 
 # ------------------------------------------------------------------ what the report says
 var slot := {}; var goal := PackedVector3Array(); var cur := PackedVector3Array(); var way := PackedVector3Array(); var team := PackedInt32Array(); var hp := PackedFloat32Array(); var live := PackedInt32Array(); var pu := PackedFloat32Array(); var pv := PackedFloat32Array()
-var sq := {}; var ours: Array[Sq] = []; var u0 := Vector3.FORWARD; var v0 := Vector3.RIGHT; var n0 := Vector3.UP; var org := Vector3.ZERO; var set_ := false; var last_t := 0.; var span_v := Vector2(-1e4, 1e4); var both := false
+var sq := {}; var ours: Array[Sq] = []; var u0 := Vector3.FORWARD; var v0 := Vector3.RIGHT; var n0 := Vector3.UP; var org := Vector3.ZERO; var set_ := false; var met := false; var last_t := 0.; var span_v := Vector2(-1e4, 1e4); var both := false
 func _take(B: Dictionary) -> void:
-	tick += 1; if B.t < last_t or slot.size() > 160: slot.clear(); goal.clear(); cur.clear(); way.clear(); team.clear(); hp.clear(); live.clear(); pu.clear(); pv.clear(); if B.t < last_t: set_ = false; for k in sq: sq[k].tag.queue_free()
+	tick += 1; if B.t < last_t or slot.size() > 160: slot.clear(); goal.clear(); cur.clear(); way.clear(); team.clear(); hp.clear(); live.clear(); pu.clear(); pv.clear(); if B.t < last_t: set_ = false; met = false; for k in sq: sq[k].tag.queue_free()
 	if B.t < last_t: sq.clear(); sel = -1
 	last_t = B.t; counts[1] = 0; counts[US] = 0
 	for s in B.S:
@@ -215,8 +215,9 @@ func _take(B: Dictionary) -> void:
 		if q.team == US: q.no = ours.size() + 1; ours.append(q)
 		var g := hash([q.name, q.left, q.was, q.hand, q.order, q.no, sel == id]); if g != q.sig: q.sig = g; q.tag.queue_redraw(); cards.queue_redraw()
 	both = counts[1] > 0 and counts[US] > 0
-	if both and not set_:                            # the plane of the fight: from us to them, as upright as that allows
-		set_ = true; var a: Vector3 = c[US] / counts[US]; var b: Vector3 = c[1] / counts[1]; org = (a + b) / 2.; u0 = (b - a).normalized(); if u0.length() < .5: u0 = Vector3.FORWARD
+	if not both and not set_ and counts[US] > 0: set_ = true; org = c[US] / counts[US]; first_ = true          # nobody seen yet: our own ships at least
+	if both and not met:                            # the plane of the fight: from us to them, as upright as that allows
+		set_ = true; met = true; var a: Vector3 = c[US] / counts[US]; var b: Vector3 = c[1] / counts[1]; org = (a + b) / 2.; u0 = (b - a).normalized(); if u0.length() < .5: u0 = Vector3.FORWARD
 		var up := Vector3.UP if absf(u0.y) < .9 else Vector3.RIGHT; v0 = u0.cross(up).normalized(); n0 = v0.cross(u0); first_ = true
 	if not set_: return
 	var lo := 1e9; var hi := -1e9
@@ -338,8 +339,9 @@ func _rings(c: Ink) -> void:                         ## how far it is from our o
 	if B[1] > 0 and B[1] * k_ > 30.: for i in 73: pts[i] = Vector2(cos(i * TAU / 72), sin(i * TAU / 72) * e) * B[1] * k_
 	if B[1] > 0 and B[1] * k_ > 30.: c.draw_polyline(pts, Color(GOLD, .30), 1.6, true)
 func _field(c: Ink) -> void:
-	var t0 := Time.get_ticks_usec(); if not set_ or hue_u.is_empty(): c.put(font, c.size / 2., "적을 찾는 중", Color(TX, .7), 16, 1); return
-	_grid(c); if both: _line(c)
+	var t0 := Time.get_ticks_usec(); if not both: c.put(font, Vector2(c.size.x / 2., 40), "적을 찾는 중", Color(TX, .7), 16, 1)
+	if not set_: return
+	_grid(c); if both and hue_u.size(): _line(c)
 	for o: Sq in sq.values(): if o.tick == tick and o.left > 0: _goes(c, o)
 	if ships_a > 0: _ships(c)
 	for o: Sq in sq.values(): if o.tick == tick and o.left > 0: _piece(c, o)
