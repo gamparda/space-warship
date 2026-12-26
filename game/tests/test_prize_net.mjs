@@ -1,4 +1,4 @@
-// The pirate flagship: no yard sells her, a captain of some rank is asked to bring her in, and she is ours once she strikes.   server --bots 0 --fate 0 --saves EMPTYDIR ; node tests/test_prize_net.mjs PORT EMPTYDIR
+// The pirate flagship: no yard sells her, a captain of some rank is asked to bring her in, and she is ours once she strikes.   SHIP_STRIKES=1 server --bots 0 --fate 0 --saves EMPTYDIR ; node tests/test_prize_net.mjs PORT EMPTYDIR
 import fs from 'node:fs';
 const url = `ws://127.0.0.1:${process.argv[2]}/ws`, dir = process.argv[3]; let fails = 0;
 const ok = (c, t) => { console.log(c ? '  ok  ' : '  FAIL', t); fails += !c; }, wait = ms => new Promise(r => setTimeout(r, ms));
