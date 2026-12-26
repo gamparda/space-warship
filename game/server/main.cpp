@@ -18,6 +18,10 @@
 #include "voyage.h"
 #include "mission.h"
 #include "trade.h"
+#include "war.h"
+#include "battle.h"
+#include "task.h"
+#include "staff.h"
 
 using Clock = std::chrono::steady_clock;
 static volatile std::sig_atomic_t stopping = 0;
@@ -43,7 +47,8 @@ static std::string clean(std::string s) {
 }
 
 struct Player { Conn c; bool in = false, shown = false; std::string from; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
-    Voyage* v = nullptr; bool travel = false, fresh = false; std::string key, name; Dest dest; int home = 0, homeSite = 0; std::set<int> been, done; std::vector<Mission> jobs; Tale tale; int merit = 0, turn = 0, aboard = -1; bool yard = false, career = false; int cr = 0; Ups::Kit kit; struct Own { int cls = 0; Ups::Kit kit; bool down = false; }; struct Mate { int kind = -1, ship = -1; }; std::vector<Mate> mates; int word = 0; bool with(int k) const { for (auto& m : mates) if (m.kind == k) return true; return false; } bool mine(int id) const { for (auto& m : mates) if (m.ship == id && id >= 0) return true; return false; } std::map<int, Own> own; std::array<int, GOODS> cargo{}, spent{}; bool haggle = false; };      // own: the other hulls, by kind      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
+    Voyage* v = nullptr; bool travel = false, fresh = false; std::string key, name; Dest dest; int home = 0, homeSite = 0; std::set<int> been, done; std::vector<Mission> jobs; Tale tale; int merit = 0, turn = 0, aboard = -1; bool yard = false, career = false; int cr = 0; Ups::Kit kit; struct Own { int cls = 0; Ups::Kit kit; bool down = false; }; struct Mate { int kind = -1, ship = -1; }; std::vector<Mate> mates; int word = 0; bool with(int k) const { for (auto& m : mates) if (m.kind == k) return true; return false; } bool mine(int id) const { for (auto& m : mates) if (m.ship == id && id >= 0) return true; return false; } std::map<int, Own> own; std::array<int, GOODS> cargo{}, spent{}; bool haggle = false;
+    struct Duty { int act = -1, place = -1, op = -1; bool on = false; double wait = 0; }; struct Wreck { int kind = -1, sys = 0, site = 0; }; War war; Legacy leg; Duty duty; Wreck wreck; Staff staff; Base base; };      // duty: what the captain has set out to do in the war, on: it has begun; wreck: a ship of his that lies out there      // own: the other hulls, by kind      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
 
 struct Server {
     World w; World* cur = &w; std::unique_ptr<Galaxy> galaxy; std::vector<std::unique_ptr<Voyage>> voyages; std::string saves, pass; int serial = 0; std::vector<std::shared_ptr<const Design>> designs; std::vector<std::string> designMsg; std::string web; int foe = 0; double fate = 1; bool solo = false; Refit refit; BigRefit big; Ups ups, common;
@@ -131,6 +136,7 @@ struct Server {
             for (auto& m : p.mates) b += fmt("\nmate %d", m.kind); for (auto& [k, o] : p.own) if (o.down) b += fmt("\ndown %d", k);
             b += "\ncargo"; for (int g = 0; g < GOODS; g++) b += fmt(" %d %d", p.cargo[g], p.spent[g]);
         }
+        if (p.career) b += warLines(p);
         b += fmt("\nmerit %d %d\nmissiles %d\nend\n", p.merit, p.turn, s->missiles);
         std::error_code e; std::filesystem::create_directories(saves, e); { std::ofstream out(f + ".new", std::ios::binary); out << b; if (!out.flush()) return; } std::filesystem::rename(f + ".new", f, e);
     }
@@ -141,18 +147,19 @@ struct Server {
             std::istringstream is(l); std::string k; is >> k;
             if (k == "at") is >> sys >> o.x >> o.y >> o.z; else if (k == "home") is >> q.home >> q.homeSite; else if (k == "ship") is >> kind >> code >> n[0] >> n[1] >> n[2];
             else if (k == "been") { for (int x; is >> x;) if (x >= 0 && x < S) q.been.insert(x); } else if (k == "done") { for (int x; is >> x;) q.done.insert(x); } else if (k == "hull") is >> hull; else if (k == "merit") is >> q.merit >> q.turn; else if (k == "job") { Mission m; int r = 0; if (is >> m.kind >> m.sys >> m.at >> m.pay >> m.parts >> m.fromSys >> m.fromSite >> r && ((is >> m.who >> m.step >> m.alt) || (is.clear(), m.who = m.step = m.alt = 0, true)) && sound(*galaxy, m) && q.jobs.size() < MOST_MISSIONS) m.ready = r != 0, q.jobs.push_back(m); } else if (k == "tale") { for (int i = 1, a, w_; i <= TALES && is >> a >> w_; i++) q.tale.at[i] = std::clamp(a, 0, CHAPTERS), q.tale.way[i] = w_ == 1; is.clear(); } else if (k == "missiles") is >> n[3]; else if (k == "purse") { q.career = bool(is >> q.cr); }
-            else if (k == "ups") std::getline(is, mine), is.clear(); else if (k == "own") { int h = -1, c = 0; if (is >> h >> c && h >= 0 && h < KINDS && c >= 0 && c < MOST) { if (c >= BIG && c < ALL) c = bigClass(c - BIG); else if (c >= REFIT && c < BIG) c = refitClass(c - REFIT); if (kindOf(c) == h) { std::string t; std::getline(is, t); is.clear(); q.own[h] = {c, kitOf(c, t)}; } } } else if (k == "cargo") for (int g = 0; g < GOODS; g++) { int a = 0, b = 0; is >> a >> b; q.cargo[g] = std::clamp(a, 0, 100000); q.spent[g] = std::clamp(b, 0, 100000000); } else if (k == "mate") { int h = -1; if (is >> h && q.mates.size() < 4 && !q.with(h)) q.mates.push_back({h, -1}); } else if (k == "down") { int h = -1; if (is >> h && q.own.count(h)) q.own[h].down = true; } else if (k == "end") end = true;
+            else if (warRead(q, k, is)) {} else if (k == "ups") std::getline(is, mine), is.clear(); else if (k == "own") { int h = -1, c = 0; if (is >> h >> c && h >= 0 && h < KINDS && c >= 0 && c < MOST) { if (c >= BIG && c < ALL) c = bigClass(c - BIG); else if (c >= REFIT && c < BIG) c = refitClass(c - REFIT); if (kindOf(c) == h) { std::string t; std::getline(is, t); is.clear(); q.own[h] = {c, kitOf(c, t)}; } } } else if (k == "cargo") for (int g = 0; g < GOODS; g++) { int a = 0, b = 0; is >> a >> b; q.cargo[g] = std::clamp(a, 0, 100000); q.spent[g] = std::clamp(b, 0, 100000000); } else if (k == "mate") { int h = -1; if (is >> h && q.mates.size() < 4 && !q.with(h)) q.mates.push_back({h, -1}); } else if (k == "down") { int h = -1; if (is >> h && q.own.count(h)) q.own[h].down = true; } else if (k == "end") end = true;
             if (is.bad()) return false;
         }
         if (!end || sys < 0 || sys >= S || q.home < 0 || q.home >= S || !finite(o) || len(o) > 2 * galaxy->sys[sys].edge || q.homeSite < 0 || q.homeSite >= std::max<int>(1, int(galaxy->sys[q.home].sites.size()))) return false;
         if (kind == 2 ? code < 2 || code >= KINDS : kind == 1 ? code < -1 || code >= BigRefit::COUNT : code < 0 || code >= Refit::COUNT) return false;
         for (int& x : n) x = std::clamp(x, -1, 100000);
-        p.cls = kind == 2 ? ofKind(code) : kind == 1 ? bigClass(code) : refitClass(code); p.home = q.home; p.homeSite = q.homeSite; p.been = q.been; p.done = q.done; p.jobs = q.jobs; p.tale = q.tale; p.merit = std::clamp(q.merit, 0, 10000000); p.turn = std::clamp(q.turn, 0, 10000000); p.career = q.career; p.cr = std::clamp(q.cr, 0, 100000000); p.kit = kitOf(p.cls, mine); p.own = q.own; if (p.career) p.own[kindOf(p.cls)] = {p.cls, p.kit}; p.own[kindOf(p.cls)].down = false; p.mates = q.mates; std::erase_if(p.mates, [&](auto& m) { return !p.career || m.kind == kindOf(p.cls) || !q.own.count(m.kind) || q.own[m.kind].down; }); p.cargo = q.cargo; p.spent = q.spent; return true;
+        p.cls = kind == 2 ? ofKind(code) : kind == 1 ? bigClass(code) : refitClass(code); p.home = q.home; p.homeSite = q.homeSite; p.been = q.been; p.done = q.done; p.jobs = q.jobs; p.tale = q.tale; p.merit = std::clamp(q.merit, 0, 10000000); p.turn = std::clamp(q.turn, 0, 10000000); p.career = q.career; p.cr = std::clamp(q.cr, 0, 100000000); p.kit = kitOf(p.cls, mine); p.own = q.own; if (p.career) p.own[kindOf(p.cls)] = {p.cls, p.kit}; p.own[kindOf(p.cls)].down = false; p.mates = q.mates; std::erase_if(p.mates, [&](auto& m) { return !p.career || m.kind == kindOf(p.cls) || !q.own.count(m.kind) || q.own[m.kind].down; }); p.cargo = q.cargo; p.spent = q.spent; if (p.career) { p.war = q.war; p.leg = q.leg; p.duty = q.duty; p.wreck = q.wreck; p.staff = q.staff; p.base = q.base; std::istringstream br(q.name); std::string key; for (int h; br >> h >> key;) { Ups::Kit* t = h == kindOf(p.cls) ? &p.kit : p.own.count(h) ? &p.own[h].kit : nullptr; int i = t ? tree(ofKind(h)).find(key) : -1; if (i >= 0 && t->lv[i]) t->off[i] = 2; } }      // off 2: a relic that came back broken
+        return true;
     }
     static void testFaults(Ship& s) { if (const char* t = getenv("SHIP_FAULT")) for (; *t >= '0' && *t < '0' + FCount; t++) s.faults.push_back({*t - '0', 1, 0}); if (getenv("SHIP_BLIND")) { DamageResult r; for (int i = 0; i < s.hull.d->count(); i++) if (int m = s.hull.d->owner[i]; m >= 0 && s.hull.d->modules[m].type == Mod::Sensor) s.hull.damageCell(i, 1e9, r); s.hull.refresh(r); } }          // for tests: broken from the start
     void embark(Player& p) {
         int sys = 0; V3 o; std::string hull; std::array<int, 4> n{2, 0, -1, -1}; bool old = !p.fresh && !file(p).empty() && wellKept(p, sys, o, hull, n);
-        if (!old) { sys = p.home = p.homeSite = 0; o = berth(0, 0); p.been = {0}; p.done.clear(); p.jobs.clear(); p.tale = {}; p.merit = p.turn = 0; p.career = p.yard; p.cr = PURSE; p.own.clear(); p.mates.clear(); p.cargo = p.spent = {}; if (p.career) p.cls = ofKind(5); p.kit = tree(p.cls).fresh(); if (p.career) p.own[kindOf(p.cls)] = {p.cls, p.kit}; }
+        if (!old) { sys = p.home = p.homeSite = 0; o = berth(0, 0); p.been = {0}; p.done.clear(); p.jobs.clear(); p.tale = {}; p.merit = p.turn = 0; p.career = p.yard; p.cr = PURSE; p.own.clear(); p.mates.clear(); p.war = {}; p.leg = {}; p.duty = {}; p.wreck = {}; p.staff = {}; p.base = {}; p.cargo = p.spent = {}; if (p.career) p.cls = ofKind(5); p.kit = tree(p.cls).fresh(); if (p.career) p.own[kindOf(p.cls)] = {p.cls, p.kit}; }
         p.v = open(sys, o); Voyage& v = *p.v; int hb = v.harbour(); V3 f = hb >= 0 ? cross(norm(galaxy->sys[sys].sites[hb].pos - v.origin), {0, 0, 1}) : -v.origin; p.ship = v.w.spawn(p.name, yours(p, p.cls), {}, norm(f, {1, 0, 0})); v.crew = {p.ship}; Ship* s = v.w.find(p.ship); s->cls = p.cls; s->team = 2;
         if (old) {
             s->parts = std::max(0, n[0]); s->kills = std::max(0, n[1]); if (n[2] >= 0) s->ammo = std::min(s->ammo, n[2]); if (n[3] >= 0) s->missiles = std::min(s->missiles, n[3]);
@@ -161,7 +168,7 @@ struct Server {
         }
         for (int x : p.done) if (x / 100 == sys && x % 100 < int(v.done.size())) v.done[x % 100] = 1;
         callMates(p);
-        p.been.insert(sys); p.knows.insert(p.cls); p.c.text(designMsg[p.cls]); p.c.text(fmt("{\"t\":\"hello\",\"i\":%d}", p.ship)); logbook(p); duties(p); yard(p); if (hb >= 0) board(p, hb); keep(p);
+        p.been.insert(sys); p.knows.insert(p.cls); p.c.text(designMsg[p.cls]); p.c.text(fmt("{\"t\":\"hello\",\"i\":%d}", p.ship)); logbook(p); duties(p); yard(p); if (hb >= 0) board(p, hb); warTell(p); crewTell(p); keep(p);
         testFaults(*s); printf("voyage: ship %d in system %d%s\n", p.ship, sys, old ? ", continued" : ""); fflush(stdout);
     }
     void logbook(Player& p) {
@@ -176,11 +183,11 @@ struct Server {
     Ups::Kit kitOf(int cls, const std::string& l) const {                          // KEY LEVEL KEY LEVEL ..., negative: switched off
         auto& u = tree(cls); auto k = u.fresh(); std::istringstream is(l); std::string n; int v; while (is >> n >> v) if (int i = u.find(n); i >= 0 && v) k.lv[i] = std::clamp(std::abs(v), 1, u.nodes[i].levels()), k.off[i] = v < 0 && u.idle(i); return k;
     }
-    std::shared_ptr<const Design> yours(const Player& p, int cls) const { return p.career ? tree(cls).fit(designs[cls], p.kit) : designs[cls]; }
+    std::shared_ptr<const Design> yours(const Player& p, int cls) const { return p.career ? p.staff.aboard(tree(cls).fit(designs[cls], p.kit)) : designs[cls]; }
     void yard(Player& p) {
         if (!p.career) return;
         const Ups& ups = tree(p.cls); int kind = kindOf(p.cls); auto o = Refit::choices(cruiser(p.cls) && p.cls >= REFIT ? p.cls - REFIT : 0); bool first = true; std::string b = fmt("{\"t\":\"yard\",\"k\":%d,\"cr\":%d,\"o\":[%d,%d,%d,%d],\"s\":", kind, p.cr, o[0], o[1], o[2], o[3]) + stats(yours(p, p.cls)) + ",\"N\":{";
-        for (size_t i = 0; i < ups.nodes.size(); i++) if (auto& n = ups.nodes[i]; ups.suits(*designs[p.cls], int(i))) { b += fmt("%s\"%s\":[%d,%d,%d,%d,%d,%d,%d,%d]", first ? "" : ",", n.key.c_str(), p.kit.lv[i], n.levels(), int(p.kit.off[i]), ups.cost(p.kit, int(i), HULLS[kind].by), int(ups.beside(p.kit, int(i))), n.slot, n.pick, int(n.relic) + 2 * int(ups.idle(int(i)))); first = false; }
+        for (size_t i = 0; i < ups.nodes.size(); i++) if (auto& n = ups.nodes[i]; ups.suits(*designs[p.cls], int(i))) { b += fmt("%s\"%s\":[%d,%d,%d,%d,%d,%d,%d,%d]", first ? "" : ",", n.key.c_str(), p.kit.lv[i], n.levels(), int(p.kit.off[i]), ups.cost(p.kit, int(i), HULLS[kind].by * p.base.upsK()), int(ups.beside(p.kit, int(i))), n.slot, n.pick, int(n.relic) + 2 * int(ups.idle(int(i)))); first = false; }
         b += "},\"L\":["; for (auto& [x, y] : ups.links) if (ups.suits(*designs[p.cls], x) && ups.suits(*designs[p.cls], y)) b += (b.back() == '[' ? "" : ",") + ("[\"" + ups.nodes[x].key + "\",\"" + ups.nodes[y].key + "\"]"); b += "],\"H\":[";
         for (int k = 0; k < KINDS; k++) { auto it = p.own.find(k); int c = k == kind ? p.cls : it != p.own.end() ? it->second.cls : ofKind(k); auto d = k == kind ? yours(p, c) : it != p.own.end() ? tree(c).fit(designs[c], it->second.kit) : designs[c]; b += fmt("%s[%d,%d,%d,%d,", k ? "," : "", k, HULLS[k].price, HULLS[k].rank, int(k == kind || it != p.own.end())) + stats(d) + fmt(",%d]", it != p.own.end() && it->second.down ? mending(k) : 0); }
         p.c.text(b + "],\"mate\":[" + [&] { std::string l; for (auto& m : p.mates) l += (l.empty() ? "" : ",") + std::to_string(m.kind); return l; }() + fmt("],\"wings\":%d}", wings(p)));
@@ -198,7 +205,7 @@ struct Server {
     void dropMates(Player& p) { for (auto& m : p.mates) { if (p.v && m.ship >= 0) { p.v->w.remove(m.ship); std::erase(p.v->party, m.ship); } m.ship = -1; } }
     void watchMates(Player& p) {                                                   // shot down: towed home, and off duty until somebody pays for it
         for (size_t i = 0; i < p.mates.size(); i++) {
-            if (p.mates[i].ship < 0) continue; Ship* m = p.v->w.find(p.mates[i].ship); if (static const char* t = getenv("SHIP_MATE_DIES"); t && m && m->alive && p.v->w.tick % (60 * std::max(1, atoi(t))) == 0) { DamageResult r; for (int i = 0; i < m->hull.d->count(); i++) if (m->hull.d->type[i] == Mod::Core) m->hull.damageCell(i, 1e9, r); m->hull.refresh(r); p.v->w.kill(*m, -1); }      // for tests
+            if (p.mates[i].ship < 0) continue; Ship* m = p.v->w.find(p.mates[i].ship); if (static const char* t = getenv("SHIP_MATE_DIES"); t && m && m->alive && p.v->w.tick % (60 * std::max(1, atoi(t))) == 0) { DamageResult r; for (int i = 0; i < m->hull.d->count(); i++) if (m->hull.d->type[i] == Mod::Core) m->hull.damageCell(i, 1e9, r); m->hull.refresh(r); p.v->w.kill(*m, -1, true); }      // for tests
             if (m && m->alive) continue;
             const int k = p.mates[i].kind; if (auto it = p.own.find(k); it != p.own.end()) it->second.down = true;
             p.c.text(fmt("{\"t\":\"n\",\"k\":\"matelost\",\"v\":%d}", k)); p.mates.erase(p.mates.begin() + i--); yard(p); keep(p);
@@ -217,7 +224,7 @@ struct Server {
         if (!p.career) return true;
         if (op == "yard") { yard(p); return true; }
         auto no = [&](const char* w) { p.c.text(std::string("{\"t\":\"no\",\"k\":\"") + op + "\",\"w\":\"" + w + "\"}"); return true; };
-        const Ups& ups = tree(p.cls); double by = HULLS[kindOf(p.cls)].by; std::string key; in >> key; int i = ups.find(key); if (i < 0 || !ups.suits(*designs[p.cls], i)) return true;
+        const Ups& ups = tree(p.cls); double by = HULLS[kindOf(p.cls)].by * p.base.upsK(); std::string key; in >> key; int i = ups.find(key); if (i < 0 || !ups.suits(*designs[p.cls], i)) return true;
         const auto& n = ups.nodes[i]; Ups::Kit k = p.kit; int cost = ups.cost(k, i, by), cls = p.cls;
         auto choose = [&] { auto o = Refit::choices(cruiser(p.cls) && p.cls >= REFIT ? p.cls - REFIT : 0); o[n.slot] = n.pick; return Refit::code(o); };
         if (op == "peek") {                                                        // the numbers if it were ours and fitted
@@ -230,7 +237,7 @@ struct Server {
             if (cost < 0) return true; if (!ups.beside(k, i) && !k.lv[i]) return no("far"); if (cost > p.cr) return no("poor");
             p.cr -= cost; p.kit.lv[i]++; if (n.slot >= 0) cls = refitClass(choose());
         } else if (op == "fit") { if (n.slot < 0 || !k.lv[i]) return true; cls = refitClass(choose()); }
-        else { int off = 0; if (!(in >> off) || !ups.idle(i) || !k.lv[i]) return true; p.kit.off[i] = off != 0; }
+        else { int off = 0; if (!(in >> off) || !ups.idle(i) || !k.lv[i] || k.off[i] > 1) return true; p.kit.off[i] = off != 0; }
         if (cls != p.cls) rebuild(p, s, cls);                                      // other steel
         else {                                                                     // the same ship with other numbers
             s.hull.d = yours(p, cls); DamageResult r; for (size_t c = 0; c < s.hull.hp.size(); c++) if (s.hull.hp[c] > 0) s.hull.hp[c] = float(s.hull.full(int(c)));
@@ -280,6 +287,7 @@ struct Server {
         market(p); yard(p); keep(p); return true;
     }
     int worth(const Player& p) const { int n = 0; for (int g = 0; g < GOODS; g++) n += p.spent[g]; return n; }
+#include "war_server.h"
     // ---------------------------------------------------------------- missions
     std::vector<Mission> offers(const Player& p, int site) const { auto L = taleBoard(*galaxy, p.v->sys, site, p.tale, rankOf(p.merit), p.jobs), M = missionBoard(*galaxy, p.v->sys, site, p.turn, p.jobs); if (Mission m; p.career && rankOf(p.merit) >= 3 && !p.own.count(PRIZE) && kindOf(p.cls) != PRIZE && std::none_of(p.jobs.begin(), p.jobs.end(), prized) && prizeJob(*galaxy, p.v->sys, site, p.turn, m)) L.push_back(m); L.insert(L.end(), M.begin(), M.end()); return L; }
     static bool prized(const Mission& m) { return m.kind == Mission::Bounty && !m.who && m.alt; }      // those with a name first
@@ -289,6 +297,7 @@ struct Server {
     void reopen(Player& p, const Mission& m) { if (!m.clears()) return; p.done.erase(m.sys * 100 + m.at); if (p.v->sys == m.sys && m.at < int(p.v->done.size())) p.v->done[m.at] = 0; }      // somebody is there again
     void paid(Player& p, Ship& s, int h) {                                       // at a harbour: what was brought, and what is owed
         int sum = 0; double fee = 0; const Spec& S = yours(p, p.cls)->spec; for (auto& m : p.jobs) { if (m.kind == Mission::Courier && m.sys == p.v->sys && m.at == h) m.ready = true; if (m.ready) sum += m.pay, fee += m.pay * (m.kind == Mission::Courier ? (1 + std::min(S.hold, 200.) / 250) * S.post : m.kind == Mission::Survey ? S.survey : 1) * (m.kind == Mission::Courier && p.tale.told(1) ? 1.2 : m.kind == Mission::Survey && p.tale.told(4) ? 1.3 : 1), s.parts += p.tale.told(3) ? m.parts * 3 / 2 : m.parts, p.turn++; }
+        for (auto& m : p.jobs) if (m.ready) p.staff.learn(Staff::Job, true, p.base.step(Base::Quarters)), warJob(p, m);
         for (auto& m : p.jobs) if (m.ready && m.who && p.tale.at[m.who] == m.step) { p.tale.at[m.who]++; if (m.step == FORK) p.tale.way[m.who] = m.alt; p.c.text(fmt("{\"t\":\"tale\",\"w\":%d,\"s\":%d,\"a\":%d}", m.who, m.step, m.step < FORK ? 0 : p.tale.way[m.who])); }
         std::erase_if(p.jobs, [](auto& m) { return m.ready; }); if (sum) { int r = rankOf(p.merit); p.merit += sum; earn(p, int(std::lround(fee * FEE))); p.c.text(fmt("{\"t\":\"n\",\"k\":\"paid\",\"v\":%d}", sum)); if (rankOf(p.merit) > r) p.c.text(fmt("{\"t\":\"n\",\"k\":\"rank\",\"v\":%d}", rankOf(p.merit))); }
         duties(p); board(p, h); yard(p); market(p);
@@ -372,7 +381,7 @@ struct Server {
         if (op == "undock") { int now = 0; in >> now; v.unberth(p.ship, now != 0); return true; }          // 1: skip the way out
         if (op == "dkhand") { if (in >> i; s.dk) s.dk->take(s, i != 0); return true; }
         if (op == "dkpush") { double x, y, z; if (in >> x >> y >> z >> i && finite(V3{x, y, z}) && s.dk) { auto c = [](double q) { return std::clamp(q, -1., 1.); }; s.dk->push = {c(x), c(y), c(z)}; s.dk->stop = i != 0; } return true; }
-        if (shop(p, s, op, in)) return true;
+        if (warOrder(p, s, op, in) || shop(p, s, op, in)) return true;
         if (op == "refit") {
             if (p.career && kindOf(p.cls) != 1) return no("nowhere");                // a career buys it; only the great ship is fitted out at will
             if (v.harbour() < 0 || v.foes() || s.busy) return no("nowhere"); if (!v.moored(p.ship)) return no("loose");
@@ -385,6 +394,7 @@ struct Server {
         }
         if (op == "respawn") {
             if (s.alive || s.deadFor <= 5) return true;
+            if (p.duty.on) sunk(p);                                                // the battle goes on without us, and we hear how it ended
             const auto& N = galaxy->sys[p.home].sites; V3 o = p.homeSite < int(N.size()) ? berth(p.home, p.homeSite) : V3{1e11, 0, 0}; dropMates(p); auto me = v.w.release(p.ship); std::erase(v.crew, p.ship); std::erase(v.party, p.ship); int parts = std::max(1, me->parts / 2);
             p.v = open(p.home, o); p.v->crew = {p.ship}; Ship* q = p.v->w.adopt(std::move(me)); p.v->w.respawn(*q, {}, {1, 0, 0}); q->team = 2; q->parts = parts; for (int x : p.done) if (x / 100 == p.home && x % 100 < int(p.v->done.size())) p.v->done[x % 100] = 1;
             callMates(p); p.dest = {}; std::erase_if(voyages, [&](auto& x) { return x->crew.empty(); }); keep(p); return true;
@@ -401,7 +411,7 @@ struct Server {
     void sail(int n) {                                                           // one step of every place somebody is in
         for (size_t k = 0; k < voyages.size(); k++) {
             Voyage& v = *voyages[k]; v.step(); sendEvents(v.w);
-            for (auto& p : ps) if (p->v == &v) { missions(*p); watchMates(*p); if (p->aboard >= 0 && !v.within(p->ship, p->aboard)) { p->aboard = -1; p->c.text("{\"t\":\"n\",\"k\":\"thrown\",\"v\":0}"); } }
+            for (auto& p : ps) if (p->v == &v) { missions(*p); warStep(*p); watchMates(*p); if (p->aboard >= 0 && !v.within(p->ship, p->aboard)) { p->aboard = -1; p->c.text("{\"t\":\"n\",\"k\":\"thrown\",\"v\":0}"); } }
             for (auto& e : std::vector<Note>(v.notes)) if (e.k == "dkhard") for (auto& p : ps) if (p->v == &v && p->ship == e.ship) made(*p, v);
             for (auto& e : v.notes) {
                 if (e.k == "hand" || e.k == "arrive") for (auto& p : ps) if (p->v == &v) p->dest = {};
@@ -493,7 +503,9 @@ struct Server {
         j += fmt(",\"wt\":%.2f,\"wf\":%.2f,\"wcd\":%.1f,\"wto\":%d,\"man\":%d,\"nl\":%d,\"nc\":%d", s->warpT, s->warpFull, s->warpCd, s->warpT > 0 ? aliasOf(s->warpTo) : -1, int(s->in.manual), int(s->locks.size()), s->channels());
         j += fmt(",\"trl\":%.1f,\"trn\":%d,\"fuse\":%.2f,\"jam\":%d,\"xo\":%d,\"dt\":%.2f,\"dcd\":%.1f", s->tReload, s->torpedoes(), s->fuse, int(s->in.jam), int(s->xo), s->dashT, s->dashCd);
         if (S.craft > 0) { double next = 0; for (double t : s->rearm) next = next > 0 ? std::min(next, t) : t; j += fmt(",\"wing\":%d,\"rdy\":%d,\"out\":%d,\"rrm\":%d,\"rnx\":%.0f", s->in.wing, s->ready, w.flying(*s), int(s->rearm.size()), next); }
-        j += ",\"flt\":["; for (size_t k = 0; k < s->faults.size(); k++) j += fmt("%s[%d,%.3f,%.1f]", k ? "," : "", s->faults[k].kind, s->faults[k].left, s->faults[k].age);
+        if (s->lame > 0) j += fmt(",\"lame\":%.1f", s->lame);
+        if (std::any_of(s->crews.begin(), s->crews.end(), [](auto& c) { return c.kind; })) { j += ",\"crw\":["; for (size_t k = 0; k < s->crews.size(); k++) j += fmt("%s[%d,%d,%.1f]", k ? "," : "", s->crews[k].kind, s->crews[k].room, World::toil(*s, s->crews[k])); j += "]"; }
+        j += ",\"flt\":["; for (size_t k = 0; k < s->faults.size(); k++) { auto& f = s->faults[k]; j += fmt("%s[%d,%.3f,%.1f,%.2f,%d]", k ? "," : "", f.kind, f.left, f.age, f.burn < 0 ? 0 : std::max(.01, std::fmod(f.burn, 25) / 25), s->shut >> f.kind & 1); }
         j += "],\"dgr\":["; { bool f0 = true; for (auto& d : w.dangers(*s)) { j += fmt("%s{\"k\":%d,\"i\":%d,\"t\":%.2f,\"n\":%d,\"m\":%d,\"b\":", f0 ? "" : ",", d.kind, aliasOf(d.from), d.t, d.count, d.part) + v3(d.dir, 4) + "}"; f0 = false; } } j += "]";
         j += fmt(",\"hl\":%.3f", s->hull.left()); j += ",\"mods\":" + mods(*s); { std::string o; for (size_t k = 0; k < s->hull.mods.size(); k++) if (s->hull.mods[k].off) o += (o.empty() ? "" : ",") + std::to_string(k); if (o.size()) j += ",\"off\":[" + o + "]"; }
         if (s->in.oracle) {                                                      // seconds ahead: incoming fire on our hull, and where the target will be
@@ -511,7 +523,7 @@ struct Server {
             if (!o || t.level < 1) continue;
             j += fmt("%s{\"i\":%d,\"l\":%d,\"lk\":%d,%s\"b\":", first ? "" : ",", o->alias, t.level, int(s->locked(id)), s->team == 2 && o->team == 2 ? "\"fr\":1," : "") + v3(t.bearing, 5); first = false;
             if (t.level >= 2) j += ",\"p\":" + v3(t.pos, 1) + ",\"v\":" + v3(t.vel, 2) + fmt(",\"s\":%.1f,\"sol\":%.3f,\"pq\":%.2f", t.sigma, t.sol, std::min(1., t.partQ));
-            if (t.level >= 3) { sync(*o); j += ",\"q\":" + q4(o->q) + ",\"n\":\"" + o->name + "\"" + fmt(",\"c\":%d,\"alive\":%d,\"thr\":%.2f,\"spool\":%.2f,\"heat\":%.2f,\"fld\":%.2f,\"win\":%.2f,\"debt\":%.2f,\"tur\":[", o->cls, int(o->alive), o->throttle * (o->dashT > 0 ? 1.8 : 1), o->spool, o->h(), o->field, o->window, o->debt);
+            if (t.level >= 3) { sync(*o); if (o->lame > 0) j += ",\"lm\":1"; j += ",\"q\":" + q4(o->q) + ",\"n\":\"" + o->name + "\"" + fmt(",\"c\":%d,\"alive\":%d,\"thr\":%.2f,\"spool\":%.2f,\"heat\":%.2f,\"fld\":%.2f,\"win\":%.2f,\"debt\":%.2f,\"tur\":[", o->cls, int(o->alive), o->throttle * (o->dashT > 0 ? 1.8 : 1), o->spool, o->h(), o->field, o->window, o->debt);
                 for (size_t k = 0; k < o->turrets.size(); k++) j += fmt("%s[%.3f,%.3f]", k ? "," : "", o->turrets[k].az, o->turrets[k].el);
                 j += "]"; }
             if (t.level >= 4) j += ",\"mods\":" + mods(*o);
@@ -545,12 +557,12 @@ struct Server {
         }
         j += "],\"ph\":["; first = true;
         for (auto& o : w.ships) if (o->phantomOf == s->id) { j += fmt("%s{\"i\":%d,\"p\":", first ? "" : ",", o->alias) + v3(o->pos - s->pos, 0) + ",\"q\":" + q4(o->q) + fmt(",\"ttl\":%.0f}", o->ttl); first = false; }
-        p.c.text(j + "]" + (p.v ? nav(p, *p.v, *s) : "") + "}");
+        p.c.text(j + "]" + (p.v ? nav(p, *p.v, *s) + battleLine(p, *p.v, *s) : "") + "}");
     }
     int aliasOf(int id) { Ship* o = cur->find(id); return o ? o->alias : -1; }
     void sendEvents(World& w) {
         cur = &w;
-        static const char* N[] = {"fire", "hit", "disabled", "power", "boom", "severed", "killed", "spinal", "launch", "hot", "fielddown", "phantom", "unmask", "tear", "intercept", "warp", "warpfail", "vent", "arc", "burst", "fuse", "blast", "eject", "shock", "fault", "mended", "burnt", "scramble", "craftlost", "stun"};
+        static const char* N[] = {"fire", "hit", "disabled", "power", "boom", "severed", "killed", "spinal", "launch", "hot", "fielddown", "phantom", "unmask", "tear", "intercept", "warp", "warpfail", "vent", "arc", "burst", "fuse", "blast", "eject", "shock", "fault", "mended", "burnt", "scramble", "craftlost", "stun", "lame", "revived", "spread", "doused", "vented"};
         for (auto& p : ps) if (Ship* s = p->ship < 0 || &at(*p) != &w ? nullptr : w.find(p->ship)) {  // the first officer reports
             for (auto& [k, v] : s->xoSay) p->c.text(fmt("{\"t\":\"xo\",\"k\":%d,\"v\":%d}", k, k == Ship::XTarget ? aliasOf(v) : v));
             s->xoSay.clear();
@@ -564,7 +576,7 @@ struct Server {
             bool see = e.type == Event::Killed;                                  // everybody sees a ship die
             if (e.type == Event::Shock || e.type == Event::Fire || e.type == Event::SpinalFire || e.type == Event::Launch) see = mine || src >= 3;       // muzzle flash of a ship we can see
             else if (e.type == Event::Hit || e.type == Event::Severed || e.type == Event::Detonation || e.type == Event::Blast || e.type == Event::Burst || e.type == Event::Arc || e.type == Event::Eject) see |= me || (mine && lvl >= 3);
-            else if (e.type == Event::Overheat || e.type == Event::FieldDown || e.type == Event::Tear) see = me || lvl >= 3;
+            else if (e.type == Event::Overheat || e.type == Event::FieldDown || e.type == Event::Tear || e.type == Event::Lame || e.type == Event::Revived) see = me || lvl >= 3;
             else if (e.type == Event::Intercept || e.type == Event::CraftLost || e.type == Event::Scramble) see = mine || me || src >= 3;
             else if (e.type == Event::Unmask) see = mine;
             else if (e.type == Event::Phantom) { if (!mine && src >= 1) p->c.text("{\"t\":\"e\",\"y\":\"phantom\",\"f\":-1,\"o\":-1,\"m\":-1,\"n\":" + std::to_string(e.count) + ",\"sp\":0,\"a\":[0,0,0],\"b\":[0,0,0]}"); see = mine; }   // never say which one is real
@@ -636,6 +648,9 @@ struct Server {
         else if (op == "dash") w.dash(*s);
         else if (op == "word" && in >> i) { p.word = std::clamp(i, 0, 2); for (auto& m : p.mates) if (Ship* q = w.find(m.ship)) q->word = p.word; }      // to the ships that go along: 0 as they see fit, 1 what we shoot at, 2 stay close
         else if (op == "wing" && in >> i) s->in.wing = s->spec().craft > 0 ? std::clamp(i, 0, 3) : 0;
+        else if (op == "first" && in >> i) s->first = i >= 0 && i < FCount ? i : -1;      // what the repair parties see to first
+        else if (op == "door" && in >> i) { int k = 1; in >> k; at(p).door(*s, i, k != 0); }
+        else if (op == "vent" && in >> i) at(p).vent(*s, i);
         else if (op == "fix" && in >> i) { s->fix = i; s->fixT = .6; }             // by hand, as long as it keeps coming
         else if (op == "eject") { if (s->fuse > 0) s->in.eject = true; }
         else if (op == "phantom") w.firePhantoms(p.ship);

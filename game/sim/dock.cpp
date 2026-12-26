@@ -59,7 +59,7 @@ void Dock::solve(const Ship& s, V3 F, V3 T, double drive, double help, int passe
     struct Col { double a[6], q; }; static thread_local std::vector<Col> A; A.assign(n, {}); double r[6] = {F.x * inv, F.y * inv * light, F.z * inv * light, T.x * inv / L.x, T.y * inv / L.y, T.z * inv / L.z};
     double ask = 0; for (double x : r) ask += x * x;
     for (size_t i = 0; i < n; i++) {
-        double e = s.blackout > 0 || !s.alive ? 0 : N[i].module >= 0 ? h.mods[N[i].module].working() ? h.mods[N[i].module].eff : 0 : all; V3 f = N[i].d * (N[i].f * e * (N[i].kind ? drive : help)), t = cross(N[i].p - h.com, f);
+        double e = s.blackout > 0 || !s.able() ? 0 : N[i].module >= 0 ? h.mods[N[i].module].working() ? h.mods[N[i].module].eff : 0 : all; V3 f = N[i].d * (N[i].f * e * (N[i].kind ? drive : help)), t = cross(N[i].p - h.com, f);
         Col& c = A[i]; for (int k = 0; k < 3; k++) c.a[k] = f[k] * inv * (k ? light : 1), c.a[k + 3] = t[k] * inv / L[k]; for (double x : c.a) c.q += x * x;
         if (e <= 0 || ask < 1e-10) u[i] = 0; for (int k = 0; k < 6; k++) r[k] -= c.a[k] * u[i];
     }

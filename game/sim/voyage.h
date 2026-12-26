@@ -4,6 +4,7 @@
 #include <memory>
 #include "galaxy.h"
 #include "world.h"
+#include "battle.h"
 #include "task.h"
 
 // One place in space with everything that is there, and the drives that take it somewhere else.
@@ -59,7 +60,7 @@ public:
     void answer(bool pay);                                                       // the money itself is the caller's business
     double passT = 0;                                                            // pirates that have looked at a ship with nothing on it: s until they leave
     bool prize = false;                                                          // and it is the one that somebody wants whole
-    std::unique_ptr<Task> task; friend struct Task;                              // the operation or skirmish that is on here
+    std::unique_ptr<Battle> battle; std::unique_ptr<Task> task; friend struct Task;                  // a fleet battle, or an operation, that is going on here
     int bounty = -1;                                                             // site where somebody's wanted ship is
     int waves = 0, besieged = 0; double siegeT = 0;                              // waves still to come; 0 no siege, 1 under way, 2 beaten off, 3 given up
     void arrive();                                                               // what is waiting here

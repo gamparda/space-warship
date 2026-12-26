@@ -20,7 +20,7 @@ void World::touch(Ship& s, int what) {                                          
 }
 
 void World::officer(Ship& s) {
-    if (!s.xo || !s.alive || s.bot) return;
+    if (!s.xo || !s.able() || s.bot) return;
     const Spec& S = s.spec(); const Hull& h = s.hull; const double now = tick * DT, heat = s.h();
     auto say = [&](int what, int v) { s.xoSay.push_back({what, v}); };
     auto free = [&](int what, double hold) { return now - s.xoHand[what] > hold; };
@@ -42,7 +42,7 @@ void World::officer(Ship& s) {
     bool alarm = shot < 90 || torp < 60 || inbound > 3; if (alarm) s.xoCalm = 0; else s.xoCalm += DT;
 
     // target: the captain's choice stands while it lives; otherwise whoever is about to shoot, then the nearest
-    auto good = [&](int i) { Ship* o = find(i); auto t = s.tracks.find(i); return o && o->alive && i != s.id && t != s.tracks.end() && t->second.level > 0 && !t->second.fake && !(s.team && o->team == s.team); };
+    auto good = [&](int i) { Ship* o = find(i); auto t = s.tracks.find(i); return o && o->alive && !o->doomed() && i != s.id && t != s.tracks.end() && t->second.level > 0 && !t->second.fake && !(s.team && o->team == s.team); };
     bool mine = s.in.target < 0 || s.in.target == s.xoPick;
     if (!good(s.in.target) || (mine && tick % 60 == 0)) {
         int best = -1; double b = 1e18;

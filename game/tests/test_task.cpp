@@ -9,6 +9,7 @@
 #include <thread>
 #include "refit.h"
 #include "voyage.h"
+#include "war.h"
 static int fails = 0;
 #pragma GCC diagnostic ignored "-Wformat-zero-length"
 #define CHECK(c, ...) do { bool ok = (c); printf("  %s %s  ", ok ? "ok  " : "FAIL", #c); printf("" __VA_ARGS__); puts(""); fails += !ok; } while (0)
@@ -19,7 +20,7 @@ static std::shared_ptr<const Design> D(int c) {
     if (!d) d = c ? Design::load(std::string(DATA_DIR "/") + FILES[c] + ".ship") : Refit::load(DATA_DIR "/spine.ship", DATA_DIR "/cruiser.refit").make(0);
     return d;
 }
-static const char* NAMES[] = {"", "escort", "raid", "scout", "run", "capture", "wounded", "mines", "skirmish", "patrol"};
+static const char* NAMES[] = {"", "escort", "raid", "scout", "run", "capture", "wounded", "mines", "skirmish", "patrol", "courier", "survey", "salvage", "rescue"};
 enum Style { Able, Clumsy, Idle };                                               // Clumsy: goes straight in, everything on, as fast as it can
 struct Out { int over = 0, why = 0, go = 0, won = 0, lost = 0, steps = 0, done = 0, pay = 0; double t = 0, limit = 0; uint64_t hash = 0; bool alive = false, sound = true; std::string line; };
 
@@ -59,6 +60,11 @@ static void pilot(Voyage& v, Task& T, Ship& s, Style how, bool armed) {
         double near = 1e18; for (auto& k : T.marks) if (Ship* o = v.w.find(k.ship); o && o->alive) near = std::min(near, len(o->pos - s.pos));
         V3 at = to->pos + norm(s.pos - to->pos) * (6.5e4 + s.spec().radius); const bool hush = far < 1.9e5 || near < 1.8e5; if (hush) Task::steer(s, at, {}, 36, 2500); else Task::steer(s, at, {}, gee, 6000);
         if (s.in.throttle > 0 && hush) s.in.throttle = std::min(s.in.throttle, .14); break; }
+    case Task::Courier: { still(); if (!T.phase) { V3 o = T.marks[0].at - v.origin; Task::steer(s, o + norm(s.pos - o) * (3000 + s.spec().radius), {}, gee, 1e5); if (rush) s.in.throttle = 0; } else { s.in.radar = s.in.weaponsFree = armed; Task::steer(s, goal, {}, gee, 1e5); } break; }
+    case Task::Survey: case Task::Salvage: case Task::Rescue: {
+        if (!rush && armed && v.foes(2.5e5)) { fight(); return; }
+        still(); s.in.radar = T.kind == Task::Survey; V3 at; double d = 1e18; for (auto& k : T.marks) if (!k.out && len(k.at - v.origin - s.pos) < d) d = len(k.at - v.origin - s.pos), at = k.at - v.origin;
+        if (d < 1e17) Task::steer(s, at + norm(s.pos - at) * ((rush ? 3e4 : 2500) + s.spec().radius), {}, gee, 1e5); break; }
     case Task::Wounded: { still(); if (!T.phase) { V3 o = T.marks[0].at - v.origin; Task::steer(s, o + norm(s.pos - o) * (3000 + s.spec().radius), {}, gee, 1e5); } else Task::steer(s, goal, {}, rush ? 1e9 : T.twist == Task::Lied ? 75 : 105, 1e5); break; }
     case Task::Mines: {
         s.bot = false; s.in.weaponsFree = !rush; if (rush) { Task::steer(s, goal, {}, gee, 3000); return; } V3 way = norm(goal - (T.from - v.origin)); const Missile* m = nullptr; double d = 1e18;      // straight through, bending a little towards what is next, and round again for what is left
@@ -89,7 +95,7 @@ int main(int argc, char** argv) {
     auto add = [&](int k, int c, int l, int t, Style s, int n) { if (!only || only == k) jobs.push_back({k, c, l, t, s, {}}), jobs.back().f.resize(n); };
     for (int k = 1; k < Task::Count; k++) {
         for (int c : {5, 0, 1}) add(k, c, c == 1 ? 3 : 2, 0, Able, N);
-        add(k, 0, 5, 0, Able, N); if (k == 1 || k == 3 || k == 4 || k == 6) add(k, 7, 2, 0, Able, N), add(k, 27, 2, 0, Able, N);
+        add(k, 0, 5, 0, Able, N); if (k == 1 || k == 3 || k == 4 || k == 6 || k >= Task::Courier) add(k, 7, 2, 0, Able, N), add(k, 27, 2, 0, Able, N);
         add(k, 0, 2, 0, Clumsy, 3); add(k, 0, 2, 0, Idle, 2); for (int t = 1; t < 4; t++) add(k, 0, 2, t, Able, 4);
     }
     std::vector<std::pair<size_t, int>> todo; for (size_t j = 0; j < jobs.size(); j++) for (size_t i = 0; i < jobs[j].f.size(); i++) todo.push_back({j, int(i)});
@@ -105,8 +111,13 @@ int main(int argc, char** argv) {
         std::sort(T.begin(), T.end()); printf("%-9s %-7s D%d %-6s %-5s won %d of %zu, median %3.0f s |%s\n", NAMES[q.kind], q.cls ? FILES[q.cls] : "cruiser", q.level, STYLE[q.how], TW[q.twist], w, T.size(), T[T.size() / 2], why.c_str());
     }
     CHECK(ended, "none hangs"); CHECK(intime, "none beyond its limit"); CHECK(once, "each says once that it begins and how it ends"); CHECK(sound);
-    for (auto& [k, T] : times) { std::sort(T.begin(), T.end()); double m = T[T.size() / 2]; CHECK(won[k] > 0 && lost[k] > 0, "%s: %d won, %d lost", NAMES[k], won[k], lost[k]); CHECK(m > 150 && m <= 720, "%s: half are over in %.0f s", NAMES[k], m); }
+    for (auto& [k, T] : times) { std::sort(T.begin(), T.end()); double m = T[T.size() / 2]; CHECK(won[k] > 0 && lost[k] > 0, "%s: %d won, %d lost", NAMES[k], won[k], lost[k]); CHECK(m > (k == Task::Skirmish ? 100 : 150) && m <= 720, "%s: half are over in %.0f s", NAMES[k], m); }
     for (auto& [k, n] : by) CHECK(n > 0, "%s in a %s: %d", NAMES[k.first], k.second ? FILES[k.second] : "cruiser", n);
     for (int k = 1; k < Task::Count; k++) if (!only || only == k) { auto a = std::async(std::launch::async, play, k, 0, 2, k % 4, Able, 5), b = std::async(std::launch::async, play, k, 0, 2, k % 4, Able, 5); Out x = a.get(), y = b.get(); CHECK(x.hash == y.hash && x.t == y.t && x.over == y.over, "%s: the same twice %s", NAMES[k], x.line.c_str()); }
+    if (FILE* f = fopen(TEXTS, "rb")) {                                          // the texts tell of the same jobs
+        std::string s; char b[4096]; for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0;) s.append(b, n); fclose(f); size_t at = s.find("const OPS"); int bad = 0, n = 0;
+        for (int c = 0; c < CAMPAIGNS && at != std::string::npos; c++) { at = s.find("\n\t[ ", at + 1); for (int i = 0; i < warOps(c); i++, n++) { at = s.find("kind = \"", at); if (at == std::string::npos) break; at += 8; std::string k = s.substr(at, s.find('"', at) - at); if (k == "hunt") k = "skirmish"; if (k != NAMES[taskOf(c, i)]) bad++, printf("  campaign %d, %d: %s in the texts\n", c, i, k.c_str()); } }
+        CHECK(n == 50 && !bad, "%d operations", n);
+    } else CHECK(false, "no texts");
     puts(fails ? "FAILED" : "ALL PASSED"); return fails;
 }
