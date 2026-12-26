@@ -168,7 +168,8 @@ func note(k: String, v: int) -> void:                ## what the drive, the harb
 		"warskirmish": S.call("적 순찰대 접촉", bad); sfx.play("klaxon", 2)
 		"warfleet", "warlast", "warguard": S.call({warfleet = "적 함대 접근", warlast = "본거지 방어선 진입", warguard = "적 함대 상륙 저지"}[k], bad); sfx.play("klaxon", 3); main.shake = .6
 		"raidsoon": S.call("기지 습격 첩보. %d턴 뒤" % v, OR); sfx.play("alarm", 2)
-		"raid": S.call("기지 피습", bad); sfx.play("klaxon", 2)
+		"raid": S.call("기지 피습. 수리비 %s cr" % comma(v) if v else "기지 피습. 부서진 것 없음", bad); sfx.play("klaxon", 2)
+		"raidheld": S.call("기지 포대가 습격을 막았습니다", GR); sfx.play("lock", 0, 1.1)
 		"siege": S.call("해적 접근. 총 %d차" % v, bad); sfx.play("klaxon", 2)
 		"wave": S.call("해적 출현!" + (" 마지막 차례" if v == 0 else " 남은 %d차" % v), bad); sfx.play("klaxon", 3)
 		"siegewon": S.call("방어 성공", GR); sfx.play("lock", 0, 1.1)

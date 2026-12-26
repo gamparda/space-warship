@@ -1,6 +1,8 @@
 """Run a program on a Windows desktop of its own, where it can take neither the pointer nor the keyboard from whoever is at the computer.
    python aside.py SECONDS PROGRAM ARGS…     output and exit code are passed on; after SECONDS the program is stopped (124)"""
-import ctypes, msvcrt, shutil, subprocess, sys
+import ctypes, msvcrt, os, shutil, subprocess, sys, tempfile
+os.environ.setdefault("SHIP_SAVES", tempfile.mkdtemp(prefix="shiptest"))          # a test never writes over the voyages of whoever plays here
+os.environ.setdefault("SHIP_KEY", "asidetest%011d" % os.getpid())
 from ctypes import wintypes as w
 k = ctypes.WinDLL("kernel32", use_last_error=True); u = ctypes.WinDLL("user32", use_last_error=True)
 class SI(ctypes.Structure): _fields_ = [("cb", w.DWORD), ("r", w.LPWSTR), ("desk", w.LPWSTR), ("title", w.LPWSTR), *[(n, w.DWORD) for n in ("x", "y", "xs", "ys", "xc", "yc", "fill", "flags")], ("show", w.WORD), ("r2", w.WORD), ("r3", ctypes.c_void_p), ("i", w.HANDLE), ("o", w.HANDLE), ("e", w.HANDLE)]

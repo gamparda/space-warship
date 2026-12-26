@@ -254,7 +254,7 @@ struct Server {
     }
     // ---------------------------------------------------------------- other hulls, and cargo
     static double today() { return double(std::time(nullptr) % 86400000); }
-    int wings(const Player& p) const { return int(designs[p.cls]->spec.wing); }
+    int wings(const Player& p) const { return std::max(int(designs[p.cls]->spec.wing), p.base.berths()); }      // the docks of the base are manned as well
     int room(const Player& p) const { return int(yours(p, p.cls)->spec.hold); }
     static int load(const Player& p) { int n = 0; for (int x : p.cargo) n += x; return n; }
     void market(Player& p) {                                                       // what it costs here, and the best price among the places we have been to

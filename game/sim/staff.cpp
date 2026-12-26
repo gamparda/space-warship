@@ -62,10 +62,10 @@ std::shared_ptr<const Design> apply(const Staff& s, const Design& d) {
     for (auto& c : ALL) if (s.fit(c.who) > 0) {
         double& x = r->spec.*c.what; x = c.up ? x * s.k(c.who) : x / s.k(c.who);
     }
-    return r;
+    r->mend = s.repair(); r->heal = s.partyBack(); return r;
 }
 std::shared_ptr<const Design> Staff::aboard(const std::shared_ptr<const Design>& d) const {
-    for (int i : {Helm, Gunnery, Engines, Sensors}) if (fit(i)) return apply(*this, *d);
+    for (int i = 0; i < Count; i++) if (fit(i)) return apply(*this, *d);
     return d;
 }
 

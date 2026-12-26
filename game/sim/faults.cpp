@@ -25,8 +25,8 @@ double World::toil(const Ship& s, const Ship::Crew& c) {                        
     if (c.kind == 1) return c.way;
     if (c.kind != 2) return c.hurt;
     int n = 0; for (auto& q : s.crews) n += q.kind == 2 && q.room == c.room; n = std::clamp(n, 1, 2);
-    if (c.room == FCount) return (1 - s.deck) * DECK / n;
-    for (auto& f : s.faults) if (f.kind == c.room) return f.left * (f.burn >= 0 ? DOUSE : WORK) / n;
+    if (c.room == FCount) return (1 - s.deck) * DECK / n / s.hull.d->mend;
+    for (auto& f : s.faults) if (f.kind == c.room) return f.left * (f.burn >= 0 ? DOUSE : WORK) / n / s.hull.d->mend;
     return 0;
 }
 static double off(V3 at, V3 a, V3 b) { V3 u = b - a; double l = dot(u, u), t = l > 0 ? std::clamp(dot(at - a, u) / l, 0., 1.) : 0; return len(at - (a + u * t)); }
@@ -45,7 +45,7 @@ static double walk(const Ship& s, int from, int to) {                           
 void World::fault(Ship& s, V3 a, V3 b, int killed, double extra) {
     if (!s.alive || !s.real() || killed <= 0) return;
     const Design& D = *s.hull.d; int best = -1; double bd = 1e18, r; V3 at;
-    for (auto& c : s.crews) if (c.kind == 2 && site(D, c.room, at, r) && off(at, a, b) < r + extra) c.kind = 3, c.hurt = HURT;
+    for (auto& c : s.crews) if (c.kind == 2 && site(D, c.room, at, r) && off(at, a, b) < r + extra) c.kind = 3, c.hurt = HURT / D.heal;
     if (s.lame > 0) s.deck = std::max(0., s.deck - .1);                           // nobody mends a deck that is being shot to pieces
     if (s.faultT > 0 || s.faults.size() >= MOST) return;
     auto look = [&](int kind, V3 p, double reach) { if (double d = off(p, a, b) / (reach + extra); s.fit(kind, 0) != 0 && d < 1 && d < bd) bd = d, best = kind; };
@@ -139,7 +139,7 @@ void World::tend(Ship& s) {
         if (c.kind == 1 && (c.way -= DT) <= 0) c.kind = 2, c.way = 0;
         if (c.kind == 2 && c.room >= 0) at[c.room]++;
     }
-    if (s.lame > 0 && (s.deck += std::min(2, at[FCount]) * DT / DECK) >= 1) {
+    if (s.lame > 0 && (s.deck += std::min(2, at[FCount]) * DT * s.hull.d->mend / DECK) >= 1) {
         DamageResult r; s.deck = .5;
         if (raise(s, r)) {
             s.lame = s.deck = 0; if (!r.severed.empty()) events.push_back({Event::Severed, tick, s.id, s.id, -1, int(r.severed.size()), {}, {}, 0});
@@ -151,11 +151,11 @@ void World::tend(Ship& s) {
     for (auto& f : s.faults) {
         const uint16_t bit = uint16_t(1 << f.kind); f.age += DT; bool gone = false;
         if (f.out > 0) {
-            if (f.out >= AIRLESS) { for (auto& c : s.crews) if (c.kind == 2 && c.room == f.kind) c.kind = 3, c.hurt = HURT; events.push_back({Event::Vented, tick, s.id, s.id, -1, f.kind, {}, {}, 0}); }
+            if (f.out >= AIRLESS) { for (auto& c : s.crews) if (c.kind == 2 && c.room == f.kind) c.kind = 3, c.hurt = HURT / s.hull.d->heal; events.push_back({Event::Vented, tick, s.id, s.id, -1, f.kind, {}, {}, 0}); }
             f.out -= DT; if (f.burn >= 0 && f.out <= AIRLESS - AIR) f.burn = -1, f.left = 1, s.shut &= ~bit, s.byHand &= ~bit;
             gone = f.out <= 0 && f.kind == FFire && f.burn < 0;
         } else {
-            f.left -= std::min(2, at[f.kind]) * DT / (f.burn >= 0 ? DOUSE : WORK); if (s.fixT > 0 && s.fix == f.kind) f.left -= DT / HAND;
+            f.left -= std::min(2, at[f.kind]) * DT * s.hull.d->mend / (f.burn >= 0 ? DOUSE : WORK); if (s.fixT > 0 && s.fix == f.kind) f.left -= DT / HAND;
         }
         if (f.burn >= 0) {
             if (f.burn > SPREAD - 5 && !(s.byHand & bit)) for (auto& c : s.crews) if ((c.kind == 1 || c.kind == 2) && c.room == f.kind) s.shut |= bit;      // not out in time: whoever goes there shuts the door behind him

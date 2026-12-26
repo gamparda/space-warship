@@ -18,6 +18,7 @@ struct Battle {
     void open(World&, const Plan&, V3 centre, const Spawn& spawn);
     void step(World&);                                                  // after World::step
     void order(int squad, int what, int prey, V3 at); void release(int squad); void answer(int);      // answer: 1 yes / behind the squad in trouble, 0 no, 2 the reserves go round the side
+    int rule() const { return plan.rule; }
     static void muster(Plan&);                                          // fills `line` and `reserve` from `size` (1: 20 ships a side) and `heavy` (big hulls a side)
     double odds(int team) const;                                        // the staff's guess, 0..1
     static double weight(const Ship&);

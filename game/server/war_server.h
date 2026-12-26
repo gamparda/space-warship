@@ -179,7 +179,11 @@ int broken(const Player& p) const { int n = 0; for (uint8_t o : p.kit.off) n += 
 void mendOne(Player& p) { for (auto& o : p.kit.off) if (o > 1) { o = 0; return; } for (auto& [k, q] : p.own) for (auto& o : q.kit.off) if (o > 1) { o = 0; return; } }
 void passed(Player& p) {                                                         // a turn has gone by at home as well
     p.staff.tick(p.war.turn, p.cr, p.base.step(Base::Quarters)); if (p.base.sys >= 0 && p.base.tick(broken(p))) mendOne(p);
-    if (int r = p.base.raid(p.war.turn, Base::raidDue(p.war.no, p.war.seed), true); r) p.c.text(fmt("{\"t\":\"n\",\"k\":\"%s\",\"v\":%d}", r == Base::Due ? "raid" : "raidsoon", Base::NOTICE));
+    if (int r = p.base.raid(p.war.turn, Base::raidDue(p.war.no, p.war.seed), true); r == Base::Announced) p.c.text(fmt("{\"t\":\"n\",\"k\":\"raidsoon\",\"v\":%d}", Base::NOTICE));
+    else if (r == Base::Due) {                                                   // the battery fights it off, or there is something to mend; nothing that was built is ever lost
+        if (w.rng.uni() < p.base.guardOdds()) p.c.text("{\"t\":\"n\",\"k\":\"raidheld\",\"v\":0}");
+        else { int all = 0; for (int s : p.base.at) all += s; int bill = std::min(p.cr / 2, 300 * all); p.cr -= bill; p.c.text(fmt("{\"t\":\"n\",\"k\":\"raid\",\"v\":%d}", bill)); }
+    }
     crewTell(p);
 }
 
@@ -244,6 +248,7 @@ std::string battleLine(const Player& p, const Voyage& v, const Ship& me) {
     if (!v.battle) return v.task ? v.task->line() : "";
     const Battle& B = *v.battle; World& W = const_cast<World&>(v.w);
     std::string b = fmt(",\"bt2\":{\"mo\":[%.3f,%.3f],\"t\":%.0f,\"ov\":%d,\"st\":%d,\"ask\":[%d,%.0f],\"Q\":[", B.morale[2], B.morale[1], B.t, B.over, int(B.staff[2]), B.ask.kind, B.ask.t), l; bool f = true;
+    V3 mid = v.origin + (B.rule() == 3 ? B.station : B.centre); b.insert(b.find("\"Q\""), fmt("\"ru\":%d,\"c\":[%.0f,%.0f,%.0f],", B.rule(), mid.x, mid.y, mid.z));      // what it is fought in, and where that is in the system
     auto known = [&](const Ship& o) { if (o.team == 2) return true; for (auto& q : v.w.ships) if (q->team == 2 && q->alive) if (auto t = q->tracks.find(o.id); t != q->tracks.end() && t->second.level >= 2) return true; return false; };      // the fleet tells each other what it sees
     for (auto& q : B.squads) {
         V3 c; int n = 0, seen = 0; for (int id : q.ships) if (Ship* o = W.find(id); o && o->alive) { n++; if (known(*o)) c += o->pos, seen++; }

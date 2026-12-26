@@ -64,7 +64,7 @@ struct RoomSite { int fault; std::string room; V3 at; double r; };     // `room 
 struct Design {
     std::string name;
     Spec spec;
-    double cell = 5;
+    double cell = 5, mend = 1, heal = 1;      // how fast the repair parties work, and are back on their feet: the officers' doing
     int n[3] = {0, 0, 0};
     std::vector<Mod> type;
     std::vector<int16_t> owner;     // module index or -1

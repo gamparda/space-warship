@@ -104,6 +104,24 @@ func _around(dt: float) -> void:            ## where in the universe we are, and
 	SUN = space.sun_dir; sun.look_at_from_position(SUN * 10, Vector3.ZERO, Vector3.UP if absf(SUN.y) < .95 else Vector3.RIGHT); sun_e = lerpf(sun_e, space.sun_k, 1 - exp(-dt * 3)); sun.light_energy = 3.4 * sun_e; sun.light_color = space.sun_col * Color(1, .97, .92)
 	var d: Vector3 = space.shine_dir; fill.look_at_from_position(d * 10, Vector3.ZERO, Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT); var c: Color = space.shine; var e := maxf(c.r, maxf(c.g, c.b)); fill.light_energy = .17 + e; fill.light_color = Color(.52, .69, 1).lerp(c / maxf(e, 1e-3), clampf(e * 6, 0, 1))
 
+var arena: Arena; var arena_at: Array = []; var home_: Node3D; var home_of: Array = []
+func _field(dt: float) -> void:              ## what a battle of fleets is fought in, and the base we have built beside its harbour
+	var v: Dictionary = st.get("nav", {}); var b: Dictionary = st.get("bt2", {}); var on := b.has("ru") and v.has("at")
+	if arena and (not on or arena.rule != int(b.ru)): arena.queue_free(); arena = null
+	if on:
+		if not arena:
+			arena = Arena.new(); add_child(arena); arena_at = b.c.duplicate(); arena.lane = Vector3(0, 0, -1); arena.site = Vector3.ZERO; arena.hole = Vector3(0, 0, -.001); arena.setup(int(b.ru), int(v.sy), self)
+			if arena.rule in [Arena.PLAIN, Arena.LANE, Arena.FLAG]: arena_at = v.at.duplicate()          # these can be anywhere: where we begin, and again where the fight has taken us
+		var o := Space.off(arena_at, v.at); if arena.rule in [Arena.PLAIN, Arena.LANE, Arena.FLAG] and o.length() > 6e4: arena_at = v.at.duplicate(); o = Vector3.ZERO
+		arena.tick(dt, o)
+	var B: Dictionary = hud.warui.base; var here: bool = v.has("at") and int(v.md) == 0 and int(B.get("sys", -1)) == int(v.sy) and not on; var n: Dictionary = {}
+	if here: for q in Space.systems[int(v.sy)].sites: if q.kind == 0 and n.is_empty(): n = q
+	here = here and n.size() > 0 and Space.gap(n.p, v.at) < 3e5
+	if home_ and (not here or home_of != B.L): home_.queue_free(); home_ = null
+	if here:
+		if not home_: home_of = B.L.duplicate(); home_ = Arena.base(home_of); add_child(home_)
+		home_.position = Space.off(n.p, v.at) + Vector3(5200, 1800, -7400); home_.visible = not inside.on or inside.seated
+
 func set_size(c: int) -> void:              ## everything that depends on how big our ship is
 	U = [1., 15., .62, 2.2, 4.6, .45, .55, .95, .7, .82, .58, .48, .7, .6, .9, .36, .95, 1.05, .8, 1.05, 2., 1.7, 2.8, 2.2, 3.4, 5., 4.6, .3, 2.9, 4.6][c]; fx.U = U; dist = 520. * U * (1.25 if c == 1 else 1.); sun.directional_shadow_max_distance = 2600 * U * Gfx.reach(); sun.shadow_bias = .05 if c != 1 else .12; sun.shadow_normal_bias = 1.5 if c != 1 else 2.5
 	env.ssao_radius = [5., 60., 3.5, 11., 20., 2.8, 3.2, 4.8, 3.6, 4.2, 3.2, 3., 3.6, 3.3, 4.3, 2.5, 4.8, 5.2, 4., 5., 10., 8.5, 14., 11., 17., 26., 23., 2.2, 14.5, 23.][c]; cam.near = [2., 12., 1.5, 3., 4., 1.2, 1.4, 1.9, 1.6, 1.7, 1.4, 1.3, 1.6, 1.4, 1.7, 1.1, 1.9, 2., 1.6, 2., 2.8, 2.6, 3.4, 3., 3.6, 4.6, 4.4, 1., 3.4, 4.4][c]
@@ -134,7 +152,7 @@ func _beside(f: Vector3) -> void:
 	cam.look_at_from_position(-f * far, Vector3(0, -22, 0) * U); cam.position -= cam.basis.x * ((a + b) * .5 / w - .5) * k * far
 func _process(dt: float) -> void:
 	Gfx.watch(self, dt); mouse(); frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
-	st = net.state() if started else {}; _around(dt)
+	st = net.state() if started else {}; _around(dt); _field(dt)
 	if st.is_empty():
 		title_k = lerpf(title_k, 1. if hud.page and hud.menu.visible else 0., 1 - exp(-dt * 3.)); title_c = lerpf(title_c, 1. if hud.page == "함선" and hud.menu.visible else 0., 1 - exp(-dt * 2.)); yaw = -.95 + sin(Net.now() * .05) * .25 - .28 * title_c; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * (lerpf(110., 235., title_k) - 60. * title_c) * U * 1.25; cam.look_at_from_position(-f0 * lerpf(400., 330., title_c) * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); _beside(f0); for v in title: if v and v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
 		zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED; return
