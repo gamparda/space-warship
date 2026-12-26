@@ -13,7 +13,7 @@ class Ink extends HudBase:
 	func _init(c: Callable, m := MOUSE_FILTER_IGNORE) -> void: f = c; mouse_filter = m; font = HudBase.letters(400)
 	func _draw() -> void: f.call(self)
 class Sq extends RefCounted:
-	var id := 0; var team := 0; var name := ""; var order := 1; var prey := -1; var goal := Vector3.ZERO; var cur := Vector3.ZERO; var left := 0; var was := 1; var hand := false; var no := 0; var tick := 0; var at := Vector2.ZERO; var face := Vector2.UP; var sig := 0; var tag: Ink; var box := Rect2()
+	var id := 0; var team := 0; var name := ""; var order := 1; var prey := -1; var goal := Vector3.ZERO; var cur := Vector3.ZERO; var left := 0; var was := 1; var hand := false; var no := 0; var tick := 0; var at := Vector2.ZERO; var face := Vector2.UP; var sig := 0; var tag: Ink; var box := Rect2(); var off := Vector2(0, 1)
 
 var shown := false; var tick := 0; var seen: Variant = null; var fresh := false; var spent := 0; var clock := 0.          # spent: microseconds of script in the last frame, for the test
 var strip := Ink.new(_strip, MOUSE_FILTER_STOP); var askb := Ink.new(_ask); var yes := Button.new(); var no := Button.new(); var hurt := Ink.new(_hurt, MOUSE_FILTER_STOP); var stop := Ink.new(_stop); var said := []; var asked := 0
@@ -175,7 +175,7 @@ func _hurt(c: Ink) -> void:
 		if fire or sp > 0: c.draw_rect(r.grow(-3), Color(hot, .10 + .07 * sin(clock * 7.)))
 		var note := "문 닫힘" if shut_ else "유폭 %d초" % ceili(BLAST - f[2]) if fire and f[2] < BLAST else "번짐 %d%%" % (sp * 100) if sp > 0 else ""; var nc := CY if shut_ else RD.lightened(.2) if fire else OR
 		if Gfx.touch:
-			_flame(c, r.position + Vector2(15, 17), hot, fire); c.fit_txt(r.position + Vector2(28, 22), fault_name(k), 74 if note else 108, TX, 14); c.fit_txt(r.position + Vector2(12, 41), w[0], 126, w[1], 12); if note: c.put(font, r.position + Vector2(r.size.x - 8, 21), note.replace("번짐 ", "").replace("유폭 ", ""), nc, 12, 2)
+			_flame(c, r.position + Vector2(19, 17), hot, fire); c.fit_txt(r.position + Vector2(31, 22), fault_name(k), 71 if note else 104, TX, 14); c.fit_txt(r.position + Vector2(15, 41), w[0], 122, w[1], 12); if note: c.put(font, r.position + Vector2(r.size.x - 8, 21), note.replace("번짐 ", "").replace("유폭 ", ""), nc, 12, 2)
 		else: _flame(c, r.position + Vector2(14, 12), hot, fire); c.fit_txt(r.position + Vector2(26, 16), fault_name(k), 100, TX, 13); c.put(font, r.position + Vector2(130, 16), note, nc, 12); c.put(font, r.position + Vector2(r.size.x - 8, 16), w[0], w[1], 12, 2)
 		var b := Rect2(r.position.x + 6, r.end.y - 5, r.size.x - 12, 2); c.draw_rect(b, Color(0, 0, 0, .5)); c.draw_rect(Rect2(b.position, Vector2(b.size.x * clampf(1. - f[1], 0, 1), 2)), GR)          # how far it is mended; from the other end, how far it has spread
 		if sp > 0: c.draw_rect(Rect2(b.end.x - b.size.x * sp, r.position.y + 3, b.size.x * sp, 2), Color(1, .3, .16))
@@ -236,7 +236,7 @@ func _front(i: int, k: float) -> void:              ## one place along the line;
 		if team[j] == US: wa += w; a += w * pu[j]
 		elif team[j] == 1: wb += w; b += w * pu[j]
 	if wa <= 0. or wb <= 0.: return
-	var r := wa / (wa + wb); var to := lerpf(a / wa, b / wb, clampf(.5 + (r - .5) * .7, .15, .85)); var was := fu[i]; fu[i] = lerpf(was, to, k); push[i] = lerpf(push[i], clampf((r - .5) * 2.4 + (to - was) / 500., -1, 1), k)
+	var r := wa / (wa + wb); var to := lerpf(a / wa, b / wb, clampf(.5 + (r - .5) * .7, .15, .85)); var was := fu[i]; fu[i] = lerpf(was, to, k); push[i] = lerpf(push[i], clampf((r - .5) * 3.6 + (to - was) / 500., -1, 1), k)
 func _curve() -> void:                              ## in the plane: along the line, across it
 	var j := 0; var step := (span_v.y - span_v.x) / (M_ - 1)
 	for i in N - 1:
@@ -281,7 +281,7 @@ func _map(dt: float, B: Dictionary) -> void:
 		var d := o.goal - org; var p := Vector2(d.dot(v0), d.dot(u0)); lo = lo.min(p); hi = hi.max(p)
 	ships_a = clampf((k_ / fit_k - 1.3) / .4, 0, 1); if ships_a > 0: for i in cur.size(): if live[i] == tick: cur[i] = cur[i].lerp(goal[i], g)
 	if not loose and hi.x > -1e8:                    # until somebody turns or zooms, the whole fight stays in the picture
-		var m := (lo + hi) / 2.; var z := (hi - lo).max(Vector2(8000, 8000)); var kk := minf((area.size.x - 260) / z.x, (area.size.y - (190 if Gfx.touch else 230)) / (z.y * sin(pit))); var c := org + v0 * m.x + u0 * m.y - _flat(Vector2(0, -8)) / 1.; eye = c if first_ else eye.lerp(c, g * .3); fit_k = kk; k_ = kk if first_ else lerpf(k_, kk, g * .3)
+		var m := (lo + hi) / 2.; var z := (hi - lo).max(Vector2(8000, 8000)); var kk := minf((area.size.x - 260) / z.x, (area.size.y - (250 if Gfx.touch else 230)) / (z.y * sin(pit))); var c := org + v0 * m.x + u0 * m.y - _flat(Vector2(0, -8)) / 1.; eye = c if first_ else eye.lerp(c, g * .3); fit_k = kk; k_ = kk if first_ else lerpf(k_, kk, g * .3)
 	first_ = false; _aim_eye(); _tags(); field.queue_redraw(); over.queue_redraw()
 	if absf(rings_k / maxf(1e-9, k_) - 1.) > .004 or absf(rings_p - pit) > .004: rings_k = k_; rings_p = pit; rings.queue_redraw()
 	rings.position = _p(mine)
@@ -298,17 +298,26 @@ func spot(p: Vector2) -> Vector3: var e := eye + n0 * (org - eye).dot(n0); retur
 func zoom_by(f: float, p := Vector2(-1, -1)) -> void:          ## p: on the screen; two fingers or the wheel
 	var q := p - area.position if p.x >= 0 else area.size / 2.; _aim_eye(); var a := spot(q); k_ = clampf(k_ * f, .0004, .25); _aim_eye(); eye += a - spot(q); loose = true
 func _tags() -> void:
-	var w := Vector2(142, 46) if Gfx.touch else Vector2(130, 40); var L: Array[Sq] = []
+	var w := Vector2(142, 46) if Gfx.touch else Vector2(130, 40); var fwd := Vector2(u0.dot(R_), -u0.dot(U_) * sin(pit)); var L: Array[Sq] = []
 	for id in sq:
 		var o: Sq = sq[id]; if o.tick != tick or o.left < 1: continue
-		o.at = _p(o.cur); var to := U_ if o.team == US else -U_; var y: Sq = sq.get(o.prey) if o.prey >= 0 else null; var d := (y.at - o.at) if y else Vector2(u0.dot(R_), -u0.dot(U_) * sin(pit)) * (1. if o.team == US else -1.) * (-1. if o.order == BACK else 1.); if d.length() > 1.: o.face = o.face.lerp(d.normalized(), .15).normalized() if o.tag.visible else d.normalized()
-		var out := _mass(o) + 9.; var up := o.team != US; if to == Vector3.ZERO: up = false
-		o.box = Rect2(o.at + Vector2(-w.x / 2., -out - w.y if up else out), w); L.append(o)
-	L.sort_custom(func(a, b): return a.box.position.y < b.box.position.y)
-	for i in L.size():
-		var o := L[i]
-		for j in i: var b := L[j].box; if o.box.intersects(b): var dx := o.box.get_center().x - b.get_center().x; o.box.position = Vector2(b.position.x + (w.x + 4) * signf(dx), o.box.position.y) if absf(dx) > w.x * .5 else Vector2(o.box.position.x, b.end.y + 4)
-		o.tag.size = w; o.tag.position = o.box.position.round(); o.tag.visible = true
+		o.at = _p(o.cur); L.append(o)
+	for o in L:
+		var y: Sq = sq.get(o.prey) if o.prey >= 0 else null; var d := (y.at - o.at) if y else fwd if (o.team == US) != (o.order == BACK) else -fwd
+		if d.length_squared() > 1.: o.face = o.face.lerp(d.normalized(), .15).normalized() if o.tag.visible else d.normalized()
+	settle -= 1; if settle < 1:                       # find each plate a place that covers neither a squad nor another plate
+		settle = 8; var P: Array[Rect2] = []; for o in L: var m := _mass(o) * .9; P.append(Rect2(o.at - Vector2(m, m), Vector2(m, m) * 2.))
+		var T: Array[Rect2] = []; for i in L.size():
+			var o := L[i]; var m := _mass(o) + 9.; var best := 1e9; var was := o.off
+			for q in SIDES:
+				var f: Vector2 = q; if o.team != US: f.y = -f.y
+				var off := Vector2(-w.x / 2. + f.x * (m + w.x / 2.), -w.y / 2. + f.y * (m + w.y / 2.)); var b := Rect2(o.at + off, w).grow(1.); var bad := .5 * float(f != was) + .1 * absf(f.x)
+				for j in P.size(): if j != i and b.intersects(P[j]): bad += 3.
+				for t in T: if b.intersects(t): bad += 5.
+				if bad < best: best = bad; o.off = f; o.box = b; if bad < .3: break
+			T.append(o.box)
+	for o in L: var m := _mass(o) + 9.; o.box = Rect2(o.at + Vector2(-w.x / 2. + o.off.x * (m + w.x / 2.), -w.y / 2. + o.off.y * (m + w.y / 2.)), w); o.tag.size = w; o.tag.position = o.box.position.round(); o.tag.visible = true
+const SIDES := [Vector2(0, 1), Vector2(1, 0), Vector2(-1, 0), Vector2(0, -1), Vector2(.8, 1), Vector2(-.8, 1)]; var settle := 0
 func _mass(o: Sq) -> float: return (15. if Gfx.touch else 13.) + minf(13., o.left * 1.7)
 
 # ------------------------------------------------------------------ drawing it

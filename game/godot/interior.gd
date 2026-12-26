@@ -182,6 +182,7 @@ func input(e: InputEvent) -> bool:                                    ## true: h
 			if not seated and hop == 0. and decks.place != "duct" and main.st.me.alive: hop_v = 2.7; hop = .001
 			return true
 		if decks.lifts.has(decks.place) and e.keycode >= KEY_1 and e.keycode <= KEY_5: decks.ride(5 - (e.keycode - KEY_0)); return true
+		if not seated and e.physical_keycode >= KEY_1 and e.physical_keycode <= KEY_3 and decks.orders().size(): decks.order(e.physical_keycode - KEY_1); return true          # what one can order at a breakdown
 		if e.physical_keycode == KEY_E and not main.st.me.get("fuse", 0) > 0:
 			if seat(): return true
 	return false
@@ -254,7 +255,7 @@ func update(dt: float, m: Dictionary) -> void:
 		d.open = move_toward(d.open, 1. if want_ else 0., dt * 2.6); var e := smoothstep(0, 1, d.open) * 1.12; d.L[0].position.z = -e; d.L[1].position.z = e
 	# what the ship feels, the crew feels
 	if main.shake > was_shake + .04: _hit(main.shake - was_shake)
-	was_shake = main.shake; jolt *= exp(-dt * 2.2); var sh: float = main.shake * .035 + jolt * .02 + (.004 if m.spool > 0 else 0.)
+	was_shake = main.shake; jolt *= exp(-dt * 2.2); var sh: float = main.shake * .035 + jolt * .02 + (.004 if m.spool > 0 else 0.) + (.0035 + .006 * creak if lame > 0. else 0.)
 	var j := Vector3(sin(t * 61) + sin(t * 97), sin(t * 73) + sin(t * 113), sin(t * 67) + sin(t * 89)) * sh * .5; var ph := step_d / .78 * PI; stand = lerpf(stand, .52 if decks.place == "duct" else EYE, 1 - exp(-dt * 9)); var up := Vector3(0, lerpf(stand, SIT, smoothstep(0, 1, seat_k)) + absf(sin(ph)) * .028 * bob - .014 * bob + hop, 0); cam.fov = Opt.v.fov
 	cam.position = pos + up + j; cam.basis = Basis(Vector3.UP, yaw - PI / 2) * Basis(Vector3.RIGHT, pitch + j.y * .5) * Basis(Vector3.BACK, j.x * .35)
 	var R: Basis = visit.turn() if port and visit else Basis(m.rot); main.cam.transform = Transform3D(R * cam.basis, R * (eye_ship + (cam.position - Vector3(chair.x - 4., 0, chair.z) * float(plan != "") if (pos.x > -3 and absf(pos.y) < 3 if halls else decks.place == decks.D.bridge) else Vector3(0, up.y, 0)))); _over_there(); main.cam.fov = Opt.v.fov; main.look(R * -cam.basis.z); main.fx.cam_pos = main.cam.position
@@ -298,12 +299,18 @@ func _hit(k: float) -> void:
 	if k > .7: main.sfx.play("groan", -4, randf_range(.8, 1.2)); if steam.is_empty(): return
 	if k > .7: var v: GPUParticles3D = steam[randi() % steam.size()]; v.emitting = true; main.sfx.play("hiss", -9); get_tree().create_timer(4.).timeout.connect(func(): v.emitting = false)
 
+var lame := 0.; var creak := 0.; var creak_t := 0.                     # the ship lies crippled: seconds left, how hard the hull works just now
+func _crippled(dt: float) -> void:
+	var was := lame; lame = decks.lame(); creak *= exp(-dt * .9); if lame <= 0.: creak_t = .4; return
+	if was <= 0.: main.sfx.play("down", -2, .55); jolt = maxf(jolt, .9)
+	creak_t -= dt; if creak_t <= 0.: creak_t = randf_range(3.2, 6.5); creak = 1.; main.sfx.play("groan", -3, randf_range(.42, .62)); if randf() < .4: main.sfx.play("clank", -15, .5)
 func _lamps(dt: float, m: Dictionary) -> void:
-	var dark: bool = m.dark > 0 or not m.alive; alarm = m.hot or m.get("dgr", []).any(func(d): return d.k < 2) or m.get("fuse", 0) > 0 or hurt > .5; var heat: float = m.heat; glitch *= exp(-dt * 1.8)
+	_crippled(dt); var dark: bool = m.dark > 0 or not m.alive; alarm = lame > 0. or m.hot or m.get("dgr", []).any(func(d): return d.k < 2) or m.get("fuse", 0) > 0 or hurt > .5; var heat: float = m.heat; glitch *= exp(-dt * 1.8)
 	var charge: float = clampf(1. - m.spool / maxf(.1, main.net.design.get("spool", 3.)), 0, 1) if m.spool > 0 else 0.
-	var w := 0. if dark else (.42 if alarm else 1.) * (1. - .75 * charge) * (.72 + .28 * smoothstep(.0, .25, m.e)); white = lerpf(white, w, 1 - exp(-dt * (22. if dark else 3.)))
-	red = lerpf(red, 1.1 if dark and m.alive else .34 if alarm else .035, 1 - exp(-dt * 4)); glow = lerpf(glow, .10 if dark else 1., 1 - exp(-dt * (14. if dark else 2.5)))
-	var fl := 1. - clampf(jolt, 0, 1) * (.55 if sin(t * 47) + sin(t * 71.3) > .4 else 0.); var pulse := .7 + .5 * sin(t * 5.2) if alarm and not dark else 1.
+	var w := 0. if dark else (.42 if alarm else 1.) * (1. - .75 * charge) * (.72 + .28 * smoothstep(.0, .25, m.e)); if lame > 0.: w = minf(w, .07 + .05 * float(sin(t * 31.) + sin(t * 47.3) > 1.5))          # only the red lamps are left
+	white = lerpf(white, w, 1 - exp(-dt * (22. if dark else 3.)))
+	red = lerpf(red, 1.25 if lame > 0. and m.alive else 1.1 if dark and m.alive else .34 if alarm else .035, 1 - exp(-dt * 4)); glow = lerpf(glow, .10 if dark else 1., 1 - exp(-dt * (14. if dark else 2.5)))
+	var fl := 1. - clampf(jolt, 0, 1) * (.55 if sin(t * 47) + sin(t * 71.3) > .4 else 0.); var pulse := .72 + .42 * sin(t * 2.6) if lame > 0. else .7 + .5 * sin(t * 5.2) if alarm and not dark else 1.
 	RenderingServer.global_shader_parameter_set("in_white", Vector4(1, .90 - .06 * heat, .77 - .16 * heat, white * fl * 3.6)); RenderingServer.global_shader_parameter_set("in_red", Vector4(1, .10, .045, red * pulse * 2.2)); RenderingServer.global_shader_parameter_set("in_glow", Vector4(.30, .74, 1, glow)); RenderingServer.global_shader_parameter_set("in_glitch", glitch if not dark else maxf(glitch, .35))
 	var out := 0.; var net: Net = main.net; var n := 0.                          # the core burns as bright as the reactors that are left
 	for i in m.mods.size(): if net.design.mods[i].type == "reactor": n += 1; out += m.mods[i][0]
@@ -398,6 +405,7 @@ class Overlay extends Control:
 		if not m.alive: mid(y, "지휘실 상실", Color(1, .4, .3), 26); mid(y + 30, "아무 키나 눌러 다시 출격" if m.dead > 5 else "", Color(.8, .88, .92)); return
 		if inside.map.dest and not inside.seated: mid(104, inside.map.says(), Color(.45, .85, 1.), 16)
 		if inside.hulk and inside.visit.log_t > 0: var q: float = clampf(inside.visit.log_t, 0, 1); for i in 3: mid(size.y * .36 + i * 30, inside.visit.log[i], Color(1, .8, .55, q) if i == 0 else Color(.95, .95, .92, q), 17 if i == 0 else 21)
+		if inside.lame > 0.: mid(y, "전투 불능. %d초 안에 하나라도 되살려야 합니다" % ceili(inside.lame), Color(1, .38, .28), 22); y += 32
 		if m.dark > 0: mid(y, "정전 %.1f초" % m.dark, Color(1, .42, .32), 22); y += 30
 		if m.hot: mid(y, "과열: 무기·특수 장비 정지", Color(1, .6, .29), 18); y += 26
 		var soon := 99.; for d in m.get("dgr", []): soon = minf(soon, d.t)
@@ -415,4 +423,8 @@ class Overlay extends Control:
 		if Gfx.touch: return
 		if not inside.main.grip and not inside.map.on and Opt.v.hold and inside.main.loose: mid(size.y * .5, "클릭해서 계속", Color(.93, .95, .96, .9), 20)
 		if Gfx.speed and Gfx.show_speed: mid(20, Gfx.speed, Color(.5, 1, .6), 12)
+		var L2: Array = inside.decks.orders()
+		if L2.size():
+			var o := ""; for i in L2.size(): o += ("     " if i else "") + "%d %s" % [i + 1, L2[i][1]]
+			mid(size.y - 72, o, Color(1, .80, .52, .95), 16)
 		var s: String = (inside.text() + "   M 지도   Tab 돌아가기" if inside.text() else "WASD 걷기   Shift 달리기   M 지도   Tab 우리 함선으로") if inside.away() else "WASD 조타   Shift/Ctrl 추력   E 일어서기   Tab 밖으로   Esc 메뉴" if inside.seated else "E 지휘석에 앉기   Tab 밖으로" if inside.near_chair() else inside.text() + "   Tab 밖으로" if inside.text() else "WASD 걷기   Shift 달리기   Space 점프   M 지도   Tab 밖으로   Esc 메뉴"; mid(size.y - 24, s, Color(.72, .82, .88, .75), 14)

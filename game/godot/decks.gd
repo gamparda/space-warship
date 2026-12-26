@@ -12,7 +12,10 @@ const NOISE := {reactor_dd = ["pump", -13., .7], reactor_ca = ["pump", -11., .5]
 	greenhouse = ["water", -20., 1.6], waste = ["pump", -10., .8], laundry = ["pump", -11., 1.3], engine_ctl = ["pump", -7., .5], flywheel = ["pump", -8., 1.8], radiator = ["pump", -12., .7], nano = ["elec", -15., 1.6], workshop = ["fan", -13., 1.], decoys = ["elec", -16., .8], lasers = ["fan", -13., 1.5], galley = ["fan", -14., .8], pantry = ["fan", -9., .6], medbay = ["fan", -21., 1.], surgery = ["fan", -19., 1.2], hangar = ["fan", -13., .4], lounge = ["fan", -26., .6], shell_lift = ["pump", -9., .9], magazine = ["fan", -20., .5], missiles = ["pump", -15., .6], decon = ["fan", -14., 1.1]}
 ## what can break down in a room (game/sim/faults.cpp, same order): name in the plan, what happened, what it costs, what one does about it, spark or flame
 const FAULT := [["breaker", "차단기 내려감", "발전량 30% 감소", "차단기 올리기"], ["pump", "냉각 펌프 멈춤", "냉각 40% 감소", "펌프 다시 돌리기"], ["engine", "엔진 제어 고장", "추력 35% 감소", "제어 회로 바꾸기"], ["fire", "화재", "방치하면 탄약 소실", "불 끄기"], ["loader", "장전기 걸림", "재장전 3배 지연", "장전기 풀기"], ["arc", "축전기 방전", "충전 40% 감소", "축전기 잇기"], ["sensor", "센서 고장", "조준·탐지 절반", "센서 다시 맞추기"], ["server", "서버 멈춤", "부함장이 꺼짐", "서버 다시 켜기"], ["gun", "포 구동 고장", "조준·충전 지연", "구동부 고치기"]]
-var fixing := -1; var fix_p := Vector3.ZERO; var fix_t := 0.; var blaze := {}
+## what the captain can order at a breakdown, by the number keys: name, words
+const ORDERS := {first = "이것부터 고치기", door = "문 닫기", open = "문 열기", vent = "공기 빼기"}
+const AIRLESS := 30.          ## so long nobody gets into a room whose air was let out
+var fixing := -1; var fix_p := Vector3.ZERO; var fix_t := 0.; var blaze := {}; var fading: Array = []; var first := -1; var sealed_ := {}; var airless := {}; var vent_ask := -1; var vent_t := 0.; var venting := {}; var can: Node3D; var jet: GPUParticles3D; var veil: MeshInstance3D; var veil_m: ShaderMaterial; var pane := {}; var veil_k := 0.; var crackle := AudioStreamPlayer.new()
 var crew: Crew; var inside: Node; var glass := Glass.new(); var D := {}; var rooms := {}; var R := {}; var floors_of: Array = []; var sees: Array = []; var passage: Array = [null, null, null, null, null]; var bins: Array = [{}, {}, {}, {}, {}]; var leaf := {}; var place := "bridge"; var cell := FWD; var deck := 2; var towers := {}; var ways := {}; var duct := {}
 var lifts := {}; var zones: Array = []; var said := ""; var said_t := 0.; var black := 0.; var then: Callable; var lit := {}; var noise := AudioStreamPlayer.new(); var noise_k := ""; var loops := {}; var rush := AudioStreamPlayer.new(); var spots: Array = []; var pick_t := 0.; var steams: Array = []; var pool: Array = []; var keep := 9; var hurts := {}; var mess := {}; var since := 0.
 
@@ -53,6 +56,7 @@ func setup(i: Node) -> void:
 	for k in 1 if Gfx.lite else 4: var p: ReflectionProbe = Interior.probe_at(Vector3(0, 1.4, 0), Vector3(9, 3.2, 9)); p.blend_distance = 1.5; p.visible = false; add_child(p); inside.probes.append(p); pool.append({p = p, c = Vector3i(99, 0, 0)})
 	for k in 2 if Gfx.lite else 4: var s := SpotLight3D.new(); s.spot_range = 7.; s.spot_angle = 34; s.light_color = Color(1, .09, .04); s.light_energy = 0.; s.shadow_enabled = false; s.light_cull_mask = Room.LAY; add_child(s); spots.append(s)
 	for k in 3: steams.append(inside._puff(Vector3(0, -200, 0), Color(.75, .78, .8, .16), 26, 1.6, Vector3(0, -1, 0), 1.6, .5, false))
+	crackle.bus = "Hum"; crackle.volume_db = -60.; crackle.stream = inside._loop(func(q, n): return n * .16 * (.6 + .4 * sin(TAU * 3.5 * q)) + sin(TAU * 38 * q) * .10 + n * float(fposmod(q * 23.7 + sin(q * 61.) * 1.7, 1.) < .035) * .9, .4); add_child(crackle); RoomFire.warm()
 	crew = Crew.new(self); add_child(crew); _deck(2)
 
 # ------------------------------------------------------------------ reading and forgetting
@@ -146,7 +150,7 @@ func stops(p: Vector3, y: float) -> bool:
 # ------------------------------------------------------------------ hands
 func _local() -> Array:
 	var r: Dictionary = R[place]; return [r.I * inside.pos, r.I.basis * Vector3(cos(inside.yaw), 0, -sin(inside.yaw))]
-func faults() -> Array: return inside.main.st.me.get("flt", []) if not inside.main.st.is_empty() and not inside.away() else []
+func faults() -> Array: return inside.force.flt if inside.force.has("flt") else inside.main.st.me.get("flt", []) if not inside.main.st.is_empty() and not inside.away() else []
 func fault_room(k: int) -> String: return D.fault.get(FAULT[k][0], "")
 func fault_word(f: Array) -> String: return "%s %s: %s" % [inside.map.title(fault_room(int(f[0]))) if fault_room(int(f[0])) else "", FAULT[int(f[0])][1], "%d초 뒤 탄약 유폭" % maxi(0, ceili(40. - f[2])) if int(f[0]) == 3 else FAULT[int(f[0])][2]]
 func _mend(dt: float) -> void:                                        ## the captain's hands: once begun it goes on as long as one stays there
@@ -157,20 +161,105 @@ func _mend(dt: float) -> void:                                        ## the cap
 		elif inside.pos.distance_to(fix_p) > 1.4 or inside.seated: fixing = -1; inside.say("수리 중단. 다가가서 다시 E" if not Gfx.touch else "수리 중단. 다가가서 다시 누르기")
 		elif fix_t <= 0.: fix_t = .2; inside.main.net.send("fix %d" % fixing)
 		if fixing >= 0 and fmod(since, .9) < dt: inside.main.sfx.play("latch", -14, randf_range(.7, 1.3))
-	# flames or sparks in the room itself
-	var want := {}; for f in F: want[int(f[0])] = true
-	for k in blaze.keys(): if not want.has(k) or blaze[k].place != place: blaze[k].n.queue_free(); blaze.erase(k)
-	for k in want:
-		if not blaze.has(k):
-			var n := Node3D.new(); add_child(n); var r: Dictionary = R[place]; var z: float = r.box[3] * .5; blaze[k] = {n = n, place = place, fires = [], sparks = null}
-			if k == 3: for x in [-.3, -.12, .1, .27]: blaze[k].fires.append(inside.wreck.fire(r.T * Vector3(lerpf(r.box[0], r.box[1], .5 + x), .2, z * (1. + x)), n))
-			else: var p: GPUParticles3D = inside._puff(r.T * Vector3(lerpf(r.box[0], r.box[1], .3), 1.9, z), Color(1, .7, .3, 1), 50, .9, Vector3(0, -1, 0), 3.6, .014, true); p.reparent(n); blaze[k].sparks = p
-		for q in blaze[k].fires: q[0].emitting = true; q[1].emitting = true; q[2].light_energy = 2.2 + .7 * sin(since * 13.) + .5 * sin(since * 29.7)
-		var p: GPUParticles3D = blaze[k].sparks; if p and not p.emitting and fmod(since, 1.7) < dt: p.restart()
+	_looks(dt); _hold(dt)
+func parties() -> Array:                                              ## the repair parties: [state (0 free 1 on its way 2 at work 3 hurt), kind of fault, seconds]. A server that knows none yet: one party, at what its crew sees to first
+	if inside.main.st.is_empty() or inside.away(): return []
+	if inside.force.has("crw"): return inside.force.crw
+	if inside.main.st.me.has("crw"): return inside.main.st.me.crw
+	var F := faults(); if F.is_empty(): return [[0, -1, 0.]]
+	var f: Array = F[0]; for q in F: if int(q[0]) == 3: f = q
+	return [[1, int(f[0]), 6. - f[2]]] if f[2] < 6. else [[2, int(f[0]), 0.]]
+func row(k: int) -> Array:
+	for f in faults(): if int(f[0]) == k: return f
+	return []
+func lame() -> float: return float(inside.force.get("lame", inside.main.st.me.get("lame", 0.))) if inside.main.st.size() and not inside.away() else 0.          ## seconds left to a crippled ship; 0: not crippled
+func sealed(s: String) -> bool:                                       ## a door kept shut: by order, or because there is no air behind it
+	if airless.get(s, -1.) > since: return true
+	return faults().any(func(f): return fault_room(int(f[0])) == s and (int(f[4]) == 1 if f.size() > 4 else sealed_.get(int(f[0]), false)))
+func burning(s: String) -> bool: return s != "" and fault_room(3) == s and row(3).size() > 0
+func _looks(dt: float) -> void:                                       ## fire, dark, torn cables in every broken room that can be seen into
+	var F := {}; for f in faults(): F[int(f[0])] = f
+	for k in blaze.keys():
+		if not is_instance_valid(blaze[k]): blaze.erase(k)
+		elif not F.has(k):
+			blaze[k].over = true; fading.append(blaze[k]); blaze.erase(k); sealed_.erase(k); if k == first: first = -1
+			if venting.has(k): airless[fault_room(k)] = since + AIRLESS; venting.erase(k)
+	for k in F:
+		var s := fault_room(k); if blaze.has(k) or not rooms.has(s) or not rooms[s].ready_ or rooms[s].A.is_empty(): continue
+		var n := RoomFire.new(); n.setup(rooms[s], k, R[s].box); blaze[k] = n
+	var by: Vector3 = inside.pos; var moods := {}; var hot := 0.; var out: Dictionary = {}
+	for k in blaze:
+		var n: RoomFire = blaze[k]; var s := fault_room(k); var before = null
+		if k == 3:
+			if place == "deck" and R[s].deck == deck and rooms[s].open <= 0. and by.distance_to(R[s].D) < 16.: before = R[s].I * (R[s].D - OUT[R[s].side] * .55 + Vector3(0, 1.45, 0))
+			out = {s = s, n = n, f = F[k]}; if s == place: hot = n.heat
+		if venting.has(k) and since - venting[k] > .3: n.leak(R[s].box)
+		n.update(dt, F[k][2], F[k][1], before); moods[s] = Vector2(minf(moods.get(s, Vector2(1, 0)).x, n.white()), maxf(moods.get(s, Vector2(1, 0)).y, n.red())); if RoomFire.LOOK[k].has("off"): moods[s + " off"] = true
+	for n in fading.duplicate():
+		if not is_instance_valid(n): fading.erase(n); continue
+		if n.gone > 110.: fading.erase(n); n.queue_free(); continue
+		n.update(dt, 0., 0.); var s: String = n.room.slug; if not moods.has(s): moods[s] = Vector2(n.white(), n.red())
+	for s in moods: if moods[s] is Vector2: rooms[s].mood(moods[s].x, moods[s].y * (.55 + .45 * sin(inside.t * 5.2)), 0. if moods.has(s + " off") else 1.)
+	_threshold(dt, out)
+	crackle.volume_db = lerpf(crackle.volume_db, linear_to_db(maxf(.001, hot * .5 + (.12 if out.size() and out.s != place and by.distance_to(R[out.s].D) < 6. else 0.))), 1 - exp(-dt * 4))
+	if crackle.volume_db > -50. and not crackle.playing: crackle.play()
+	elif crackle.volume_db < -55. and crackle.playing: crackle.stop()
+	for s in airless.keys(): if airless[s] < since: airless.erase(s); if R[s].deck == deck and by.distance_to(R[s].D) < 8.: inside.main.sfx.play("air", -12)
+func _threshold(dt: float, o: Dictionary) -> void:                    ## the door of a burning room from outside: its window glows; when it stands open smoke comes out along the ceiling of the passage
+	var s: String = o.get("s", ""); var cold := ""; for q in airless: cold = q
+	for q in [s, cold]:
+		if q == "" or not leaf.has("%d %s" % [R[q].deck, q]) or pane.get("q") == q and is_instance_valid(pane.get("n")): continue
+		if is_instance_valid(pane.get("n")): pane.n.queue_free()
+		var l: Dictionary = leaf["%d %s" % [R[q].deck, q]]; var b: AABB = l.n.mesh.get_aabb(); var d: Vector3 = -OUT[R[q].side]; var n := MeshInstance3D.new(); var m := QuadMesh.new(); m.size = Vector2(.30, .44); n.mesh = m; n.material_override = RoomFire.mat("door"); n.layers = Room.LAY; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.basis = Basis.looking_at(-d); n.position = b.get_center() * Vector3(1, 0, 1) + Vector3(0, D.y[R[q].deck] + 1.42 - l.home.y, 0) + d * (absf(b.size.dot(d)) * .5 + .012); l.n.add_child(n); pane = {n = n, q = q}; break
+	if is_instance_valid(pane.get("n")): pane.n.material_override.set_shader_parameter("heat", o.n.heat if o.size() and o.s == pane.q else 0.); pane.n.material_override.set_shader_parameter("cold", 1. if airless.has(pane.q) else 0.); pane.n.visible = o.size() > 0 and o.s == pane.q or airless.has(pane.q)
+	# smoke in the passage
+	var want := 0.; if o.size() and R[s].deck == deck: want = o.n.heat * maxf(rooms[s].open, clampf(float(o.f[3]) if o.f.size() > 3 else 0., 0, 1) * (.35 if sealed(s) else .7))
+	veil_k = move_toward(veil_k, want, dt * (.5 if want > veil_k else .12)); if veil_k <= .01 or (s == "" and veil == null):
+		if veil: veil.visible = false
+		return
+	if veil == null: veil_m = RoomFire.mat("smoke"); veil = RoomFire.box(Vector3(-7, .02, -7), Vector3(7, 2.66, 7), veil_m, self); veil_m.set_shader_parameter("low", .35)
+	if s: var at: Vector3 = R[s].D - OUT[R[s].side] * .9; veil.position = at + Vector3(0, 1.34, 0); veil_m.set_shader_parameter("from", Vector4(0, .9, 0, 3.6)); veil.set_meta("k", R[s].deck)
+	veil.visible = veil.get_meta("k", deck) == deck and place != s; veil_m.set_shader_parameter("thick", 1.5 * veil_k); veil_m.set_shader_parameter("glow", .10 * veil_k * rooms[s].open if s and rooms.has(s) else 0.)
+func _hold(dt: float) -> void:                                        ## the extinguisher in the captain's own hands
+	var on := fixing == 3
+	if can == null:
+		if not on or not Crew.load_(): return
+		can = Node3D.new(); inside.cam.add_child(can); var n := MeshInstance3D.new(); n.mesh = Crew.bottle(); n.material_override = Crew.shader_m; n.layers = Room.LAY; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.scale = Vector3.ONE * 1.35; n.rotation = Vector3(.12, PI + .28, .10); can.add_child(n); n.set_instance_shader_parameter("suit", Color("b3160f")); n.set_instance_shader_parameter("trim", Color("d9d4c4")); can.set_meta("n", n)
+		jet = inside._puff(Vector3.ZERO, Color(.93, .95, .97, .30), 34 if Gfx.lean else 80, .85, Vector3(-.12, .02, -1), 7.5, .30, false); jet.reparent(can, false); jet.layers = Room.LAY; jet.position = Vector3(-.10, .16, -.42); jet.process_material.spread = 6.; jet.process_material.initial_velocity_min = 5.; jet.process_material.damping_min = 3.; jet.process_material.damping_max = 5.; can.position = Vector3(.34, -.95, -.55)
+	can.position = can.position.lerp(Vector3(.30, -.40, -.62) if on else Vector3(.34, -1.05, -.55), 1 - exp(-dt * 9)); can.visible = can.position.y > -1.; var go := on and can.position.y < -.35 and can.position.y > -.5; if jet.emitting != go: jet.emitting = go; if go: inside.main.sfx.play("hiss", -8, 1.3)
+	if go: can.position += Vector3(sin(since * 43.), sin(since * 57.), 0) * .0016; if fmod(since, 1.1) < dt: inside.main.sfx.play("hiss", -10, 1.25)
+	if can.visible: can.get_meta("n").set_instance_shader_parameter("lit", Vector4(.10, .24, .06, .10) * (rooms[place].power if rooms.has(place) else 1.))
+
+# ------------------------------------------------------------------ orders at a breakdown: this first, the door, the air
+func trouble() -> int:                                                ## the fault one stands at: in its room, or before its door
+	if inside.away() or black > 0.: return -1
+	for f in faults(): var s := fault_room(int(f[0])); if s != "" and (s == place or place == "deck" and R[s].deck == deck and inside.pos.distance_to(R[s].D) < 2.4): return int(f[0])
+	return -1
+func orders() -> Array:                                               ## [[name, words], ...], in the order of the keys 1, 2, 3
+	var k := trouble(); if k < 0 or inside.seated: return []
+	var s := fault_room(k); var L := []; if first != k: L.append(["first", ORDERS.first])
+	if k == 3 and not venting.has(k): L.append(["open", ORDERS.open] if sealed(s) else ["door", ORDERS.door]); if place != s: L.append(["vent", "한 번 더 눌러 공기 빼기" if vent_ask == k and vent_t > since else ORDERS.vent])
+	return L
+func order(i: int) -> bool:
+	var L := orders(); var k := trouble(); if i < 0 or i >= L.size(): return false
+	var s := fault_room(k); var net: Node = inside.main.net
+	match L[i][0]:
+		"first": first = k; net.send("first %d" % k); inside.say("%s부터 고칩니다" % R[s].name); inside.main.sfx.play("beep", -10)
+		"door", "open": var shut_: bool = L[i][0] == "door"; sealed_[k] = shut_; net.send("door %d %d" % [k, int(shut_)]); inside.say("문을 닫았습니다. 불이 번지지 않습니다" if shut_ else "문을 엽니다. 연기 조심"); inside.main.sfx.play("latch", -7, .8)
+		"vent":
+			var in_: int = crew.within(s)
+			if vent_ask != k or vent_t < since: vent_ask = k; vent_t = since + 12.; crew.clear[s] = since + 14.; inside.main.sfx.play("klaxon", -12); inside.say("안에 %d명. 대피시키는 중" % in_ if in_ else "안에 아무도 없음. 한 번 더 누르면 공기를 뺍니다")
+			elif in_: vent_t = since + 12.; crew.clear[s] = since + 14.; inside.say("아직 안에 %d명 있습니다" % in_)
+			elif rooms.has(s) and rooms[s].open > .05: inside.say("문이 닫혀야 합니다. 물러서세요"); vent_t = since + 12.
+			else: vent_ask = -1; venting[k] = since; sealed_[k] = true; crew.clear[s] = since + 40.; net.send("vent %d" % k); inside.main.sfx.play("air", -3, .8); inside.say("공기를 뺍니다. 30초 동안 들어갈 수 없습니다")
+	return true
 func at_hand() -> Array:
 	if black > 0 or then.is_valid(): return []
 	for f in faults(): if fault_room(int(f[0])) == place: return ["fix", int(f[0]), FAULT[int(f[0])][3] + (" %d%%" % ((1. - f[1]) * 100) if fixing == int(f[0]) else "")]
 	if inside.hulk: var d: Array = inside.visit.at_hand(); if d.size(): return d
+	for s in airless: if place == "deck" and R[s].deck == deck and inside.pos.distance_to(R[s].D) < 2.: return ["wait", 0, "%s: 공기 채우는 중 %d초" % [R[s].name, ceili(airless[s] - since)]]
+	if place == "deck" and trouble() == 3 and sealed(fault_room(3)) and not venting.has(3): return ["unseal", 3, "문 열기. 안에 불"]
 	if place == "duct": var k: float = inside.pos.z; return ["leave", 0, "기어 나가기"] if k < .9 or k > DUCT_L - .9 else []
 	if lifts.has(place): return [] if lifts[place].go else ["lift", 0, "한 층 위로   1~5 층 고르기" if not Gfx.touch else "한 층 위로"]
 	if not rooms.has(place) or place == "wc" or not rooms[place].ready_ or not R.has(place): return []
@@ -181,6 +270,8 @@ func use() -> bool:
 	var h := at_hand(); if h.is_empty(): return false
 	match h[0]:
 		"loot", "home", "ashore": inside.visit.use(h)
+		"wait": inside.main.sfx.play("latch", -14, .6)
+		"unseal": order(orders().find_custom(func(q): return q[0] == "open"))
 		"fix": fixing = h[1]; fix_p = inside.pos; fix_t = 0.; inside.say(FAULT[fixing][3] + ": 자리를 지키세요")
 		"lift": ride(4 if lifts[place].at == 0 else lifts[place].at - 1)
 		"crawl": var from := place; _through(func(): duct = {from = from, to = ways[from]}; _new("duct", DUCT); inside.pos = DUCT.origin + Vector3(0, 0, .6); inside.yaw = -PI / 2; inside.pitch = 0.)
@@ -199,7 +290,7 @@ func ride(to: int) -> void:
 
 # ------------------------------------------------------------------ every frame
 func hurt_at(m: Dictionary, all: float) -> float:                       ## how badly this very place is damaged
-	if faults().any(func(f): return fault_room(int(f[0])) == place): all = maxf(all, .62); return all
+	if faults().any(func(f): return fault_room(int(f[0])) == place): all = maxf(all, .62 if not burning(place) else .30 + .3 * (blaze[3].heat if blaze.has(3) else 0.)); return all
 	if inside.away() or inside.force.has("hurt") or place in ["bridge", "deck", "wc", "duct"] or not R.has(place): return all
 	var tot := 0.; var n := 0
 	for k in HURT: if place in HURT[k]: for i in m.mods.size(): if inside.main.net.design.mods[i].type == k: tot += m.mods[i][0]; n += 1
@@ -228,7 +319,7 @@ func update(dt: float, m: Dictionary) -> void:
 	var near_ := 1.3 if D.bridge else 1.75
 	for s in rooms:
 		var r: Room = rooms[s]; if r.by_cell or not R.has(s) or not r.ready_: continue
-		var w: bool = R[s].deck == deck and p.distance_to(R[s].D) < near_ and not seated and place != "duct" and s != shut; if w != r.want: r.want = w; inside.main.sfx.play("door", -9 if w else -13, 1.25 if r.dw < 1.2 else 1.)
+		var w: bool = R[s].deck == deck and p.distance_to(R[s].D) < near_ and not seated and place != "duct" and s != shut and (not sealed(s) or place == s or p.distance_to(R[s].D) < .75) or R[s].deck == deck and crew.at_door(s); if w != r.want: r.want = w; inside.main.sfx.play("door", -9 if w else -13, 1.25 if r.dw < 1.2 else 1.)
 		r.open = move_toward(r.open, float(w), dt * 2.4); _leaf("%d %s" % [R[s].deck, s], r.open)
 	for k in towers:
 		var t: Dictionary = towers[k]; var q: Room = rooms.get(_made(t))
@@ -300,7 +391,7 @@ func _tend(dt: float, p: Vector3, m: Dictionary, near: bool) -> void:
 	var k: String = NOISE[place][0] if NOISE.has(place) else "elec" if lifts.has(place) and lifts[place].go else ""; var v: float = (NOISE[place][1] if NOISE.has(place) else -14.) + linear_to_db(clampf(inside.white, .001, 1.)); if k != noise_k: noise_k = k; if k: noise.stream = loops[k]; noise.play(); noise.volume_db = -50.
 	noise.pitch_scale = NOISE[place][2] if NOISE.has(place) else .8 if k else 1.; noise.volume_db = lerpf(noise.volume_db, v if k else -60., 1 - exp(-dt * 3)); if noise.playing and noise.volume_db < -55 and not k: noise.stop()
 	if near: _pools(p)
-	var turning: bool = (inside.alarm or inside.white < .05) and m.alive; for s in spots: s.visible = turning and s.position.y > -100; if s.visible: var a: float = inside.t * 4.4 + s.position.x; s.light_energy = 7. if inside.alarm else 2.; s.basis = Basis.looking_at(Vector3(cos(a), -.62, sin(a)))
+	var turning: bool = (inside.alarm or inside.white < .05 or rooms.has(place) and rooms[place].power < .3) and m.alive; for s in spots: s.visible = turning and s.position.y > -100; if s.visible: var a: float = inside.t * 4.4 + s.position.x; s.light_energy = 7. if inside.alarm else 2.; s.basis = Basis.looking_at(Vector3(cos(a), -.62, sin(a)))
 	_wreck(p, inside.hurt)
 func _pools(p: Vector3) -> void:                                       ## a few lights, mirrors and leaks that go where they are needed
 	var L := []; var S := []

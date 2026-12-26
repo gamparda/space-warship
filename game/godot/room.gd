@@ -60,7 +60,14 @@ func mat(n: String, light: Texture2D, near: Array) -> ShaderMaterial:
 	var m := surface(n); m.set_shader_parameter("baked", true); if n == "sign" and inside.plan and (slug.ends_with(inside.plan) or slug.begins_with(inside.decks.D.pre)): m.set_shader_parameter("tex_c", _t("signs" + inside.plan))
 	m.set_shader_parameter("tex_l", light); m.set_shader_parameter("scale", Interior.v3(A.scale)); m.set_shader_parameter("base", origin.origin.y)
 	if A.has("tone") and A.tone.has("glow"): var c: Array = A.tone.glow; m.set_shader_parameter("tone", Vector4(c[0], c[1], c[2], .8))
-	_lamps(m, near); return m
+	every.append([m, KIND.get(n, 0)]); _lamps(m, near); return m
+var every: Array = []; var power := 1.; var red := 0.; var mood_ := Vector3(1, 1, 1)
+func mood(white: float, red_: float, glow := 1.) -> void:              ## the lamps of this room alone: how much of the white ones, how much more of the red ones, the screens
+	power = white; red = red_; var q := Vector3(white, 1. + red_ * 14., glow); if q.is_equal_approx(mood_): return
+	mood_ = q; var s := Interior.v3(A.scale) * q
+	for e in every:
+		e[0].set_shader_parameter("scale", s); if e[1] == 1: e[0].set_shader_parameter("kind", 1 if white > .3 else 0)
+	for n in screens: n.visible = glow > .3
 func _lamps(m: ShaderMaterial, L: Array) -> void:
 	var a := PackedVector4Array(); var b := PackedVector4Array(); var c := PackedVector4Array(); var B := origin.basis
 	for l in L: var p := origin * Vector3(l[0], l[1], l[2]); var q := origin * Vector3(l[3], l[4], l[5]); var n := B * Vector3(l[7], l[8], l[9]); a.append(Vector4(p.x, p.y, p.z, l[6])); b.append(Vector4(q.x, q.y, q.z, 0)); c.append(Vector4(n.x, n.y, n.z, 0))
