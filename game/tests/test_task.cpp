@@ -10,6 +10,7 @@
 #include "refit.h"
 #include "voyage.h"
 static int fails = 0;
+#pragma GCC diagnostic ignored "-Wformat-zero-length"
 #define CHECK(c, ...) do { bool ok = (c); printf("  %s %s  ", ok ? "ok  " : "FAIL", #c); printf("" __VA_ARGS__); puts(""); fails += !ok; } while (0)
 static const Galaxy& G() { static Galaxy g = Galaxy::load(GALAXY); return g; }
 static const char* FILES[] = {"", "titan", "destroyer", "sniper", "carrier", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth", "crane", "tortoise", "mastiff", "hyena", "dispatch", "reaver", "fast"};
@@ -32,6 +33,7 @@ static std::unique_ptr<Voyage> open(int cls, int level, uint64_t seed) {
 }
 static void pilot(Voyage& v, Task& T, Ship& s, Style how, bool armed) {
     if (how == Idle || !s.alive) return;
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
     const V3 goal = T.goal - v.origin; auto fight = [&] { s.bot = true; }; auto still = [&] { s.bot = false; s.in.weaponsFree = false; };
     const bool rush = how == Clumsy; double gee = rush ? 1e9 : 200;
     switch (T.kind) {
@@ -54,9 +56,10 @@ static void pilot(Voyage& v, Task& T, Ship& s, Style how, bool armed) {
         if (T.alarm && armed) { fight(); return; }
         Ship* to = nullptr; for (auto& k : T.marks) if (Ship* o = v.w.find(k.ship); o && o->alive && !k.out && (!to || len(o->pos - s.pos) < len(to->pos - s.pos))) to = o; still(); if (!to) return;
         s.in.target = to->id; double far = len(to->pos - s.pos); if (rush) { s.in.radar = true; Task::steer(s, to->pos + norm(s.pos - to->pos) * 1e4, {}, gee, 1e5); return; }
-        V3 at = to->pos + norm(s.pos - to->pos) * (6.5e4 + s.spec().radius); if (far < 1.9e5) Task::steer(s, at, {}, 36, 2500); else Task::steer(s, at, {}, gee, 6000);
-        if (s.in.throttle > 0 && far < 1.9e5) s.in.throttle = std::min(s.in.throttle, .14); break; }
-    case Task::Wounded: { still(); if (!T.phase) { V3 o = T.marks[0].at - v.origin; Task::steer(s, o + norm(s.pos - o) * (3000 + s.spec().radius), {}, gee, 1e5); } else Task::steer(s, goal, {}, rush ? 1e9 : 100, 1e5); break; }
+        double near = 1e18; for (auto& k : T.marks) if (Ship* o = v.w.find(k.ship); o && o->alive) near = std::min(near, len(o->pos - s.pos));
+        V3 at = to->pos + norm(s.pos - to->pos) * (6.5e4 + s.spec().radius); const bool hush = far < 1.9e5 || near < 1.8e5; if (hush) Task::steer(s, at, {}, 36, 2500); else Task::steer(s, at, {}, gee, 6000);
+        if (s.in.throttle > 0 && hush) s.in.throttle = std::min(s.in.throttle, .14); break; }
+    case Task::Wounded: { still(); if (!T.phase) { V3 o = T.marks[0].at - v.origin; Task::steer(s, o + norm(s.pos - o) * (3000 + s.spec().radius), {}, gee, 1e5); } else Task::steer(s, goal, {}, rush ? 1e9 : T.twist == Task::Lied ? 75 : 105, 1e5); break; }
     case Task::Mines: {
         s.bot = false; s.in.weaponsFree = !rush; if (rush) { Task::steer(s, goal, {}, gee, 3000); return; } const Missile* m = nullptr; double d = 1e18; for (auto& q : v.w.missiles) if (q.target < 0 && std::find(T.field.begin(), T.field.end(), q.id) != T.field.end() && len(q.pos - s.pos) < d) d = len(q.pos - s.pos), m = &q;
         if (m) Task::steer(s, m->pos + norm(s.pos - m->pos) * (3500 + s.spec().radius), {}, 100, 700); break; }

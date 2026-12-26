@@ -41,9 +41,9 @@ struct Task {
     std::vector<uint32_t> field;                                                 // mines still there, as missiles of the world that belong to nobody
     int rival = -1, theirs = 0; double rivalT = 0;
 private:
-    int strength() const;
+    double strength() const;
     int send(Voyage& v, int cls, V3 at, V3 face, V3 vel, int team, const char* name, bool awake = true);
-    void pack(Voyage& v, int n, V3 round, V3 vel, V3 way, double far);
+    void pack(Voyage& v, double share, V3 round, V3 vel, V3 way, double far);
     void begin(Voyage& v); void end(Voyage& v, bool won, int because); void count(Voyage& v, int n); void show(Voyage& v);
     void convoy(Voyage& v); void watchers(Voyage& v); void sweep(Voyage& v); void race(Voyage& v); Ship* nearest(Voyage& v, V3 at) const; bool noticed(const Ship& post, const Ship& m) const; void wake(Voyage& v, Mark& k);
     Rng r; bool big = false, light = false; double threat = 1, after = 0, aside = 0; int more = 0, danger = 1, mark = -1; V3 dir, side, point; bool pointed = false;

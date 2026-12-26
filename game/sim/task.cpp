@@ -35,7 +35,8 @@ bool Task::steer(Ship& s, V3 to, V3 vel, double most, double vmax) {
 }
 
 int Task::pay() const { return twist == Dark ? broken ? 100 : 140 : twist == Rival ? theirs > done && kind != Mines ? 65 : 130 : twist == Lied ? 200 : 100; }
-int Task::strength() const { int n = big ? 2 + (danger + 1) / 2 : light ? 1 + (danger >= 4) : 1 + (danger >= 4) + (threat >= 1.8); n += more; return std::min(twist == Lied ? n * 2 : n, big ? 10 : 6); }
+// How much comes against us: their strength as a share of ours, more of it where it is dangerous.
+double Task::strength() const { return std::max(threat, .3) * (.55 + .1 * danger) + .7 * more; }
 void Task::count(Voyage& v, int n) { if (n == done) return; done = n; if (kind != Patrol && !over) v.notes.push_back({"taskstep", done}); }
 
 int Task::send(Voyage& v, int cls, V3 at, V3 face, V3 vel, int team, const char* name, bool awake) {
@@ -44,10 +45,12 @@ int Task::send(Voyage& v, int cls, V3 at, V3 face, V3 vel, int team, const char*
     s->vel = vel; s->bot = awake; if (!awake) s->in.radar = s->in.weaponsFree = false; (team == 1 ? foes : friends).push_back(id); return id;
 }
 // Enemies fit for whoever we are: nobody sends cruisers after a patrol boat.
-void Task::pack(Voyage& v, int n, V3 c, V3 vel, V3 way, double far) {
-    V3 f = norm(way, dir), a = square(f), b = cross(f, a);
-    for (int i = 0; i < n; i++) {
-        double g = r.uni() * 6.283, k = .2 + .4 * r.uni(), u = r.uni(); int cls = big ? i % 5 == 3 ? 8 : i % 3 == 1 ? 3 : 2 : light ? danger >= 4 && !i ? 10 : u < .4 ? 11 : 5 : danger >= 4 && i == 1 ? 8 : u < .35 ? 0 : u < .6 ? 12 : u < .8 ? 18 : 2;
+void Task::pack(Voyage& v, double share, V3 c, V3 vel, V3 way, double far) {
+    struct H { int cls; double t; }; static const H MID[] = {{5, .35}, {11, .4}, {8, .7}, {12, .85}, {18, .95}, {0, 1}, {17, 1.3}, {20, 1.9}};
+    V3 f = norm(way, dir), a = square(f), b = cross(f, a); double rest = strength() * share * (twist == Lied ? 2 : 1); int n = big ? std::clamp(int(std::lround((2 + danger * .6 + more) * share * (twist == Lied ? 2 : 1))), 1, 10) : 6;
+    for (int i = 0; i < n && (big || !i || rest > .3); i++) {
+        double g = r.uni() * 6.283, k = .2 + .4 * r.uni(), u = r.uni(); int cls = big ? i % 5 == 3 ? 8 : i % 3 == 1 ? 3 : 2 : 5;
+        if (!big) { int m = 0; while (m + 1 < 8 && MID[m + 1].t <= rest * 1.1) m++; m = std::max(0, m - int(u * 3)); cls = MID[m].cls; rest -= MID[m].t; }      // the biggest that is left to spend, or a little less
         V3 at = c + norm(f + (a * std::cos(g) + b * std::sin(g)) * k) * (far * (cls == 3 ? 1.6 : .9 + .3 * r.uni())); send(v, cls, at, c - at, vel, 1, "");
     }
 }
@@ -61,15 +64,15 @@ Task::Task(Voyage& v, int what, int how, uint64_t seed) : kind(std::clamp(what, 
 }
 void Task::begin(Voyage& v) {
     Ship* me = nullptr; for (int c : v.crew) if (!me) me = v.w.find(c); if (!me) { limit = 1; return; }
-    double a = me->thrustMax() / me->hull.mass, L = kind == Wounded ? 2.4e6 : kind == Run ? std::clamp(a * 2.2e4, 4e5, 1.4e6) : LEG;
+    double a = me->thrustMax() / me->hull.mass, L = kind == Wounded ? 1.7e6 : kind == Run ? std::clamp(a * 2.2e4, 4e5, 1.4e6) : LEG;
     int hb = -1; const auto& N = v.here().sites; for (size_t i = 0; i < N.size(); i++) if (len(N[i].pos - v.origin) < 1.6 * L && (hb < 0 || len(N[i].pos - v.origin) < len(N[hb].pos - v.origin))) hb = int(i);
     V3 home = hb >= 0 ? N[hb].pos : v.origin; dir = outward(v.here(), home, L * 1.2, r); side = norm(cross(dir, norm(r.gauss3())), square(dir)); goal = home;
     const bool trip = kind == Escort || kind == Run || kind == Wounded || kind == Mines;
     if (trip && hb < 0) goal = v.origin + dir * L, dir = dir * -1;               // nobody lives here: a point agreed on
-    else if (trip && len(home - v.origin) < .6 * L) v.origin = home + dir * L + (kind == Wounded ? side * 7e5 : V3{});      // the party goes out to where it begins
+    else if (trip && len(home - v.origin) < .6 * L) v.origin = home + dir * L + (kind == Wounded ? side * 5e5 : V3{});      // the party goes out to where it begins
     else if (trip) dir = norm(v.origin - home);
     v.still = true; v.drift = {}; from = v.origin;
-    V3 c = me->pos, u = me->vel, in = dir * -1; double R = me->spec().radius, room = 6000 + 2.5 * R; int D = strength(), two = twist == Lied ? 2 : 1, ship = big ? 22 : 7;
+    V3 c = me->pos, u = me->vel, in = dir * -1; double R = me->spec().radius, room = 6000 + 2.5 * R; int two = twist == Lied ? 2 : 1, ship = big ? 22 : 7;
     switch (kind) {
     case Escort: {
         int n = big ? 4 : 3 + (danger > 2); need = (n + 1) / 2; limit = 720;
@@ -77,9 +80,9 @@ void Task::begin(Voyage& v) {
         if (light) send(v, 8, c + side * room, in, u, 2, "길잡이");
         break; }
     case Raid: {
-        int n = big ? 5 : 4 + (danger > 3); need = int(std::ceil(n * .6)); limit = 480; V3 mid = c + side * (big ? 5e4 : 4.5e4) + dir * 3e4; goal = from + mid + dir * 1.2e5;
+        int n = big ? 5 : 4 + (danger > 3); need = int(std::ceil(n * .6)); limit = 780; drag = true; V3 mid = c + side * (big ? 5e4 : 4.5e4) + dir * 3e4; goal = from + mid + dir * 1.9e5;
         for (int i = 0; i < n; i++) { Mark k; V3 at = mid - dir * (i * 4500.) + cross(dir, side) * ((i % 2) * 3000.); k.ship = send(v, ship, at, dir, u + dir * 150, 1, "보급선", false); k.at = V3{0, 0, 0} - dir * (i * 4500.) + cross(dir, side) * ((i % 2) * 3000.); marks.push_back(k); }
-        pack(v, D, mid, u + dir * 150, c - mid, 1.4e4); break; }
+        pack(v, .7, mid, u + dir * 150, c - mid, 1.4e4); break; }
     case Scout: {
         need = 3; limit = 900; V3 at = c + dir * 1.6e5;
         for (int i = 0; i < 3 * two; i++) { Mark k; V3 p = at + (i < 3 ? V3{} : side * -1.3e5); k.ship = send(v, light ? 8 : big ? 2 : 0, p, norm(r.gauss3()), {}, 1, "초소", false); k.at = from + p; k.out = i >= 3; marks.push_back(k); if (i == 2) at = c + dir * 1.6e5; else at += norm(dir * .4 + side * (i % 2 ? -1. : 1.) + r.gauss3() * .3) * 1.7e5; }
@@ -89,21 +92,22 @@ void Task::begin(Voyage& v) {
         for (int i = 0; i < n; i++) { Mark k; int row = i / (n / two); double x = (i % (n / two) - (n / two - 1) / 2.) * 1.3e5 + row * 6.5e4 + r.gauss() * 6e3; V3 p = mid + side * x + up * (r.gauss() * 1.5e4) + dir * (row * 7e4); k.ship = send(v, light ? 5 : big ? 2 : i % 2 ? 12 : 0, p, dir, {}, 1, "봉쇄선", false); k.at = from + p; marks.push_back(k); }
         break; }
     case Capture: {
-        need = 1; limit = 600; V3 at = c + dir * 6e4; Mark k; k.ship = send(v, big ? 20 : light ? 11 : danger > 2 ? 17 : 18, at, c - at, u, 1, "수배된 배"); if (Ship* s = v.w.find(k.ship)) s->wanted = true; marks.push_back(k);
-        int n = D - 1 + (twist == Lied); if (n > 0) pack(v, n, at, u, dir, 1.2e4); break; }
+        need = 1; limit = 660; drag = true; V3 at = c + dir * 1.2e5; Mark k; k.ship = send(v, big ? 20 : light ? 11 : danger > 2 ? 17 : 18, at, dir, u, 1, "수배된 배", false); if (Ship* s = v.w.find(k.ship)) s->wanted = true; marks.push_back(k);      // she runs until somebody is close
+        if (danger > 2 || twist == Lied || big) pack(v, .4, at, u, dir, 1.2e4);
+        break; }
     case Wounded: {
-        done = PEOPLE; need = 7; limit = 720 - 15 * danger - (twist == Lied ? 60 : 0); V3 p = home + dir * L - from; if (hb < 0) p = side * 7e5; Mark k; k.ship = send(v, light ? 7 : 0, p, norm(r.gauss3()), {}, 2, "멈춘 배", false); k.at = from + p; marks.push_back(k);
+        done = PEOPLE; need = 7; limit = 720 - 15 * danger - (twist == Lied ? 60 : 0); V3 p = home + dir * L - from; if (hb < 0) p = side * 5e5; Mark k; k.ship = send(v, light ? 7 : 0, p, norm(r.gauss3()), {}, 2, "멈춘 배", false); k.at = from + p; marks.push_back(k);
         if (Ship* s = v.w.find(k.ship)) { size_t e = v.w.events.size(); for (int i = 0; i < 10; i++) v.w.rip(*s, 400); s->team = 0; v.w.crash(*s); v.w.events.resize(e, Event{}); s->in.radar = false; }
         break; }
     case Mines: {
-        int n = 40 * two; need = 25 * two; limit = 600 + (two > 1 ? 240 : 0); double pd = 0; for (int s : v.fleet()) if (Ship* m = v.w.find(s)) for (auto& q : m->hull.d->modules) if (q.type == Mod::Pd) pd += m->spec().pd_dps;
+        int n = 40 * two; need = 25 * two; limit = 690 + (two > 1 ? 240 : 0); double pd = 0; for (int s : v.fleet()) if (Ship* m = v.w.find(s)) for (auto& q : m->hull.d->modules) if (q.type == Mod::Pd) pd += m->spec().pd_dps;
         for (int i = 0; i < n; i++) {
             double g = r.uni() * 6.283, q = 1.8e4 * std::sqrt(r.uni()); Missile m; m.id = 2000000000u + uint32_t(r.next() % 1000000) * 100 + uint32_t(i); m.owner = m.target = -1; m.pos = c + in * (2e4 + R + 1.05e5 * (i + r.uni()) / n) + (side * std::cos(g) + cross(dir, side) * std::sin(g)) * q; m.vel = {}; m.dv = 0;
-            m.hp = std::clamp(pd * 2.2, 200., 9000.); m.dmg = (big ? 30000 : light ? 700 : 1500) * (two > 1 ? 1.3 : 1); m.torp = big; v.w.missiles.push_back(m); field.push_back(m.id);
+            m.hp = std::clamp(pd * 1.6, 200., 4500.); m.dmg = (big ? 30000 : light ? 700 : 1500) * (two > 1 ? 1.3 : 1); m.torp = big; v.w.missiles.push_back(m); field.push_back(m.id);
         }
         break; }
-    case Skirmish: need = D; limit = 540; pack(v, D, c, u, dir, 6e4); need = int(foes.size()); break;
-    case Patrol: need = 240; limit = 480; goal = from + c; if (int n = big ? 2 : 1; n > 0) for (int i = 0; i < n; i++) send(v, big ? 2 : light ? 8 : 0, c + side * ((i ? -1 : 1) * room), dir, u, 2, "순찰 동료"); break;
+    case Skirmish: limit = 540; pack(v, .6, c, u, dir, 6e4); need = int(foes.size()) + 1; break;
+    case Patrol: need = 240; limit = 540; goal = from + c; if (int n = big ? 2 : 1; n > 0) for (int i = 0; i < n; i++) send(v, big ? 2 : light ? 8 : 0, c + side * ((i ? -1 : 1) * room), dir, u, 2, "순찰 동료"); break;
     default: break;
     }
     if (twist == Rival) {
@@ -128,8 +132,8 @@ void Task::convoy(Voyage& v) {                                                  
         if (kind == Escort && engine(*s) < .1) { k.out = true; lost++; continue; }
         going++; double a = s->thrustMax() / s->hull.mass, want = 6 * std::min(1., engine(*s) * 1.4); s->push = a > 0 && kind == Escort ? want / a : a > 0 ? std::min(1., 4 / a) : 1;
         V3 to = goal - v.origin + (kind == Escort ? norm(s->pos - (goal - v.origin)) * 3000. : k.at); double far = dot(goal - v.origin - s->pos, way); most = std::max(most, 1 - far / LEG);
-        steer(*s, to + way * (kind == Raid ? 5e4 : 0), {}, 50, kind == Escort ? 460 : 330);
-        s->in.radar = true; s->in.weaponsFree = true; double d = 6e4; s->in.target = -1; for (auto& o : v.w.ships) if (o->alive && !o->truce && o->team && o->team != s->team && len(o->pos - s->pos) < d) d = len(o->pos - s->pos), s->in.target = o->id;      // their own two guns
+        steer(*s, to + way * (kind == Raid ? 5e4 : 0), {}, 50, kind == Escort ? 420 : 330);
+        s->in.radar = true; s->in.weaponsFree = kind == Raid || light; double d = 6e4; s->in.target = -1; for (auto& o : v.w.ships) if (o->alive && !o->truce && o->team && o->team != s->team && len(o->pos - s->pos) < d) d = len(o->pos - s->pos), s->in.target = o->id;      // their own two guns
         if (kind == Escort ? len(to - s->pos) < 8000 : far < 0) {
             k.in = true; in++; going--; s->in = Input{}; s->in.aim = s->bow(); s->in.brake = true; s->push = 1;
             if (kind == Raid) { int id = k.ship; v.notes.push_back({"fled", id}); v.w.remove(id); }
@@ -137,7 +141,7 @@ void Task::convoy(Voyage& v) {                                                  
     }
     int n = int(marks.size());
     if (kind == Escort) {
-        count(v, in); if (most > .12 + .4 * phase && phase < 2) { V3 c, u; int m = 0; for (auto& k : marks) if (Ship* s = v.w.find(k.ship); s && !k.out && !k.in) c += s->pos, u += s->vel, m++; if (m) { phase++; pack(v, std::max(1, strength() - (phase == 1 && !light && strength() > 1)), c * (1. / m), u * (1. / m), side * (phase == 1 ? 1. : -1.) + way * .5, 6.5e4); v.notes.push_back({"wave", 2 - phase}); } }
+        count(v, in); if (most > .12 + .4 * phase && phase < 2) { V3 c, u; int m = 0; for (auto& k : marks) if (Ship* s = v.w.find(k.ship); s && !k.out && !k.in) c += s->pos, u += s->vel, m++; if (m) { phase++; pack(v, phase == 1 ? .8 : 1, c * (1. / m), u * (1. / m), side * (phase == 1 ? 1. : -1.) + way * .5, 6.5e4); v.notes.push_back({"wave", 2 - phase}); } }
         if (n - lost < need) end(v, false, Sunk); else if (!going) end(v, in >= need, Sunk);
     } else { count(v, stopped); if (stopped >= need) end(v, true, Fine); else if (stopped + going < need) end(v, false, theirs ? Beaten : Gone); }
 }
@@ -154,7 +158,7 @@ void Task::watchers(Voyage& v) {                                                
             if (!k.out) for (int c : v.fleet()) if (Ship* q = v.w.find(c)) if (auto t = q->tracks.find(k.ship); q->alive && t != q->tracks.end() && t->second.level >= 3 && len(q->pos - s->pos) < WATCH + q->spec().radius) { if ((k.held += DT) >= 10) { k.out = k.in = true; have++; } break; }
         }
     }
-    if (shot && !alarm) { alarm = true; for (auto& k : marks) if (Ship* s = v.w.find(k.ship), *m = s ? nearest(v, s->pos) : nullptr; s && m && len(m->pos - s->pos) < 1.8e5) wake(v, k); if (kind == Scout) if (Ship* m = nearest(v, {})) { v.notes.push_back({"wave", 0}); pack(v, strength(), m->pos, m->vel, r.gauss3(), 9e4); } }
+    if (shot && !alarm) { alarm = true; for (auto& k : marks) if (Ship* s = v.w.find(k.ship), *m = s ? nearest(v, s->pos) : nullptr; s && m && len(m->pos - s->pos) < 1.8e5) wake(v, k); if (kind == Scout) if (Ship* m = nearest(v, {})) { v.notes.push_back({"wave", 0}); pack(v, .9, m->pos, m->vel, r.gauss3(), 9e4); } }
     if (kind != Scout) return;
     if (watched && !alarm && (seen += DT) > SPOTTED) { count(v, std::min(have, 3)); return end(v, false, Seen); }
     count(v, std::min(have, 3)); if (done >= 3) end(v, true, Fine);
@@ -166,14 +170,14 @@ void Task::sweep(Voyage& v) {
         const ModuleDef& d = s->hull.d->modules[u.module]; Missile* best = nullptr; double far = 9000 + s->spec().radius;
         for (uint32_t id : field) if (auto m = at(id); m != M.end() && m->hp > 0) { V3 q = unrot(s->q, m->pos - s->pos) - d.center; double l = len(q); if (l < far && dot(q, d.normal) > 0) far = l, best = &*m; }
         if (!best) continue;
-        u.charge = 0; s->ammo--; best->hp -= best->hp > 1000 ? 1500 : 400; v.w.events.push_back({Event::Fire, v.w.tick, s->id, -1, u.module, 0, s->pos + rot(s->q, d.center + d.normal * s->spec().pivot), norm(best->pos - s->pos), int(s->spec().slug_kind)});
-        if (best->hp <= 0) v.w.events.push_back({Event::Intercept, v.w.tick, s->id, -1, u.module, 0, best->pos, best->vel, 2});
+        u.charge = 0; s->ammo--; best->hp -= best->hp > 1000 ? 1500 : 400; v.w.events.push_back({Event::Fire, v.w.tick, s->id, -1, u.module, 0, s->pos + rot(s->q, d.center + d.normal * s->spec().pivot), norm(best->pos - s->pos), int(s->spec().slug_kind), {}});
+        if (best->hp <= 0) v.w.events.push_back({Event::Intercept, v.w.tick, s->id, -1, u.module, 0, best->pos, best->vel, 2, {}});
     }
     double far = 1e18; pointed = false; int gone = 0;
     std::erase_if(field, [&](uint32_t id) {
         auto m = at(id); if (m == M.end() || m->hp <= 0) { gone++; return true; }
         if (m->target < 0 && m->dv <= 0) {
-            m->age = 1; m->vel = {};
+            m->age = 1; { Ship* s = nearest(v, m->pos); m->vel = s && len(s->pos - m->pos) < 3e4 ? norm(s->pos - m->pos) : V3{}; }
             for (auto& q : v.w.ships) if (q->alive && q->real() && q->id != rival && len(q->pos - m->pos) < (twist == Dark && q->in.radar ? 5000 : MINE) + q->spec().radius * .8) { m->target = q->id; m->dv = 3000; m->vel = norm(q->pos - m->pos) * 200; m->hp *= .5; m->off = {}; break; }      // it lets go and comes for the ship
         } else if (m->age > 14) { m->hp = 0; gone++; return true; }              // flown away from: burnt out
         if (Ship* s = nearest(v, m->pos)) if (double d = len(s->pos - m->pos); m->target < 0 && d < far) far = d, point = m->pos, pointed = true;
@@ -181,7 +185,7 @@ void Task::sweep(Voyage& v) {
     });
     if (rival >= 0) if (Ship* s = v.w.find(rival); s && s->alive && !field.empty()) {
         auto m = M.end(); double d = 1e18; for (uint32_t id : field) if (auto q = at(id); q != M.end() && q->target < 0 && len(q->pos - s->pos) < d) d = len(q->pos - s->pos), m = q;
-        if (m != M.end()) { steer(*s, m->pos + side * 4000., {}, 60, 900); if (d < 9000 && (rivalT += DT) > 11) { rivalT = 0; theirs++; v.w.events.push_back({Event::Intercept, v.w.tick, rival, -1, -1, 0, m->pos, m->vel, 2}); uint32_t id = m->id; m->hp = 0; std::erase(field, id); } }
+        if (m != M.end()) { steer(*s, m->pos + side * 4000., {}, 60, 900); if (d < 9000 && (rivalT += DT) > 11) { rivalT = 0; theirs++; v.w.events.push_back({Event::Intercept, v.w.tick, rival, -1, -1, 0, m->pos, m->vel, 2, {}}); uint32_t id = m->id; m->hp = 0; std::erase(field, id); } }
     }
     count(v, done + gone); if (done >= need) end(v, true, Fine); else if (done + int(field.size()) < need) end(v, false, theirs ? Beaten : Late);
 }
@@ -189,7 +193,7 @@ void Task::race(Voyage& v) {                                                    
     Ship* s = v.w.find(rival); if (!s || !s->alive || s->bot || kind == Mines) return;
     double a = s->thrustMax() / s->hull.mass; s->push = a > 0 ? std::max(1., 200 / a) : 1;
     if (kind == Run) { if (steer(*s, goal - v.origin, {}, 60, len(goal - from) / 420) || len(goal - v.origin - s->pos) < ARRIVED) end(v, false, Beaten); }
-    else if (kind == Wounded) { if (phase) { s->in.throttle = 0; return; } if (Ship* o = v.w.find(marks[0].ship); o && steer(*s, o->pos + side * (o->spec().radius + 900.), {}, 100, 4000) && (rivalT += DT) > 45) end(v, false, Beaten); }
+    else if (kind == Wounded) { if (phase) { s->in.throttle = 0; return; } if (Ship* o = v.w.find(marks[0].ship); o && steer(*s, o->pos + side * (o->spec().radius + 900.), {}, 100, 2600) && (rivalT += DT) > 45) end(v, false, Beaten); }
     else if (kind == Scout) { if (theirs < 3) { if (len(marks[theirs].at - v.origin - s->pos) < 6.5e4) { if ((rivalT += DT) > 110) rivalT = 0, theirs++; } steer(*s, marks[theirs < 3 ? theirs : 2].at - v.origin + dir * -5e4, {}, 60, 1500); } else end(v, false, Beaten); }
 }
 
@@ -224,7 +228,7 @@ void Task::step(Voyage& v) {
     if (!any) return end(v, false, Dead);
     if (twist == Dark && !broken) {                                              // somebody hears it
         bool on = false; for (int c : v.fleet()) if (Ship* s = v.w.find(c)) on |= s->alive && s->in.radar;
-        if (on && (radar += DT) > 10) { broken = true; if (Ship* m = nearest(v, {})) { v.notes.push_back({"wave", 0}); pack(v, strength(), m->pos, m->vel, r.gauss3(), 9e4); } }
+        if (on && (radar += DT) > 10) { broken = true; if (Ship* m = nearest(v, {})) { v.notes.push_back({"wave", 0}); pack(v, .9, m->pos, m->vel, r.gauss3(), 9e4); } }
     }
     if (kind == Escort || kind == Raid) convoy(v);
     if (over) return;
@@ -239,6 +243,10 @@ void Task::step(Voyage& v) {
         const Hull& H = s->hull; bool lame = H.left() < .82 || engine(*s) < .6 || H.efficiency(Mod::Turret) < .5 || H.efficiency(Mod::Core) < .7 || s->stuns > 0;      // as the one that is worth more whole
         marks[0].held = lame ? marks[0].held + DT : 0;
         if (marks[0].held > 1.5) { s->wanted = false; s->truce = true; s->team = 2; s->in = Input{}; s->in.aim = s->bow(); v.given.push_back({s->id, 0}); marks[0].out = true; count(v, 1); return end(v, true, Fine); }
+        else if (!s->bot) {
+            Ship* m = nearest(v, s->pos); if (!m) return; if (len(m->pos - s->pos) < 5e4 + m->spec().radius || H.left() < .97) s->bot = true; else { double a = s->thrustMax() / s->hull.mass; s->push = a > 0 ? std::min(1., 6 / a) : 1; steer(*s, s->pos + dir * 1e6, {}, 50, 600); }
+            if (s->bot) s->push = 1;
+        }
     } else if (kind == Wounded) {
         Ship* o = marks.empty() ? nullptr : v.w.find(marks[0].ship); if (o) o->pos = marks[0].at - v.origin, o->vel = {};
         if (!phase) {
@@ -254,13 +262,14 @@ void Task::step(Voyage& v) {
     } else if (kind == Skirmish) {
         int left = 0; for (int f : foes) if (Ship* s = v.w.find(f)) left += s->alive && s->team == 1;
         if (rival >= 0) if (Ship* s = v.w.find(rival)) theirs = s->kills;
-        count(v, std::max(0, need - left)); if (!left) return end(v, true, Fine);
+        if (!phase && t > (left ? 100 : 15)) { if (Ship* m = nearest(v, {})) { phase = 1; pack(v, .5, m->pos, m->vel, r.gauss3(), 7e4); need = int(foes.size()); v.notes.push_back({"wave", 0}); return; } }      // they had friends close by
+        count(v, std::max(0, int(foes.size()) - left)); if (!left && phase) return end(v, true, Fine);
     } else if (kind == Patrol) {
-        done = std::min(need, int(t)); double R = big ? 1.5e5 : 9e4; V3 c = goal - v.origin; bool ours = false, near = false; int left = 0;
+        done = std::min(need, int(t)); double R = big ? 2.2e5 : 1.3e5; V3 c = goal - v.origin; bool ours = false, near = false; int left = 0;
         for (int s : v.crew) if (Ship* m = v.w.find(s)) ours |= m->alive && len(m->pos - c) < R;
         for (int f : foes) if (Ship* s = v.w.find(f); s && s->alive && s->team == 1) left++, near |= len(s->pos - c) < R;
-        if (phase < 2 && t > 8 + phase * 110) { if (Ship* m = nearest(v, c)) { phase++; pack(v, strength() + (phase == 2 && !light && danger > 1), c, {}, r.gauss3() + (c - m->pos) * 1e-5, 7e4); v.notes.push_back({"wave", 2 - phase}); left++; } }
-        aside = ours ? std::max(0., aside - DT) : aside + DT; if (aside > 25) return end(v, false, Gone);
+        if (phase < 2 && t > 8 + phase * 110) { if (Ship* m = nearest(v, c)) { phase++; pack(v, phase == 1 ? .8 : 1, c, {}, r.gauss3() + (c - m->pos) * 1e-5, 7e4); v.notes.push_back({"wave", 2 - phase}); left++; } }
+        aside = ours ? std::max(0., aside - DT) : aside + DT; if (aside > 40) return end(v, false, Gone);
         if (t >= need && phase == 2 && !left && !near) return end(v, true, Fine);
     }
     if (over) return;
