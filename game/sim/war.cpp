@@ -7,9 +7,10 @@
 
 // What the balance hangs on; tests/test_war.cpp plays thousands of campaigns against these. More pressure alone sinks the good captain along with the bad one: the gap between them comes from the odds of one battle, over and over.
 namespace tune {
-constexpr int EVERY = 8, WAIT = 2;                                               // turns between two strikes; turns from the first sign to the fleet
-constexpr int LATE = 24, MANY = 2;                                               // from this turn on so many at once
+constexpr int EVERY = 9, WAIT = 2;                                               // turns between two strikes; turns from the first sign to the fleet
+constexpr int LATE = 18, MANY = 2;                                               // from this turn on so many at once
 constexpr int CAP = 36, FALL = 3;                                                // turns until both are tired; places we may lose
+constexpr int HEAD = 1, RAW = 60;                                                // of the places won in the campaign before, so many count as steps to the capital; the defence of those lost there, where they have hardly dug in
 }
 static const int OFF[3] = {30, 20, 10}, ROOM[2] = {60, 20};                      // what an operation, a skirmish and a job take off the defence; how low it must be for a fleet, and at the capital
 static const int NEED = 3, REACH = 30, CLEAR = 3;                                // places besides a gate before the capital opens; light years from home; links from our ground to their capital
@@ -109,7 +110,7 @@ War warOpen(const Galaxy& G, int no, int side, const Legacy& l, uint64_t seed) {
         auto& p = w.at[i]; const auto& s = G.sys[R.sys[i]].sites; p.sys = R.sys[i]; p.site = int(std::find_if(s.begin(), s.end(), [](auto& n) { return n.kind == Site::Harbour; }) - s.begin()); p.next = L[i];
         if (K[i] < 0) { size_t n = pick(r, rest.size()); K[i] = rest[n]; rest.erase(rest.begin() + long(n)); }
         p.kind = K[i]; p.owner = (P && i < R.prev ? l.held[no - 1] >> P->next[i] & 1 : y.ours[i]) ? 2 : 1; p.def = p.owner == 1 ? 100 : 0;
-        p.had = p.owner == 2 && !y.ours[i]; p.home = p.owner == 1 && y.ours[i]; w.taken += p.had;      // what was won before is a step on the way already; what was lost is one more thing to do
+        p.had = p.owner == 2 && !y.ours[i] && w.taken < tune::HEAD; w.taken += p.had; if ((p.home = p.owner == 1 && y.ours[i])) p.def = tune::RAW;
     }
     return w;
 }
