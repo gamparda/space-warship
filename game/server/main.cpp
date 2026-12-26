@@ -187,7 +187,7 @@ struct Server {
     void yard(Player& p) {
         if (!p.career) return;
         const Ups& ups = tree(p.cls); int kind = kindOf(p.cls); auto o = Refit::choices(cruiser(p.cls) && p.cls >= REFIT ? p.cls - REFIT : 0); bool first = true; std::string b = fmt("{\"t\":\"yard\",\"k\":%d,\"cr\":%d,\"o\":[%d,%d,%d,%d],\"s\":", kind, p.cr, o[0], o[1], o[2], o[3]) + stats(yours(p, p.cls)) + ",\"N\":{";
-        for (size_t i = 0; i < ups.nodes.size(); i++) if (auto& n = ups.nodes[i]; ups.suits(*designs[p.cls], int(i))) { b += fmt("%s\"%s\":[%d,%d,%d,%d,%d,%d,%d,%d]", first ? "" : ",", n.key.c_str(), p.kit.lv[i], n.levels(), int(p.kit.off[i]), ups.cost(p.kit, int(i), HULLS[kind].by), int(ups.beside(p.kit, int(i))), n.slot, n.pick, int(n.relic) + 2 * int(ups.idle(int(i)))); first = false; }
+        for (size_t i = 0; i < ups.nodes.size(); i++) if (auto& n = ups.nodes[i]; ups.suits(*designs[p.cls], int(i))) { b += fmt("%s\"%s\":[%d,%d,%d,%d,%d,%d,%d,%d]", first ? "" : ",", n.key.c_str(), p.kit.lv[i], n.levels(), int(p.kit.off[i]), ups.cost(p.kit, int(i), HULLS[kind].by * p.base.upsK()), int(ups.beside(p.kit, int(i))), n.slot, n.pick, int(n.relic) + 2 * int(ups.idle(int(i)))); first = false; }
         b += "},\"L\":["; for (auto& [x, y] : ups.links) if (ups.suits(*designs[p.cls], x) && ups.suits(*designs[p.cls], y)) b += (b.back() == '[' ? "" : ",") + ("[\"" + ups.nodes[x].key + "\",\"" + ups.nodes[y].key + "\"]"); b += "],\"H\":[";
         for (int k = 0; k < KINDS; k++) { auto it = p.own.find(k); int c = k == kind ? p.cls : it != p.own.end() ? it->second.cls : ofKind(k); auto d = k == kind ? yours(p, c) : it != p.own.end() ? tree(c).fit(designs[c], it->second.kit) : designs[c]; b += fmt("%s[%d,%d,%d,%d,", k ? "," : "", k, HULLS[k].price, HULLS[k].rank, int(k == kind || it != p.own.end())) + stats(d) + fmt(",%d]", it != p.own.end() && it->second.down ? mending(k) : 0); }
         p.c.text(b + "],\"mate\":[" + [&] { std::string l; for (auto& m : p.mates) l += (l.empty() ? "" : ",") + std::to_string(m.kind); return l; }() + fmt("],\"wings\":%d}", wings(p)));
@@ -224,7 +224,7 @@ struct Server {
         if (!p.career) return true;
         if (op == "yard") { yard(p); return true; }
         auto no = [&](const char* w) { p.c.text(std::string("{\"t\":\"no\",\"k\":\"") + op + "\",\"w\":\"" + w + "\"}"); return true; };
-        const Ups& ups = tree(p.cls); double by = HULLS[kindOf(p.cls)].by; std::string key; in >> key; int i = ups.find(key); if (i < 0 || !ups.suits(*designs[p.cls], i)) return true;
+        const Ups& ups = tree(p.cls); double by = HULLS[kindOf(p.cls)].by * p.base.upsK(); std::string key; in >> key; int i = ups.find(key); if (i < 0 || !ups.suits(*designs[p.cls], i)) return true;
         const auto& n = ups.nodes[i]; Ups::Kit k = p.kit; int cost = ups.cost(k, i, by), cls = p.cls;
         auto choose = [&] { auto o = Refit::choices(cruiser(p.cls) && p.cls >= REFIT ? p.cls - REFIT : 0); o[n.slot] = n.pick; return Refit::code(o); };
         if (op == "peek") {                                                        // the numbers if it were ours and fitted

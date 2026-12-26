@@ -14,6 +14,7 @@ signal market(m: Dictionary); signal shipyard(m: Dictionary)
 signal peek(m: Dictionary)
 signal aboard(m: Dictionary)          # over to a dead ship
 signal refitted(c: int)
+signal war(m: Dictionary)              # the campaign, its results, the officers, the base, the log of what was seen
 const DELAY := .1
 var ws := WebSocketPeer.new()
 var design: Dictionary                     # our own ship
@@ -113,7 +114,7 @@ func _process(dt: float) -> void:
 	match ws.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
 			if not open: open = true; for x in (["pass " + word] if word and not server_pid > 0 else []) + ["delta"] + (["key " + captain_key() + ("" if unbound else "c"), "voyage " + voyage] + ([] if unbound else ["yard 1"]) if voyage else []) + ["class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
-			while ws.get_available_packet_count() > 0: _take(JSON.parse_string(ws.get_packet().get_string_from_utf8()))
+			while ws.get_available_packet_count() > 0: hear(ws.get_packet())
 		WebSocketPeer.STATE_CLOSED:
 			if open: open = false; _on = false; lost.emit("서버 연결 끊김"); return
 			_t += dt
@@ -121,8 +122,13 @@ func _process(dt: float) -> void:
 				_t = 0; _tries += 1
 				if _tries > 12: _on = false; lost.emit("서버 접속 실패")
 				else: _dial()
+	play_events()
+
+func play_events() -> void:
 	var T := now() - DELAY
 	while _q.size() and _q[0].at <= T: event.emit(_q.pop_front())
+
+func hear(p: PackedByteArray) -> void: _take(JSON.parse_string(p.get_string_from_utf8()))          ## one message of the server
 
 func _take(m) -> void:
 	if not m is Dictionary: return
@@ -177,6 +183,7 @@ func _take(m) -> void:
 		"peek": peek.emit(m)
 		"aboard": aboard.emit(m)
 		"refit": swap = int(m.c)
+		"war", "warres", "staff", "base", "told", "fetched", "alm": war.emit(m)
 		"xo": report.emit(int(m.k), int(m.v))
 		"e": m.f = int(m.f); m.o = int(m.o); m.m = int(m.m); _q.append(m)
 

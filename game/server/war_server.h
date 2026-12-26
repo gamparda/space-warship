@@ -80,7 +80,7 @@ bool warOrder(Player& p, Ship& s, const std::string& op, std::istringstream& in)
     if (w == "open") {
         if (!(in >> a >> b) || a != warNext(p) || b < 0 || b > POWERS) return no("later");
         if (v.harbour() < 0 || v.foes()) return no("nowhere");
-        W = warOpen(*galaxy, a, b, p.leg, w_seed()); if (W.no < 0) return no("side"); p.duty = {}; warTell(p); keep(p); return true;
+        W = warOpen(*galaxy, a, b, p.leg, w_seed()); p.base.campaign(); if (W.no < 0) return no("side"); p.duty = {}; warTell(p); keep(p); return true;
     }
     if (W.no < 0 || W.end != War::Open) return no("nowar");
     if (w == "prep") {
@@ -94,6 +94,7 @@ bool warOrder(Player& p, Ship& s, const std::string& op, std::istringstream& in)
         if (!(in >> b) || p.duty.on) return true;
         for (a = War::Fleet; a <= War::Guard && !warCan(W, a, b); a++) {}
         if (a > War::Guard) return no("cannot");
+        if (a == War::Guard && p.base.canGuard()) { settle(p, a, b, -1, p.base.guard(v.w.rng), true); return true; }      // the guns of our own base see to it, once in a campaign
         settle(p, a, b, -1, v.w.rng.uni() < warOdds(W, b), true); return true;
     }
     if (w == "go") {
