@@ -7,8 +7,8 @@
 
 // What the balance hangs on; tests/test_war.cpp plays thousands of campaigns against these. More pressure alone sinks the good captain along with the bad one: the gap between them comes from the odds of one battle, over and over.
 namespace tune {
-constexpr int EVERY = 6, WAIT = 2;                                               // turns between two strikes; turns from the first sign to the fleet
-constexpr int LATE = 99, MANY = 1;                                               // from this turn on so many at once
+constexpr int EVERY = 8, WAIT = 2;                                               // turns between two strikes; turns from the first sign to the fleet
+constexpr int LATE = 24, MANY = 2;                                               // from this turn on so many at once
 constexpr int CAP = 36, FALL = 3;                                                // turns until both are tired; places we may lose
 }
 static const int OFF[3] = {30, 20, 10}, ROOM[2] = {60, 20};                      // what an operation, a skirmish and a job take off the defence; how low it must be for a fleet, and at the capital
@@ -24,7 +24,7 @@ struct Region { std::vector<int> sys; int prev = 0; std::vector<int> next; };   
 static std::vector<Region> regions(const Galaxy& G) {
     std::vector<int> H; for (auto& s : G.sys) if (s.cat == 0 && len(s.at) <= REACH && std::any_of(s.sites.begin(), s.sites.end(), [](auto& n) { return n.kind == Site::Harbour; })) H.push_back(s.id);
     std::vector<Region> R(CAMPAIGNS); std::vector<char> used(G.sys.size());
-    const double TURN = 2.13, LEAN = .46, ROUND = 5.30, OUT = 15.0; const V3 HOME{6, -7, 1};      // how the flower stands and where its heart is, ly: found by trying many, for ground on which all six can be laid out
+    const double TURN = 1.69, LEAN = 1.49, ROUND = 4.92, OUT = 17.4; const V3 HOME{4, 3, 6};      // how the flower stands and where its heart is, ly: found by trying many, for ground on which all six can be laid out and none is much harder than the others
     const V3 up{std::sin(LEAN) * std::cos(ROUND), std::sin(LEAN) * std::sin(ROUND), std::cos(LEAN)}, p = norm(cross(up, {0, 0, 1})), q = cross(up, p);
     auto middle = [&](int k) { double a = TURN + (k - 1) * 6.283185307 / (CAMPAIGNS - 1); return k ? (p * std::cos(a) + q * std::sin(a)) * OUT : HOME; };
     auto near = [&](std::vector<int> L, int k) { V3 m = middle(k); std::sort(L.begin(), L.end(), [&](int a, int b) { double x = len(G.sys[a].at - m), y = len(G.sys[b].at - m); return x != y ? x < y : a < b; }); return L; };
@@ -109,6 +109,7 @@ War warOpen(const Galaxy& G, int no, int side, const Legacy& l, uint64_t seed) {
         auto& p = w.at[i]; const auto& s = G.sys[R.sys[i]].sites; p.sys = R.sys[i]; p.site = int(std::find_if(s.begin(), s.end(), [](auto& n) { return n.kind == Site::Harbour; }) - s.begin()); p.next = L[i];
         if (K[i] < 0) { size_t n = pick(r, rest.size()); K[i] = rest[n]; rest.erase(rest.begin() + long(n)); }
         p.kind = K[i]; p.owner = (P && i < R.prev ? l.held[no - 1] >> P->next[i] & 1 : y.ours[i]) ? 2 : 1; p.def = p.owner == 1 ? 100 : 0;
+        p.had = p.owner == 2 && !y.ours[i]; p.home = p.owner == 1 && y.ours[i]; w.taken += p.had;      // what was won before is a step on the way already; what was lost is one more thing to do
     }
     return w;
 }
@@ -148,7 +149,7 @@ void warDone(War& w, int act, int place, bool won, int op) {
     if (act == War::Op) { if (op == -1) op = firstOp(w); if (!warOpOpen(w, op)) return; if (won) w.ops.push_back(op); }
     auto& p = w.at[place]; bool fleet = act == War::Fleet || act == War::Last || act == War::Guard;
     if (p.owner == 2) { if (won) p.threat = 0; else if (act == War::Guard) fall(w, p); }
-    else if (fleet) { if (won) { p.owner = 2; p.def = 0; if (p.fell) w.lost--; else w.taken++, p.had = true; p.fell = false; if (act == War::Last) w.end = War::Won; } }      // a battle lost leaves the defence as it is: what was worn down stays so
+    else if (fleet) { if (won) { p.owner = 2; p.def = 0; if (p.fell) w.lost--; else if (!p.home && !p.had) { w.taken++; p.had = true; } p.fell = false; if (act == War::Last) w.end = War::Won; } }      // a battle lost leaves the defence as it is: what was worn down stays so
     else if (won) p.def = std::max(0, p.def - OFF[act == War::Op ? 0 : act == War::Skirmish ? 1 : 2]);
     if (fleet) { w.prep = 0; if (w.aid) w.aid--; }
     w.turn++;
@@ -180,7 +181,7 @@ std::string warSave(const War& w) {
     std::string s = "W1"; auto put = [&](long long v) { s += ' ' + std::to_string(v); };
     for (int v : {w.no, w.side, w.foe, w.turn, w.cap, w.end, w.taken, w.lost, w.prep, w.aid, w.calm, w.pacts, w.spoke}) put(v);
     put((long long)w.seed); put((long long)w.ops.size()); for (int o : w.ops) put(o);
-    put((long long)w.at.size()); for (auto& p : w.at) { for (int v : {p.sys, p.site, p.kind, p.owner, p.def, p.threat, int(p.had), int(p.fell), int(p.next.size())}) put(v); for (int j : p.next) put(j); }
+    put((long long)w.at.size()); for (auto& p : w.at) { for (int v : {p.sys, p.site, p.kind, p.owner, p.def, p.threat, int(p.had), int(p.fell), int(p.home), int(p.next.size())}) put(v); for (int j : p.next) put(j); }
     return s;
 }
 bool warLoad(const Galaxy& G, const std::string& s, War& out) {
@@ -193,9 +194,9 @@ bool warLoad(const Galaxy& G, const std::string& s, War& out) {
     w.at.resize(size_t(n));
     for (auto& p : w.at) {
         p.sys = get(0, (long long)G.sys.size() - 1); if (!ok) return false;
-        p.site = get(0, (long long)G.sys[p.sys].sites.size() - 1); p.kind = get(0, War::Plain); p.owner = get(1, 2); p.def = get(0, 100); p.threat = get(-1, 9); p.had = get(0, 1); p.fell = get(0, 1);
+        p.site = get(0, (long long)G.sys[p.sys].sites.size() - 1); p.kind = get(0, War::Plain); p.owner = get(1, 2); p.def = get(0, 100); p.threat = get(-1, 9); p.had = get(0, 1); p.fell = get(0, 1); p.home = get(0, 1);
         for (int m = get(0, n - 1); ok && m > 0; m--) p.next.push_back(get(0, n - 1));
-        if (!ok || G.sys[p.sys].sites[p.site].kind != Site::Harbour || (p.owner == 1 && p.threat) || (p.owner == 2 && p.fell)) return false;
+        if (!ok || G.sys[p.sys].sites[p.site].kind != Site::Harbour || (p.owner == 1 && p.threat) || (p.owner == 2 && p.fell) || (p.had && p.home)) return false;
         capitals += p.kind == War::Capital; had += p.had; fell += p.fell; }
     if (i != V.size()) return false;
     if (w.no < 0) { if (n) return false; out = w; return true; }

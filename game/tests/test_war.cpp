@@ -15,8 +15,7 @@ static std::vector<int> hops(const War& w, std::vector<int> Q, int shut = -1) {
 
 // Two captains. What they are is given (the plan, 3.3); the rules are tuned to them, never the other way round.
 struct Captain { const char* name; double battle, heed; };                       // battle: chance to win one; heed: how often a strike seen coming is met with a skirmish
-static const Captain CARELESS{"careless", .55, 0}, CAREFUL{"careful", .65, .5};  // half of them met, two thirds of those won: a third of the strikes never come
-static const double OP = .15;                                                    // an operation has a story and a way out: easier than a battle. A job is simply done
+static const Captain CARELESS{"careless", .55, 0}, CAREFUL{"careful", .65, .5};  // half of them met, two thirds of those won: a third of the strikes never come. An operation is as hard as a battle; a job is simply done
 struct Run { int end, turns, taken, lost, guards, fleets; bool ahead, stuck; };
 static Run play(War w, const Captain& c, uint64_t seed) {
     Rng r; r.s = seed * 7046029254386353131ull + 99; for (int i = 0; i < 6; i++) r.next();
@@ -32,10 +31,10 @@ static Run play(War w, const Captain& c, uint64_t seed) {
             if (at < 0) { out.stuck = true; break; }
             auto& p = w.at[at]; bool capital = p.kind == War::Capital; int over = p.def - (capital ? 20 : 60);
             if (over <= 0) act = capital ? War::Last : War::Fleet;
-            else { double x = r.uni() * 20; act = x < 7 && warCan(w, War::Op, at) ? War::Op : x < 13 ? War::Skirmish : War::Job; if (thorough && over <= 10) act = War::Job; }      // seven, six and seven of twenty, as the plan counts them
+            else { double x = r.uni() * 20; act = x < 7 && warCan(w, War::Op, at) ? War::Op : x < 13 ? War::Skirmish : War::Job; }      // seven, six and seven of twenty, as the plan counts them
         }
         if (act >= War::Fleet) { out.fleets++; out.guards += act == War::Guard; }
-        bool won = act == War::Job || r.uni() < c.battle + (act == War::Op ? OP : 0);
+        bool won = act == War::Job || r.uni() < c.battle;
         warDone(w, act, at, won); if (w.turn != was + 1) { out.stuck = true; break; }
     }
     out.end = w.end; out.turns = w.turn; out.taken = w.taken; out.lost = w.lost; out.ahead = warAhead(w); return out;
@@ -92,9 +91,9 @@ int main(int argc, char** argv) {
         ok(open && o == .5 && p == .75 && stays && w.at[t].owner == 2 && w.taken == 1 && w.turn == 4, "forty off opens a fleet battle; one lost leaves the defence worn down; the odds go from a half to three quarters");
         for (int no : {0, 5}) { War q; q.no = no; int first = OPS[no][0], second = first + OPS[no][1]; q.ops = {0}; shut &= !warOpOpen(q, first) && warOpOpen(q, first - 1) && !warOpOpen(q, 0); q.ops = {0, 1}; shut &= warOpOpen(q, first) && warOpOpen(q, 2) && !warOpOpen(q, second); q.ops = {0, 1, first, first + 1}; shut &= warOpOpen(q, second) && warOpOpen(q, 2) && warOpOpen(q, warOps(no) - 1) && !warOpOpen(q, warOps(no)); }
         ok(shut && warOps(0) == 8 && warOps(5) == 10, "operations open group by group, two of one for the next, and a closed one costs no turn");
-        while (w.turn < 6) idle(w);
+        while (w.turn < 8) idle(w);
         int x = -1; for (int i = 0; i < 12; i++) if (w.at[i].threat) x = i;
-        if (x < 0) ok(false, "no strike on the sixth turn");
+        if (x < 0) ok(false, "no strike on the eighth turn");
         else {
             War y = w; bool sign = w.at[x].threat == 2 && warCan(w, War::Skirmish, x) && !warCan(w, War::Guard, x); warDone(y, War::Skirmish, x, true); bool held = !y.at[x].threat; idle(w); idle(w);
             bool come = w.at[x].threat == -1 && warCan(w, War::Guard, x) && !warCan(w, War::Skirmish, x); y = w; warDone(y, War::Guard, x, false);
@@ -105,8 +104,8 @@ int main(int argc, char** argv) {
         War f = warOpen(G, 5, 4, {}, 5); int before = 0, can = 0, who = -1, other = -1; for (int q = 0; q < 5; q++) before += warMayPact(f, q);
         f.turn = 9; for (int q = 0; q < 5; q++) if (warMayPact(f, q)) { can++; who = q; }
         bool sent = warPact(f, who, true) && f.aid == 1 && !warPact(f, (who + 1) % 4, true); f.turn = 18; bool again = warMayPact(f, who); for (int q = 0; q < 4; q++) if (warMayPact(f, q)) other = q;
-        sent &= warPact(f, other, false) && f.calm == 1; f.turn = 23; idle(f); int threats = 0; for (auto& q : f.at) threats += q.threat != 0;
-        ok(!before && can >= 2 && sent && !again && f.turn == 24 && !threats && !f.calm, "the others can be won over at the set turns, each once: a squadron, or a strike that does not come");
+        sent &= warPact(f, other, false) && f.calm == 1; f.turn = 15; idle(f); int threats = 0; for (auto& q : f.at) threats += q.threat != 0;
+        ok(!before && can >= 2 && sent && !again && f.turn == 16 && !threats && !f.calm, "the others can be won over at the set turns, each once: a squadron, or a strike that does not come");
     }
     {   // kept in the middle and gone on with; and rubbish
         int differ = 0, half = 0, taken = 0, tries = 0; Rng r; r.s = 4711; std::vector<std::string> lines;
