@@ -41,8 +41,9 @@ void warTell(Player& p) {
         int m = 0; for (int k = 0; k < 6; k++) if (warCan(W, k, int(i))) m |= 1 << k;
         odds += fmt("%s%.2f", i ? "," : "", warOdds(W, int(i))); may += fmt("%s%d", i ? "," : "", m);
     }
-    b += "],\"O\":["; for (size_t i = 0; i < W.ops.size(); i++) b += fmt("%s%d", i ? "," : "", W.ops[i]);
-    b += "],\"odds\":" + odds + "],\"may\":" + may + fmt("],\"J\":[%d,%d,%d,%d],\"mode\":%d,\"aid\":%d,\"pact\":%d,\"offer\":%d,\"sq\":%d,\"pc\":[%d,%d,%d],\"leg\":{\"end\":[", p.duty.place, p.duty.act, p.duty.op, int(p.duty.on), int(hostOf(p) != &p), W.aid, pactsOf(W), int(p.leg.offer()), squadsOf(rankOf(p.merit)), prepCost(1, std::max(0, W.no)), prepCost(2, std::max(0, W.no)), prepCost(4, std::max(0, W.no)));
+    b += "],\"O\":["; { std::vector<int> where; for (size_t i = 0; i < W.at.size(); i++) if (warCan(W, War::Op, int(i))) where.push_back(int(i));      // each operation at a place of its own, as far as there are enough
+        for (int o = 0; W.no >= 0 && o < warOps(W.no); o++) { bool done = std::find(W.ops.begin(), W.ops.end(), o) != W.ops.end(); b += fmt("%s[%d,%d,%d]", o ? "," : "", o, where.empty() ? -1 : where[size_t(o * 5 + W.no) % where.size()], done ? 1 : warOpOpen(W, o) ? 0 : 2); } }
+    b += "],\"odds\":" + odds + "],\"may\":" + may + fmt("],\"J\":%d,\"ja\":[%d,%d,%d],\"mode\":%d,\"last\":%d,\"aid\":%d,\"pact\":%d,\"offer\":%d,\"sq\":%d,\"pc\":[%d,%d,%d],\"leg\":{\"end\":[", p.duty.place, p.duty.act, p.duty.op, int(p.duty.on), int(hostOf(p) != &p), int(W.no >= 0 && warThrough(W)), W.aid, pactsOf(W), int(p.leg.offer()), squadsOf(rankOf(p.merit)), prepCost(1, std::max(0, W.no)), prepCost(2, std::max(0, W.no)), prepCost(4, std::max(0, W.no)));
     for (int i = 0; i < CAMPAIGNS; i++) b += fmt("%s%d", i ? "," : "", p.leg.end[i]);
     b += "],\"side\":["; for (int i = 0; i < CAMPAIGNS; i++) b += fmt("%s%d", i ? "," : "", p.leg.side[i]);
     p.c.text(b + fmt("],\"losses\":%d,\"debt\":%d,\"own\":%d}}", p.leg.losses, p.leg.debt, int(p.leg.own)));
@@ -104,7 +105,7 @@ bool warOrder(Player& p, Ship& s, const std::string& op, std::istringstream& in)
         if (!(in >> a >> b)) return true;
         in >> c; if (p.duty.on) return no("busy");
         if (!warCan(W, a, b) || a == War::Job) return no("cannot");
-        if (a == War::Op && (c < 0 || c > 15 || std::find(W.ops.begin(), W.ops.end(), c) != W.ops.end())) return no("cannot");
+        if (a == War::Op && !warOpOpen(W, c)) return no("cannot");
         p.duty = {a, b, c}; p.dest = Dest{'n', W.at[b].site}; if (v.sys == W.at[b].sys && v.mode == Voyage::Free) v.head(p.dest);
         warTell(p); keep(p); return true;
     }
