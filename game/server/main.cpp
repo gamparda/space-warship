@@ -43,7 +43,7 @@ static std::string clean(std::string s) {
 }
 
 struct Player { Conn c; bool in = false, shown = false; std::string from; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
-    Voyage* v = nullptr; bool travel = false, fresh = false; std::string key, name; Dest dest; int home = 0, homeSite = 0; std::set<int> been, done; std::vector<Mission> jobs; Tale tale; int merit = 0, turn = 0, aboard = -1; bool yard = false, career = false; int cr = 0; Ups::Kit kit; struct Own { int cls = 0; Ups::Kit kit; bool down = false; }; struct Mate { int kind = -1, ship = -1; }; std::vector<Mate> mates; bool with(int k) const { for (auto& m : mates) if (m.kind == k) return true; return false; } bool mine(int id) const { for (auto& m : mates) if (m.ship == id && id >= 0) return true; return false; } std::map<int, Own> own; std::array<int, GOODS> cargo{}, spent{}; bool haggle = false; };      // own: the other hulls, by kind      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
+    Voyage* v = nullptr; bool travel = false, fresh = false; std::string key, name; Dest dest; int home = 0, homeSite = 0; std::set<int> been, done; std::vector<Mission> jobs; Tale tale; int merit = 0, turn = 0, aboard = -1; bool yard = false, career = false; int cr = 0; Ups::Kit kit; struct Own { int cls = 0; Ups::Kit kit; bool down = false; }; struct Mate { int kind = -1, ship = -1; }; std::vector<Mate> mates; int word = 0; bool with(int k) const { for (auto& m : mates) if (m.kind == k) return true; return false; } bool mine(int id) const { for (auto& m : mates) if (m.ship == id && id >= 0) return true; return false; } std::map<int, Own> own; std::array<int, GOODS> cargo{}, spent{}; bool haggle = false; };      // own: the other hulls, by kind      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
 
 struct Server {
     World w; World* cur = &w; std::unique_ptr<Galaxy> galaxy; std::vector<std::unique_ptr<Voyage>> voyages; std::string saves, pass; int serial = 0; std::vector<std::shared_ptr<const Design>> designs; std::vector<std::string> designMsg; std::string web; int foe = 0; double fate = 1; bool solo = false; Refit refit; BigRefit big; Ups ups, common;
@@ -191,7 +191,7 @@ struct Server {
         const V3 side = norm(cross(s->bow(), {0, 0, 1}), {0, 1, 0}), pos = s->pos, f = s->bow(), u = s->vel; const double R = s->spec().radius; World& W = p.v->w; int n = 0;
         for (auto& m : p.mates) {
             auto it = p.own.find(m.kind); if (it == p.own.end()) continue; int c = it->second.cls; auto d = tree(c).fit(designs[c], it->second.kit); m.ship = W.spawn(std::string("아군 ") + HULLS[m.kind].name, d, pos + side * (((d->spec.radius + R) * 1.6 + 900) * (n++ % 2 ? -1 : 1)), f, true);
-            Ship* q = W.find(m.ship); q->team = 2; q->cls = c; q->chief = p.ship; q->vel = u; q->parts = 3;
+            Ship* q = W.find(m.ship); q->team = 2; q->cls = c; q->chief = p.ship; q->word = p.word; q->vel = u; q->parts = 3;
         }
     }
     void dropMates(Player& p) { for (auto& m : p.mates) { if (p.v && m.ship >= 0) { p.v->w.remove(m.ship); std::erase(p.v->party, m.ship); } m.ship = -1; } }
@@ -389,7 +389,7 @@ struct Server {
         }
         return false;
     }
-    std::string wing(const Player& p, const Voyage& v) const { std::string l; for (auto& m : p.mates) if (m.ship >= 0) l += fmt("%s[%d,%.2f]", l.empty() ? ",\"wg\":[" : ",", m.ship, whole(v.w, m.ship)); return l.empty() ? l : l + "]"; }
+    std::string wing(const Player& p, const Voyage& v) const { std::string l; for (auto& m : p.mates) if (m.ship >= 0) l += fmt("%s[%d,%.2f]", l.empty() ? ",\"wg\":[" : ",", m.ship, whole(v.w, m.ship)); return l.empty() ? l : l + fmt("],\"wo\":%d", p.word); }
     static double whole(const World& w, int id) { for (auto& s : w.ships) if (s->id == id) { double a = 0, b = 0; for (size_t i = 0; i < s->hull.hp.size(); i++) if (s->hull.d->type[i] != Mod::Empty) a++, b += s->hull.hp[i] > 0; return b / std::max(1., a); } return 0; }      // share of its cells that are left
     std::string talks(const Voyage& v) const { return v.asked ? fmt(",\"tl\":[%d,%.0f]", v.asked, v.talkT) : ""; }
     std::string nav(const Player& p, const Voyage& v, const Ship& s) const {
@@ -631,6 +631,7 @@ struct Server {
         else if (op == "missile") w.fireMissiles(p.ship);
         else if (op == "torp") s->in.torpedo = true;
         else if (op == "dash") w.dash(*s);
+        else if (op == "word" && in >> i) { p.word = std::clamp(i, 0, 2); for (auto& m : p.mates) if (Ship* q = w.find(m.ship)) q->word = p.word; }      // to the ships that go along: 0 as they see fit, 1 what we shoot at, 2 stay close
         else if (op == "wing" && in >> i) s->in.wing = s->spec().craft > 0 ? std::clamp(i, 0, 3) : 0;
         else if (op == "fix" && in >> i) { s->fix = i; s->fixT = .6; }             // by hand, as long as it keeps coming
         else if (op == "eject") { if (s->fuse > 0) s->in.eject = true; }

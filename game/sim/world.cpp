@@ -528,8 +528,8 @@ void World::snipe(Ship& s, const Track& t) {
 // ---------------------------------------------------------------------- a ship of ours that goes along
 int World::prey(const Ship& s) const {                                          // nobody far from the ship it looks after; first the one that ship has picked
     const Ship* c = nullptr; for (auto& o : ships) if (o->id == s.chief) c = o.get(); if (!c || !c->alive) return -1;
-    double best = 2.5e5; int id = -1;
-    for (auto& [k, t] : s.tracks) for (auto& o : ships) if (o->id == k && o->alive && !o->truce && t.level >= 1 && o->team && o->team != s.team) { double d = len(o->pos - c->pos); if (d < 2.5e5) d *= k == c->in.target ? .3 : k == s.in.target ? .7 : 1; if (d < best) best = d, id = k; }
+    double best = 2.5e5; int id = -1; if (s.word == 1 && c->in.target < 0) return -1;      // told to shoot at what the captain shoots at, and nothing is picked
+    for (auto& [k, t] : s.tracks) for (auto& o : ships) if (o->id == k && o->alive && !o->truce && t.level >= 1 && o->team && o->team != s.team && (s.word != 1 || k == c->in.target)) { double d = len(o->pos - c->pos); if (d < 2.5e5) d *= k == c->in.target ? .3 : k == s.in.target ? .7 : 1; if (d < best) best = d, id = k; }
     return id;
 }
 void World::follow(Ship& s) {
@@ -564,7 +564,11 @@ void World::think(Ship& s) {
         std::vector<int> same; for (auto& [k, t] : s.tracks) if (Ship* o = find(k); o && o->alive && t.level >= 1 && root(*o) == root(*find(id))) same.push_back(k);
         std::sort(same.begin(), same.end()); id = same[size_t(rng.uni() * same.size()) % same.size()];
     }
-    if (s.chief >= 0) { id = prey(s); if (id < 0) return follow(s); }
+    if (s.chief >= 0) {
+        id = prey(s); const bool near = s.word == 2 || s.hull.left() < .3;       // told to stay close, or badly hurt: keeps its place, and what it can reach from there it shoots at
+        if (id < 0) return follow(s);
+        if (near) { follow(s); s.in.target = id; const Track& t = s.tracks[id]; if (t.level >= 3 && t.sol > .7 && s.missiles > 0 && s.mReload <= 0) fireMissiles(s.id); return; }
+    }
     s.in.target = id;
     if (id < 0) { s.in.throttle = 0; s.in.match = false; return; }
     const Track& t = s.tracks[id];

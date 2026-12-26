@@ -545,6 +545,10 @@ func act(a: String) -> void:
 			var w: int = (int(wing_ask[0] if Net.now() - wing_ask[1] < .8 else int(m.get("wing", 0))) + 1) % 4; var bays := 0.; for i in m.mods.size(): if net.design.mods[i].type == "bay": bays += m.mods[i][0] * m.mods[i][1]
 			if w and bays <= 0: say("격납고 전부 파괴", Color(1, .42, .34)); return
 			wing_ask = [w, Net.now()]; net.send("wing %d" % w); say(["함재기 모두 귀환", "함재기 공격" if target().get("l", 0) >= 2 else "함재기 공격: 표적 지정 대기", "함재기 호위", "함재기 절반은 공격, 절반은 호위"][w], Color(1, .68, .36))
+		"word":                                        # to the ships that go along
+			if not st.get("nav", {}).has("wg"): return
+			var q: int = (int(word_ask[0] if Net.now() - word_ask[1] < .8 else int(st.nav.get("wo", 0))) + 1) % 3; word_ask = [q, Net.now()]; net.send("word %d" % q)
+			say(["호위: 자유 교전", "호위: 내 표적만 공격", "호위: 곁에서 대기"][q], Color(.45, 1, .75))
 		"missile":
 			var t := target()
 			if m.dark <= 0 and gone("launcher"): say("미사일 발사관 " + ("파괴" if gone("launcher") == "파괴" else "전력 끊김"), Color(1, .42, .34))
@@ -598,7 +602,7 @@ func _overlook(b: Vector3) -> void:                   ## off round a planet: loo
 
 func _thr() -> void: thr_sent = want; net.send("thr %.3f" % want)
 
-const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_X: "full", KEY_Z: "brake", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_8: "dash", KEY_9: "wing", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo", KEY_O: "photo", KEY_U: "chase"}
+const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_X: "full", KEY_Z: "brake", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_8: "dash", KEY_9: "wing", KEY_Y: "word", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo", KEY_O: "photo", KEY_U: "chase"}
 var spawned := -1.
 func _unhandled_input(e: InputEvent) -> void:
 	if started and menu_open() and e is InputEventKey:          # a menu is open: Esc goes one step back, nothing else reaches the ship
@@ -634,7 +638,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_WHEEL_UP: dist = maxf(near_dist(), dist * .88)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN: dist = minf(4000 * U, dist * 1.13)
 
-var told := false; var wing_ask := [0, -9.]          # quick presses count from the last one, not from what the server has said so far
+var told := false; var word_ask := [0, -9.]; var wing_ask := [0, -9.]          # quick presses count from the last one, not from what the server has said so far
 func back() -> void:                                 ## the back gesture of a phone: out of whatever is open
 	if hud.opts.visible: hud.opts.close()
 	elif hud.helpp.visible: hud.help(false)

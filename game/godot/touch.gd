@@ -1,6 +1,6 @@
 class_name TouchUI extends HudBase
 ## The screen for fingers: a stick on the left, the guns under the right thumb, special gear along the bottom. Every finger is followed by itself, so one can steer, aim and shoot at once.
-const NAMES := {spinal = "주포", missile = "미사일", torp = "어뢰", free = "포탑\n사격", field = "왜곡장", inertia = "관성\n저장", nano = "나노\n재건", phantom = "허상", oracle = "예측핵", warp = "워프", wing = "함재기", jam = "전파\n방해", dash = "돌진", radar = "레이더", gun = "기수\n추적", aim = "시선\n으로", match = "속도\n맞춤", threat = "위협\n지정", xo = "부함장", eject = "원자로\n분리", brake = "제동"}
+const NAMES := {spinal = "주포", missile = "미사일", torp = "어뢰", free = "포탑\n사격", field = "왜곡장", inertia = "관성\n저장", nano = "나노\n재건", phantom = "허상", oracle = "예측핵", warp = "워프", wing = "함재기", word = "호위", jam = "전파\n방해", dash = "돌진", radar = "레이더", gun = "기수\n추적", aim = "시선\n으로", match = "속도\n맞춤", threat = "위협\n지정", xo = "부함장", eject = "원자로\n분리", brake = "제동"}
 const LIT := {warn = OR, ready = GR}
 var hud: Hud; var edge := [0., 0., 0., 0.]; var K := 1.; var phone := false; var B: Array = []; var stick := Vector2.ZERO; var sR := 62.; var knob := Vector2.ZERO; var bar_ := Rect2(); var tv := Rect2(); var parts_on := false; var low := 0.
 var f := {}; var pinch := 0.                          # finger -> [what it holds, where it came down, when, how far it went]
@@ -25,6 +25,7 @@ func parts_at(w: float) -> Vector2: hud.parts.size = Vector2(maxf(w, 260), 0); r
 func _add(id: String, p: Vector2, r: float, t := "", on := false, full := 1., c := Color(0, 0, 0, 0), off := false) -> void: B.append({id = id, p = p, r = r, t = t if t else NAMES.get(id, id), on = on, full = full, c = c, off = off})
 func _of(id: String, p: Vector2, r: float) -> void:  ## an order of the bar: the same words, charge and warnings as there
 	var s: Slot = hud.btn[id]; var w: String = NAMES[id] if s.word.is_empty() or s.full >= 1. and id != "warp" else s.word; if id == "spinal": w = s.word
+	if id == "word": w = s.word.replace(" ", "\n")
 	if id == "match" and main.net.has("ram"): w = "돌격"
 	if id == "warp": w = "워프" if s.full >= 1. else "워프\n" + s.word if s.word.ends_with("초") else "워프"
 	_add(id, p, r, w, s.button_pressed and s.toggle_mode, s.full, s.warn)
@@ -55,7 +56,7 @@ func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> v
 	# how the ship flies and looks, above the stick
 	var y := stick.y - sR - (48. if phone else 60.); var q := ["gun", "aim", "match", "radar", "threat", "xo"]; var g := 25. * (1. if phone else 1.15); for i in q.size(): _of(q[i], Vector2(l + g + 2 + (i % 3) * (g * 2 + 8), y - (1 - i / 3) * (g * 2 + 6)), g)
 	# special gear
-	var G := ["field", "inertia", "nano", "phantom", "oracle", "warp", "jam", "dash", "wing"].filter(func(i): return hud.btn[i].visible and i != big); var x0 := bar_.end.x + 14; var x1 := c.x - 90 * k - 29 * k - 10; var e := minf(27 * k, (x1 - x0) / maxf(1, G.size()) / 2 - 3); var mx := (x0 + x1) / 2
+	var G := ["field", "inertia", "nano", "phantom", "oracle", "warp", "jam", "dash", "wing", "word"].filter(func(i): return hud.btn[i].visible and i != big); var x0 := bar_.end.x + 14; var x1 := c.x - 90 * k - 29 * k - 10; var e := minf(27 * k, (x1 - x0) / maxf(1, G.size()) / 2 - 3); var mx := (x0 + x1) / 2
 	for i in G.size(): _of(G[i], Vector2(mx + (i - (G.size() - 1) / 2.) * (e * 2 + 6), b - e), e)
 	low = b - (e * 2 + 8 if G.size() else 0.)
 	if tv.size.x and main.target().size(): _add("next", Vector2(tv.end.x - 20, tv.end.y + 27), 22, "다음"); if main.target().has("mods"): _add("parts", Vector2(tv.end.x - 68, tv.end.y + 27), 22, "부위", parts_on)

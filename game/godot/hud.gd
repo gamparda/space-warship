@@ -5,7 +5,7 @@ const BTN := [[["target", "다음 표적", "T", ""], ["threat", "위협 지정",
 	[["gun", "기수 추적", "B", "뱃머리를 표적에 고정"], ["aim", "시선으로", "F", "보는 쪽으로 선회"], ["match", "속도 맞춤", "V", "상대 속도 0"], ["full", "최대 추력", "X", ""], ["brake", "역추진", "Z", "뱃머리를 돌리지 않고 제동"]],
 	[["xo", "부함장", "P", "방어·사격 위임"], ["inside", "함선 안", "Tab", ""], ["chase", "탄 따라가기", "U", "발사한 탄을 카메라로 추적"], ["photo", "사진 모드", "O", ""], ["eject", "원자로 분리", "E", "폭주한 보조 원자로 투기"]],
 	[["spinal", "주포", "Enter", "정렬되면 발사"], ["missile", "미사일", "M", "락온한 표적에 분배"], ["torp", "어뢰", "N", "느림 · 고위력"], ["free", "포탑 사격", "G", "자동 사격"]],
-	[["field", "왜곡장", "1", "주포탄 굴절"], ["inertia", "관성 저장", "2", "급선회 · 부채만큼 열 발생"], ["nano", "나노 재건", "3", "손상부 복구"], ["phantom", "허상", "4", "적 조준 교란"], ["oracle", "예측핵", "5", "적 기동 예측"], ["warp", "워프", "6", "표적을 보면 그 옆으로, 아니면 보는 방향으로"], ["jam", "전파 방해", "7", "적 락온 지연"], ["dash", "돌진", "8", "6초간 추력 2.5배 · 발열"], ["wing", "함재기", "9", "공격 → 호위 → 반반 → 귀환"]]]
+	[["field", "왜곡장", "1", "주포탄 굴절"], ["inertia", "관성 저장", "2", "급선회 · 부채만큼 열 발생"], ["nano", "나노 재건", "3", "손상부 복구"], ["phantom", "허상", "4", "적 조준 교란"], ["oracle", "예측핵", "5", "적 기동 예측"], ["warp", "워프", "6", "표적을 보면 그 옆으로, 아니면 보는 방향으로"], ["jam", "전파 방해", "7", "적 락온 지연"], ["dash", "돌진", "8", "6초간 추력 2.5배 · 발열"], ["wing", "함재기", "9", "공격 → 호위 → 반반 → 귀환"], ["word", "호위", "Y", "자유 교전 → 내 표적만 → 곁에"]]]
 const TOG := ["radar", "free", "gun", "match", "field", "inertia", "nano", "oracle", "jam", "xo", "brake"]
 var dock := RefitUI.new(); var fit := Label.new(); var fitb := Button.new()
 var nav := NavUI.new(); var trip := Button.new(); var tripn := Button.new(); var docked := false; var big := false; var pcls := -1; var pick := [1, 0]
@@ -100,7 +100,7 @@ func _menu() -> void:
 	helpp.add_theme_stylebox_override("panel", _plate()); helpp.visible = false; add_child(helpp); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 22); g.add_theme_constant_override("v_separation", 5); helpp.add_child(g); helpp.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: help(false))
 	for q in (HELP_T if Gfx.touch else HELP): for i in 2: var l := Label.new(); l.text = q[i]; l.mouse_filter = MOUSE_FILTER_IGNORE; l.add_theme_font_size_override("font_size", 14); l.add_theme_color_override("font_color", CY if i == 0 else TX); g.add_child(l); l.set_meta("q", q[i])
 var col: VBoxContainer; var qg: Array = []
-const HELP := [["끌기, 휠", "시점, 거리"], ["휠클릭, T", "보는 쪽의 적 지정, 다음 표적"], ["R → T → G", "레이더, 표적, 포탑 사격"], ["Q", "나를 조준한 적 지정"], ["주포 키", "주포"], ["M, N", "미사일, 어뢰"], ["9", "함재기 명령"], ["0", "임무"], ["W A S D", "조타. B: 다시 표적 추적"], ["F, V", "보는 쪽으로 선회, 속도 맞춤"], ["Shift, Ctrl", "추력 올리기, 내리기. 0에서 Ctrl: 역추진. X: 최대"], ["Z", "역추진 제동"], ["I", "자유 항행"], ["1 ~ 8", "특수 장비"], ["F2", "장치별 전원"], ["P, Tab", "부함장, 함선 안"], ["E", "보조 원자로 투기"], ["L, K", "항성계 지도, 별 지도"], ["K → 1~5단계", "도약 강도. 셀수록 빠르고 반동이 큼"], ["J, H", "J: 출발, 정지, 접기 강화. H: 정박, 작업정, 건너뛰기"], ["W S A D R F", "수동 접안: 앞뒤, 좌우, 위아래. Z 정지"], ["U, O", "탄 추적, 사진 모드"], ["F11, Esc", "전체 화면, 메뉴와 설정"], ["Space, Alt", "함선 안: 점프, 마우스 꺼내기"]]
+const HELP := [["끌기, 휠", "시점, 거리"], ["휠클릭, T", "보는 쪽의 적 지정, 다음 표적"], ["R → T → G", "레이더, 표적, 포탑 사격"], ["Q", "나를 조준한 적 지정"], ["주포 키", "주포"], ["M, N", "미사일, 어뢰"], ["9, Y", "함재기 명령, 호위 명령"], ["0", "임무"], ["W A S D", "조타. B: 다시 표적 추적"], ["F, V", "보는 쪽으로 선회, 속도 맞춤"], ["Shift, Ctrl", "추력 올리기, 내리기. 0에서 Ctrl: 역추진. X: 최대"], ["Z", "역추진 제동"], ["I", "자유 항행"], ["1 ~ 8", "특수 장비"], ["F2", "장치별 전원"], ["P, Tab", "부함장, 함선 안"], ["E", "보조 원자로 투기"], ["L, K", "항성계 지도, 별 지도"], ["K → 1~5단계", "도약 강도. 셀수록 빠르고 반동이 큼"], ["J, H", "J: 출발, 정지, 접기 강화. H: 정박, 작업정, 건너뛰기"], ["W S A D R F", "수동 접안: 앞뒤, 좌우, 위아래. Z 정지"], ["U, O", "탄 추적, 사진 모드"], ["F11, Esc", "전체 화면, 메뉴와 설정"], ["Space, Alt", "함선 안: 점프, 마우스 꺼내기"]]
 const HELP_T := [["빈 곳 끌기", "시점"], ["두 손가락 벌리기", "거리"], ["적을 누르기", "표적으로 지정"], ["왼쪽 조종간", "조타, 걷기"], ["조종간 옆 막대", "속력"], ["제동", "역추진"], ["항행", "자유 항행"], ["기수 추적", "다시 표적 추적"], ["주포", "밝아지면 발사"], ["표적 화면", "눌러서 표적 보기"], ["아래 가운데", "특수 장비"], ["장치", "장치별 전원"], ["지도", "목적지, 접기 강도"]]
 func help(v: bool) -> void: helpp.visible = v; lift(); credit.visible = false; helpp.move_to_front(); helpp.reset_size(); helpp.position = ((size - helpp.size) / 2 if Gfx.touch or main.started else size - helpp.size - Vector2(24, 24)).max(Vector2.ZERO); if Gfx.touch and col: col.modulate.a = .12 if v else 1.; if page: pages[page].modulate.a = col.modulate.a
 static func face() -> Font: return letters(400)
@@ -199,7 +199,10 @@ func _process(dt: float) -> void:
 	var none := Color(0, 0, 0, 0); var ready := Color(OR, .95); var pulse := Color(RD, .45 + .55 * absf(sin(Net.now() * 4.5))); var gun_ := false; btn.chase.set_pressed_no_signal(false); var torp_ := false
 	for d in m.get("dgr", []): gun_ = gun_ or d.k < 2; torp_ = torp_ or d.k == 2
 	var D: Dictionary = main.net.design; var only: bool = main.net.has("torp") and not main.net.has("spinal"); var tw: float = 1. - m.trl / maxf(1, D.get("trm", 35.)); var tok: bool = m.trl <= 0 and m.trn > 0 and t.get("l", 0) >= 2; var aligned: bool = m.gerr >= 0 and t.has("pos") and m.gerr * t.pos.length() < 20
-	var out := {}; btn.eject.visible = m.get("fuse", 0) > 0; btn.eject.show_("원자로 분리", 1, pulse)
+	var out := {}; var led: bool = main.st.get("nav", {}).has("wg")
+	if led != btn.word.visible: btn.word.visible = led; var line: Control = btn.word.get_parent(); line.visible = line.get_children().any(func(k): return k.visible)
+	if led: btn.word.show_(["자유 교전", "내 표적", "곁에"][int(main.st.nav.get("wo", 0))], 1., none)
+	btn.eject.visible = m.get("fuse", 0) > 0; btn.eject.show_("원자로 분리", 1, pulse)
 	btn.torp.show_("어뢰" if m.trl <= 0 else "%d초" % ceili(m.trl), tw, ready if tok else none, str(int(m.trn)))
 	if only: btn.spinal.show_("어뢰" if m.trl <= 0 else "%d초" % ceili(m.trl), tw, ready if tok else none)
 	elif m.dark <= 0 and main.gone("spinal"): btn.spinal.show_(main.gone("spinal"), 0., none)

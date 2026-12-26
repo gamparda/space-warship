@@ -47,7 +47,7 @@ struct Turret { int module; double az = 0, el = 0, charge = 0; bool onTarget = f
 struct HitRecord { uint64_t tick; int shooter; V3 entry, exit; std::vector<int> cells; int spinal; };   // for X-ray replay
 
 struct Ship {
-    int id; std::string name; bool bot = false, truce = false, wanted = false; int chief = -1; bool led = false; double juryT = 0; bool lastFollow = false;      // truce: holds its fire and only waits; wanted: neither runs nor gives up
+    int id; std::string name; bool bot = false, truce = false, wanted = false; int chief = -1, word = 0; bool led = false; double juryT = 0; bool lastFollow = false;      // truce: holds its fire and only waits; wanted: neither runs nor gives up
     Hull hull;
     V3 pos, vel, w; Q4 q;       // pos = grid centre; w in body axes
     V3 acc;                     // last tick, world
