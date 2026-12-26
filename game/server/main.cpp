@@ -183,7 +183,7 @@ struct Server {
     Ups::Kit kitOf(int cls, const std::string& l) const {                          // KEY LEVEL KEY LEVEL ..., negative: switched off
         auto& u = tree(cls); auto k = u.fresh(); std::istringstream is(l); std::string n; int v; while (is >> n >> v) if (int i = u.find(n); i >= 0 && v) k.lv[i] = std::clamp(std::abs(v), 1, u.nodes[i].levels()), k.off[i] = v < 0 && u.idle(i); return k;
     }
-    std::shared_ptr<const Design> yours(const Player& p, int cls) const { return p.career ? apply(p.staff, tree(cls).fit(designs[cls], p.kit)) : designs[cls]; }
+    std::shared_ptr<const Design> yours(const Player& p, int cls) const { return p.career ? p.staff.aboard(tree(cls).fit(designs[cls], p.kit)) : designs[cls]; }
     void yard(Player& p) {
         if (!p.career) return;
         const Ups& ups = tree(p.cls); int kind = kindOf(p.cls); auto o = Refit::choices(cruiser(p.cls) && p.cls >= REFIT ? p.cls - REFIT : 0); bool first = true; std::string b = fmt("{\"t\":\"yard\",\"k\":%d,\"cr\":%d,\"o\":[%d,%d,%d,%d],\"s\":", kind, p.cr, o[0], o[1], o[2], o[3]) + stats(yours(p, p.cls)) + ",\"N\":{";
