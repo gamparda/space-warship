@@ -198,7 +198,7 @@ struct Server {
     void dropMates(Player& p) { for (auto& m : p.mates) { if (p.v && m.ship >= 0) { p.v->w.remove(m.ship); std::erase(p.v->party, m.ship); } m.ship = -1; } }
     void watchMates(Player& p) {                                                   // shot down: towed home, and off duty until somebody pays for it
         for (size_t i = 0; i < p.mates.size(); i++) {
-            if (p.mates[i].ship < 0) continue; Ship* m = p.v->w.find(p.mates[i].ship); if (static const char* t = getenv("SHIP_MATE_DIES"); t && m && m->alive && p.v->w.tick % (60 * std::max(1, atoi(t))) == 0) { DamageResult r; for (int i = 0; i < m->hull.d->count(); i++) if (m->hull.d->type[i] == Mod::Core) m->hull.damageCell(i, 1e9, r); m->hull.refresh(r); p.v->w.kill(*m, -1); }      // for tests
+            if (p.mates[i].ship < 0) continue; Ship* m = p.v->w.find(p.mates[i].ship); if (static const char* t = getenv("SHIP_MATE_DIES"); t && m && m->alive && p.v->w.tick % (60 * std::max(1, atoi(t))) == 0) { DamageResult r; for (int i = 0; i < m->hull.d->count(); i++) if (m->hull.d->type[i] == Mod::Core) m->hull.damageCell(i, 1e9, r); m->hull.refresh(r); p.v->w.kill(*m, -1, true); }      // for tests
             if (m && m->alive) continue;
             const int k = p.mates[i].kind; if (auto it = p.own.find(k); it != p.own.end()) it->second.down = true;
             p.c.text(fmt("{\"t\":\"n\",\"k\":\"matelost\",\"v\":%d}", k)); p.mates.erase(p.mates.begin() + i--); yard(p); keep(p);
@@ -493,7 +493,9 @@ struct Server {
         j += fmt(",\"wt\":%.2f,\"wf\":%.2f,\"wcd\":%.1f,\"wto\":%d,\"man\":%d,\"nl\":%d,\"nc\":%d", s->warpT, s->warpFull, s->warpCd, s->warpT > 0 ? aliasOf(s->warpTo) : -1, int(s->in.manual), int(s->locks.size()), s->channels());
         j += fmt(",\"trl\":%.1f,\"trn\":%d,\"fuse\":%.2f,\"jam\":%d,\"xo\":%d,\"dt\":%.2f,\"dcd\":%.1f", s->tReload, s->torpedoes(), s->fuse, int(s->in.jam), int(s->xo), s->dashT, s->dashCd);
         if (S.craft > 0) { double next = 0; for (double t : s->rearm) next = next > 0 ? std::min(next, t) : t; j += fmt(",\"wing\":%d,\"rdy\":%d,\"out\":%d,\"rrm\":%d,\"rnx\":%.0f", s->in.wing, s->ready, w.flying(*s), int(s->rearm.size()), next); }
-        j += ",\"flt\":["; for (size_t k = 0; k < s->faults.size(); k++) j += fmt("%s[%d,%.3f,%.1f]", k ? "," : "", s->faults[k].kind, s->faults[k].left, s->faults[k].age);
+        if (s->lame > 0) j += fmt(",\"lame\":%.1f", s->lame);
+        if (std::any_of(s->crews.begin(), s->crews.end(), [](auto& c) { return c.kind; })) { j += ",\"crw\":["; for (size_t k = 0; k < s->crews.size(); k++) j += fmt("%s[%d,%d,%.1f]", k ? "," : "", s->crews[k].kind, s->crews[k].room, World::toil(*s, s->crews[k])); j += "]"; }
+        j += ",\"flt\":["; for (size_t k = 0; k < s->faults.size(); k++) { auto& f = s->faults[k]; j += fmt("%s[%d,%.3f,%.1f,%.2f,%d]", k ? "," : "", f.kind, f.left, f.age, f.burn < 0 ? 0 : std::max(.01, std::fmod(f.burn, 25) / 25), s->shut >> f.kind & 1); }
         j += "],\"dgr\":["; { bool f0 = true; for (auto& d : w.dangers(*s)) { j += fmt("%s{\"k\":%d,\"i\":%d,\"t\":%.2f,\"n\":%d,\"m\":%d,\"b\":", f0 ? "" : ",", d.kind, aliasOf(d.from), d.t, d.count, d.part) + v3(d.dir, 4) + "}"; f0 = false; } } j += "]";
         j += fmt(",\"hl\":%.3f", s->hull.left()); j += ",\"mods\":" + mods(*s); { std::string o; for (size_t k = 0; k < s->hull.mods.size(); k++) if (s->hull.mods[k].off) o += (o.empty() ? "" : ",") + std::to_string(k); if (o.size()) j += ",\"off\":[" + o + "]"; }
         if (s->in.oracle) {                                                      // seconds ahead: incoming fire on our hull, and where the target will be
@@ -511,7 +513,7 @@ struct Server {
             if (!o || t.level < 1) continue;
             j += fmt("%s{\"i\":%d,\"l\":%d,\"lk\":%d,%s\"b\":", first ? "" : ",", o->alias, t.level, int(s->locked(id)), s->team == 2 && o->team == 2 ? "\"fr\":1," : "") + v3(t.bearing, 5); first = false;
             if (t.level >= 2) j += ",\"p\":" + v3(t.pos, 1) + ",\"v\":" + v3(t.vel, 2) + fmt(",\"s\":%.1f,\"sol\":%.3f,\"pq\":%.2f", t.sigma, t.sol, std::min(1., t.partQ));
-            if (t.level >= 3) { sync(*o); j += ",\"q\":" + q4(o->q) + ",\"n\":\"" + o->name + "\"" + fmt(",\"c\":%d,\"alive\":%d,\"thr\":%.2f,\"spool\":%.2f,\"heat\":%.2f,\"fld\":%.2f,\"win\":%.2f,\"debt\":%.2f,\"tur\":[", o->cls, int(o->alive), o->throttle * (o->dashT > 0 ? 1.8 : 1), o->spool, o->h(), o->field, o->window, o->debt);
+            if (t.level >= 3) { sync(*o); if (o->lame > 0) j += ",\"lm\":1"; j += ",\"q\":" + q4(o->q) + ",\"n\":\"" + o->name + "\"" + fmt(",\"c\":%d,\"alive\":%d,\"thr\":%.2f,\"spool\":%.2f,\"heat\":%.2f,\"fld\":%.2f,\"win\":%.2f,\"debt\":%.2f,\"tur\":[", o->cls, int(o->alive), o->throttle * (o->dashT > 0 ? 1.8 : 1), o->spool, o->h(), o->field, o->window, o->debt);
                 for (size_t k = 0; k < o->turrets.size(); k++) j += fmt("%s[%.3f,%.3f]", k ? "," : "", o->turrets[k].az, o->turrets[k].el);
                 j += "]"; }
             if (t.level >= 4) j += ",\"mods\":" + mods(*o);
@@ -550,7 +552,7 @@ struct Server {
     int aliasOf(int id) { Ship* o = cur->find(id); return o ? o->alias : -1; }
     void sendEvents(World& w) {
         cur = &w;
-        static const char* N[] = {"fire", "hit", "disabled", "power", "boom", "severed", "killed", "spinal", "launch", "hot", "fielddown", "phantom", "unmask", "tear", "intercept", "warp", "warpfail", "vent", "arc", "burst", "fuse", "blast", "eject", "shock", "fault", "mended", "burnt", "scramble", "craftlost", "stun"};
+        static const char* N[] = {"fire", "hit", "disabled", "power", "boom", "severed", "killed", "spinal", "launch", "hot", "fielddown", "phantom", "unmask", "tear", "intercept", "warp", "warpfail", "vent", "arc", "burst", "fuse", "blast", "eject", "shock", "fault", "mended", "burnt", "scramble", "craftlost", "stun", "lame", "revived", "spread", "doused", "vented"};
         for (auto& p : ps) if (Ship* s = p->ship < 0 || &at(*p) != &w ? nullptr : w.find(p->ship)) {  // the first officer reports
             for (auto& [k, v] : s->xoSay) p->c.text(fmt("{\"t\":\"xo\",\"k\":%d,\"v\":%d}", k, k == Ship::XTarget ? aliasOf(v) : v));
             s->xoSay.clear();
@@ -564,7 +566,7 @@ struct Server {
             bool see = e.type == Event::Killed;                                  // everybody sees a ship die
             if (e.type == Event::Shock || e.type == Event::Fire || e.type == Event::SpinalFire || e.type == Event::Launch) see = mine || src >= 3;       // muzzle flash of a ship we can see
             else if (e.type == Event::Hit || e.type == Event::Severed || e.type == Event::Detonation || e.type == Event::Blast || e.type == Event::Burst || e.type == Event::Arc || e.type == Event::Eject) see |= me || (mine && lvl >= 3);
-            else if (e.type == Event::Overheat || e.type == Event::FieldDown || e.type == Event::Tear) see = me || lvl >= 3;
+            else if (e.type == Event::Overheat || e.type == Event::FieldDown || e.type == Event::Tear || e.type == Event::Lame || e.type == Event::Revived) see = me || lvl >= 3;
             else if (e.type == Event::Intercept || e.type == Event::CraftLost || e.type == Event::Scramble) see = mine || me || src >= 3;
             else if (e.type == Event::Unmask) see = mine;
             else if (e.type == Event::Phantom) { if (!mine && src >= 1) p->c.text("{\"t\":\"e\",\"y\":\"phantom\",\"f\":-1,\"o\":-1,\"m\":-1,\"n\":" + std::to_string(e.count) + ",\"sp\":0,\"a\":[0,0,0],\"b\":[0,0,0]}"); see = mine; }   // never say which one is real
@@ -636,6 +638,9 @@ struct Server {
         else if (op == "dash") w.dash(*s);
         else if (op == "word" && in >> i) { p.word = std::clamp(i, 0, 2); for (auto& m : p.mates) if (Ship* q = w.find(m.ship)) q->word = p.word; }      // to the ships that go along: 0 as they see fit, 1 what we shoot at, 2 stay close
         else if (op == "wing" && in >> i) s->in.wing = s->spec().craft > 0 ? std::clamp(i, 0, 3) : 0;
+        else if (op == "first" && in >> i) s->first = i >= 0 && i < FCount ? i : -1;      // what the repair parties see to first
+        else if (op == "door" && in >> i) { int k = 1; in >> k; at(p).door(*s, i, k != 0); }
+        else if (op == "vent" && in >> i) at(p).vent(*s, i);
         else if (op == "fix" && in >> i) { s->fix = i; s->fixT = .6; }             // by hand, as long as it keeps coming
         else if (op == "eject") { if (s->fuse > 0) s->in.eject = true; }
         else if (op == "phantom") w.firePhantoms(p.ship);
