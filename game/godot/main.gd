@@ -24,7 +24,7 @@ func _ready() -> void:
 	add_child(cam); cam.current = true; cam.cull_mask = 5          # layer 2: predictions, only on the target screen
 	zoom.size = Vector2i(460, 460); zoom.msaa_3d = Viewport.MSAA_4X; zoom.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(zoom); zoom.world_3d = get_viewport().find_world_3d(); zoom.add_child(zoom_cam); zoom_cam.current = true; zoom_cam.cull_mask = 3; zoom_cam.near = 40.
 	var layer := CanvasLayer.new(); add_child(layer); hud = Hud.new(); hud.main = self; layer.add_child(hud); inside = Interior.new(); inside.main = self; add_child(inside)
-	Gfx.apply(self); net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.note.connect(func(k, v): hud.nav.note(k, v)); net.refuse.connect(func(k, w): hud.nav.refuse(k, w)); net.ask.connect(func(n, i): hud.nav.ask(n, i)); net.logbook.connect(func(m): hud.nav.log_(m)); net.refitted.connect(_refitted)
+	Gfx.apply(self); net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.note.connect(func(k, v, m): hud.nav.note(k, v, m)); net.refuse.connect(func(k, w): hud.nav.refuse(k, w)); net.ask.connect(func(n, i): hud.nav.ask(n, i)); net.logbook.connect(func(m): hud.nav.log_(m)); net.refitted.connect(_refitted)
 	net.aboard.connect(board_hulk); net.lost.connect(func(w): inside.leave(); hud.message(w))
 	# title backdrop
 	for c in 2: var v := ShipView.new(); add_child(v); v.setup(JSON.parse_string(FileAccess.get_file_as_string("res://title_%s.json" % ["design", "titan"][c]))); title[c] = v

@@ -170,7 +170,7 @@ func _button(b: Dictionary) -> void:
 func gap(w: float) -> float: return B.filter(func(b): return b.id in ["match", "xo"]).map(func(b): return b.p.x + b.r + 8. + w / 2.).reduce(func(x, y): return maxf(x, y), 0.)          ## the middle of something so wide that keeps clear of the round keys on the left
 func _status(m: Dictionary) -> void:                 ## heat, charge and hull in one line over the gear
 	var tot := 0.; for x in m.mods: tot += x[0]
-	tot /= maxf(1, m.mods.size()); var x0 := bar_.end.x + 14; var x1: float = stick.x + size.x - edge[2] - stick.x - (54 + 90 + 29) * K - 10; x0 += 56. * K if x1 - x0 < 560. else 0.; var w := minf(x1 - x0, 460); var o := Vector2((x0 + x1 - w) / 2, low - 22); var q := (w - 20) / 3
+	tot = minf(tot / maxf(1, m.mods.size()), m.get("hl", 1.)); var x0 := bar_.end.x + 14; var x1: float = stick.x + size.x - edge[2] - stick.x - (54 + 90 + 29) * K - 10; x0 += 56. * K if x1 - x0 < 560. else 0.; var w := minf(x1 - x0, 460); var o := Vector2((x0 + x1 - w) / 2, low - 22); var q := (w - 20) / 3
 	var L := [["열", m.heat, RD if m.heat > .8 else OR if m.heat > .55 else Color(.8, .72, .6)], ["전력", m.e, RD if m.dark > 0 else Color(.4, .66, 1)], ["함체", tot, GR if tot > .6 else OR if tot > .3 else RD]]
 	if m.debt > .05: L[0] = ["관성", m.debt, RD if m.debt > .7 else Color(.5, .75, 1)] if m.debt > m.heat else L[0]
 	UiKit.plate(self, Rect2(o - Vector2(18, 38), Vector2(w + 16, 66)))

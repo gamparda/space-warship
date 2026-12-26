@@ -67,6 +67,32 @@ bool World::mend(Ship& s, int cells, double heal) {
     return any;
 }
 
+bool World::patch(Ship& s, int cells, double heal) {
+    Hull& h = s.hull; const Design& D = *h.d; bool any = false; DamageResult r;
+    for (int i = 0; i < D.count(); i++) if (h.alive(i) && !(s.lame > 0 && D.type[i] == Mod::Core)) if (double f = h.full(i) * PATCH; h.hp[i] < f * .999) h.hp[i] = float(std::min(f, h.hp[i] + h.full(i) * heal)), any = true;
+    for (int go = 0; go < cells; go++) {
+        // of the reactors, engines and nozzles, whichever is short: the one that needs the least
+        int need = -1; bool cut = false; double best = 1e18;
+        for (Mod t : {Mod::Reactor, Mod::Engine, Mod::Rcs}) {
+            double sum = 0; int n = 0; for (size_t k = 0; k < D.modules.size(); k++) if (D.modules[k].type == t) n++, sum += h.mods[k].eff > 0 && (h.mods[k].powered || h.mods[k].off) ? h.mods[k].eff : 0;
+            if (!n || sum / n >= LIMP) continue;
+            for (size_t k = 0; k < D.modules.size(); k++) if (auto& m = D.modules[k]; m.type == t && !(h.mods[k].eff > 0 && (h.mods[k].powered || h.mods[k].off))) if (double q = m.cells.size() * .4 - h.mods[k].alive; q < best) best = q, need = int(k), cut = h.mods[k].eff > 0;
+            break;
+        }
+        if (need < 0) break;
+        // one cell beside what still stands: of the part itself, of a line to it, or on the way there
+        int pick = -1; double near_ = 1e18;
+        for (int i = 0; i < D.count(); i++) if (D.type[i] != Mod::Empty && !h.alive(i) && !(s.lame > 0 && D.type[i] == Mod::Core)) {
+            int k[3]; D.coords(i, k); bool edge = false; for (int a = 0; a < 3 && !edge; a++) for (int b : {-1, 1}) { int e[3] = {k[0], k[1], k[2]}; e[a] += b; if (D.inside(e) && h.alive(D.idx(e[0], e[1], e[2]))) edge = true; }
+            if (!edge) continue;
+            double q = len(D.pos(i) - D.modules[need].center) - (cut ? info(D.type[i]).conducts ? 1e5 : 0 : D.owner[i] == need ? 1e5 : 0); if (q < near_) near_ = q, pick = i;
+        }
+        if (pick < 0) break;
+        h.hp[pick] = float(h.full(pick) * .3); h.refresh(r); any = true;
+    }
+    return any;
+}
+
 void World::systems(Ship& s) {
     const Spec& S = s.spec(); const Hull& h = s.hull;
     double hh = s.h();

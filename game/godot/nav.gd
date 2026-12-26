@@ -122,7 +122,7 @@ static func toll(d: float, n: int) -> Dictionary:    ## what a fold takes and co
 static func hot(s: Dictionary) -> bool: return s.stars[0].cls in ["BH", "PSR", "NS"]
 static func sort(t: Dictionary) -> String: return {"BH": "블랙홀", "PSR": "펄서", "NS": "중성자별"}.get(t.cls, t.cls.replace(" - ", "-") + "형 별")
 
-func note(k: String, v: int) -> void:                ## what the drive, the harbour and the lookouts report
+func note(k: String, v: int, more := {}) -> void:                ## what the drive, the harbour and the lookouts report
 	if hud.docking.note(k, v): return
 	var S: Callable = main.say; var bad := Color(1, .42, .34); var good := Color(1, .68, .36); var sfx: Sfx = main.sfx; var B: Array = sys().bodies
 	match k:
@@ -167,6 +167,8 @@ func note(k: String, v: int) -> void:                ## what the drive, the harb
 		"low": S.call("저고도 %s km. 상승하세요" % comma(v), OR); sfx.play("alarm", -2)
 		"air": S.call("대기권 진입! 선체 가열", bad); sfx.play("klaxon", 0); main.shake = maxf(main.shake, .5)
 		"crash": S.call("%s에 충돌" % B[v].name if v >= 0 and v < B.size() else "사건의 지평선 통과" if sys().stars[0].cls == "BH" else "항성에 추락", bad)
+		"patched": S.call("응급 수리 끝. 남은 손상 %d%%는 예비 부품이나 항구에서" % v, OR)
+		"towed": S.call("격침. 항구로 예인. 수리비 %s cr" % comma(v), bad)
 		"parts": S.call("수리 중. 예비 부품 %d" % v, TX)
 		"work": S.call("작업정 출발. 15초 대기", TX); sfx.play("click")
 		"workoff": S.call("작업정 복귀. 작업 미완료", OR)
@@ -188,7 +190,11 @@ func note(k: String, v: int) -> void:                ## what the drive, the harb
 		"siege": S.call("해적 접근. 총 %d차" % v, bad); sfx.play("klaxon", 2)
 		"wave": S.call("해적 출현!" + (" 마지막 차례" if v == 0 else " 남은 %d차" % v), bad); sfx.play("klaxon", 3)
 		"siegewon": S.call("방어 성공", GR); sfx.play("lock", 0, 1.1)
-		"docked": S.call("정박. 수리·보급 완료", GR); sfx.play("groan", -8); main.hud.berth(true)
+		"docked":
+			var owed := int(more.get("left", 0)); var pn := int(more.get("parts", 0))
+			S.call("정박. 수리·보급 완료" if not v else "정박. %s %s cr" % ["수리와 예비 부품 %d개" % pn if pn and v > pn * int(more.get("each", 0)) else "예비 부품 %d개" % pn if pn else "수리비", comma(v)], GR)
+			if owed: S.call("돈이 모자라 일부만 수리. %s cr 더 필요" % comma(owed), OR)
+			sfx.play("groan", -8); main.hud.berth(true)
 func who(i: int) -> String: return main.net.names.get(i, "적")
 func refuse(op: String, why: String) -> void:
 	if op in ["buy", "fit", "idle", "hull", "mate", "mend", "tbuy", "tsell", "market"]: hud.yard.say(YardUI.NO.get(why, PortUI.NO.get(why, why))); return

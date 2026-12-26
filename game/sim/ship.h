@@ -113,6 +113,7 @@ struct Hull {
     bool trace(V3 a, V3 b, V3& at) const;                    // first live cell on a segment
     DamageResult penetrate(V3 a, V3 b, double energy);
     bool blocked(V3 from, V3 dir, int ignoreModule) const;   // own hull in the line of fire?
+    double worn() const;                 // 0 as new .. 1: every cell counts for what it has lost
     double left() const;                 // share of the whole hull that is still there
     mutable double leftN = 1; mutable long long leftV = -1;
     double efficiency(Mod t) const;                          // 0..1 over all modules of a type

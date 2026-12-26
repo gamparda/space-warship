@@ -63,6 +63,8 @@ std::string baseSave(const Base& b); bool baseLoad(const std::string& line, Base
 struct Loss { int kind = 0, sys = 0, site = 0, relicsBroken = 0; };              // a ship of ours that lies somewhere: hull as the client counts them, where, relics that came back broken (only when given up)
 constexpr int RELIC_MEND = 2200, SALVAGE_MOST = 4000, GIVEUP_MOST = 12000, HULLS = 30;
 int salvageCost(int list, double by = 1);                                        // 10% of the list price; by: Base::lostK
+int repairCost(int list, double worn, double by = 1);                         // what is lost of a ship that still floats: a quarter of her gone costs as much as fetching a wreck; hardly anybody comes home with more
+constexpr double PART_MENDS = 15 / 220.;                                     // of a ship, by one spare part: Voyage::repairs
 int giveUpCost(int list, double by = 1);                                         // 30%
 int relicCost(int broken);
 std::string lossSave(const Loss& l); bool lossLoad(const std::string& line, Loss& l, int systems = 1 << 20);

@@ -132,6 +132,7 @@ bool baseLoad(const std::string& line, Base& b, int systems) {
 // ------------------------------------------------------------------ lost ships
 static int share(int list, double part, int most, double by) { return int(std::lround(std::min(std::max(0, list) * part, double(most)) * std::clamp(by, 0., 1.) / 10)) * 10; }
 int salvageCost(int list, double by) { return share(list, .1, SALVAGE_MOST, by); }
+int repairCost(int list, double worn, double by) { return worn < .01 ? 0 : int(std::lround(share(list, .1, SALVAGE_MOST, 1) * std::clamp(worn * 4, 0., 1.) * std::clamp(by, 0., 1.) / 10)) * 10; }
 int giveUpCost(int list, double by) { return share(list, .3, GIVEUP_MOST, by); }
 int relicCost(int broken) { return RELIC_MEND * std::clamp(broken, 0, 1000); }
 std::string lossSave(const Loss& l) { std::ostringstream o; o << "loss1 " << l.kind << ' ' << l.sys << ' ' << l.site << ' ' << l.relicsBroken; return o.str(); }

@@ -311,6 +311,7 @@ bool Hull::blocked(V3 from, V3 dir, int ignore) const {
     return hit;
 }
 
+double Hull::worn() const { int n = 0; double a = 0; for (int i = 0; i < d->count(); i++) if (d->type[i] != Mod::Empty) n++, a += std::clamp(1 - hp[i] / full(i), 0., 1.); return n ? a / n : 0; }
 double Hull::left() const {
     if (leftV != version) { int n = 0, a = 0; for (int i = 0; i < d->count(); i++) if (d->type[i] != Mod::Empty) n++, a += hp[i] > 0; leftV = version; leftN = n ? double(a) / n : 0; }
     return leftN;

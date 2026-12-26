@@ -4,7 +4,7 @@ signal report(k: int, v: int)
 signal joined
 signal event(e: Dictionary)
 signal lost(why: String)
-signal note(k: String, v: int)            # travelling
+signal note(k: String, v: int, more: Dictionary)            # travelling
 signal refuse(op: String, why: String)
 signal ask(who: String, to: int)
 signal logbook(m: Dictionary)
@@ -171,7 +171,7 @@ func _take(m) -> void:
 			designs[int(m.c)] = m; ShipView.prepare(m)
 			if design.is_empty(): design = m                    # the first one is always our own
 		"hello": me = int(m.i); if Opt.v.log or OS.get_environment("SHIP_LOG") == "1": send("log 1")
-		"n": note.emit(m.k, int(m.v))
+		"n": note.emit(m.k, int(m.v), m)
 		"no":
 			if m.w == "pass": open = false; _on = false; ws.close(); lost.emit("서버 암호 불일치")
 			else: refuse.emit(m.k, m.w)

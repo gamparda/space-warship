@@ -2,6 +2,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include "galaxy.h"
 #include "world.h"
 #include "battle.h"
@@ -40,7 +41,7 @@ public:
     int foes(double within = 3e5) const; bool snared(const Ship& s) const;      // snared: an enemy that keeps space from folding is near
     int reach(const Ship& s) const { if (s.dk) return s.dk->site; if (mode == Jump) return -1; int h = -1; double b = REACH; const auto& N = here().sites; for (size_t i = 0; i < N.size(); i++) if (double l = len(N[i].pos - origin - s.pos); N[i].kind == Site::Harbour && l < b) b = l, h = int(i); return h; }      // the harbour the pilot would bring her to from here
     int harbour() const;                                                         // index of a harbour in reach, or -1
-    bool dock(int ship);                                                         // made good as new
+    bool dock(int ship, double paid = 1, int stock = 3);                                                         // made good as new
     std::string berth(int ship, bool now);                                       // the pilot brings the ship alongside, or at once; empty, or why not
     void unberth(int ship, bool now = false); bool moored(int ship) const;                         // off again; made fast to the harbour, or lying off it
     void piers();
@@ -57,6 +58,7 @@ public:
     void settle();                                                               // take up an orbit
     std::string drill(int ship);                                                 // a target to learn on: it neither moves nor shoots, and nobody pays for it
     void siege(int n);                                                           // the harbour we lie at is attacked, wave after wave
+    int rank = 6;                                                             // of the captain who leads: the worst pirates do not bother with a beginner
     // Pirates that would rather be paid: `demand` is what they ask of us (0: nobody here has money, they shoot at once)
     static constexpr double PARLEY = 45;
     int demand = 0, asked = 0; double talkT = 0;                                 // asked: what they want now, 0 = no talks; talkT: seconds left to answer
@@ -82,5 +84,5 @@ private:
     void talk(); std::vector<std::pair<int, double>> given;                       // ships that have struck their colours, and how long ago
     void centre(V3 at); void share(int n); void fly(double dt); void hazards(); void leaveCharge(const char* why); void raiders(int n, double far, V3 from); void bots(); void prizes(); void beset(); void repairs();
     V3 heading(V3 p) const; double limit(V3 p, V3 dir) const; double clear(const Body& b) const; double left(V3 p) const; Ship* leader() { return w.find(lead); }
-    std::vector<std::pair<int, double>> fleeing; double warnT = 0, tideT = 0, mendT = 0, calm = 0; bool wasFoes = false, still = false; V3 axis{0, 0, 1};
+    std::vector<std::pair<int, double>> fleeing; double warnT = 0, tideT = 0, mendT = 0, calm = 0; bool wasFoes = false, still = false; std::set<int> patched; void shabby(int id); V3 axis{0, 0, 1};
 };

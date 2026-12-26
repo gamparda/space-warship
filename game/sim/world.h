@@ -161,6 +161,8 @@ public:
     Ship* adopt(std::unique_ptr<Ship> s);                              // ... and arrives there, knowing nobody
     int prey(const Ship&) const; static constexpr double RUSH = 1500; double mortar(int owner, const Ship& s); void jury(Ship&); void follow(Ship&); void leash(Ship&);                     // a ship that goes along with `chief`: whom it fights, and how it keeps its place when there is nobody
     bool mend(Ship&, int cells, double heal);                          // damage control: false when there is nothing left to do
+    bool patch(Ship&, int cells, double heal);                         // the same without spare parts: what still stands up to PATCH, and only so much of what is gone that she can fly home
+    static constexpr double PATCH = .6, LIMP = .35;
     void shear(Ship&, double share); void gash(Ship&, double over); void rip(Ship&, double dmg);                                       // the hull itself gives way somewhere
     void fault(Ship&, V3 a, V3 b, int killed, double extra = 0); void tend(Ship&);     // rooms along the way of a shot
     void crash(Ship&);
