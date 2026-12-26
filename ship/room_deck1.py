@@ -19,6 +19,10 @@ def panels(R, a, b, bands, holes=(), w=1.2, back='rubber', screws=True, t=.024, 
             seg = [(i * p + gap / 2, (i + 1) * p - gap / 2)]
             for h in holes:
                 if y0 < h[3] - .01 and y1 > h[2] + .01: seg = [q for s_ in seg for q in ((s_[0], min(s_[1], h[0] - .06)), (max(s_[0], h[1] + .06), s_[1])) if q[1] - q[0] > .05]
+            for h in holes:                                  # what a band has left above or below a window that reaches into it
+                e0, e1 = max(i * p + gap / 2, h[0] - .06), min((i + 1) * p - gap / 2, h[1] + .06)
+                for z0, z1 in ((h[3] + .06, y1), (y0, h[2] - .06)):
+                    if h[2] > .3 and y0 < h[3] - .01 and y1 > h[2] + .01 and z1 - z0 > .08 and e1 - e0 > .08: R.box(A + d * (e0 + e1) / 2 + Y * (z0 + z1) / 2 + n * t / 2, (e1 - e0, z1 - z0 - gap, t), mat, tint, .006, rot)
             for s0, s1 in seg:
                 f = RN.uniform(.93, 1.05); R.box(A + d * (s0 + s1) / 2 + Y * (y0 + y1) / 2 + n * t / 2, (s1 - s0, y1 - y0 - gap, t), mat, tuple(q * f for q in tint), .006, rot)
                 if screws and y1 - y0 > .4 and s1 - s0 > .4: [dot(R, A + d * x + Y * y + n * t, n) for x in (s0 + .05, s1 - .05) for y in (y0 + .06, y1 - .06)]

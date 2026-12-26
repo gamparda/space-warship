@@ -144,7 +144,7 @@ class Mach(Room):
     def door(s, w=1.4, h=2.2, t=(-.30, .06), tint=YEL):
         for q in (-1, 1): s.box((q * (w / 2 + .05), h / 2, sum(t) / 2), (.10, h, t[1] - t[0]), 'steel', r=.008); s.box((q * (w / 2 + .05), h * .5, t[1] + .003), (.07, h * .9, .004), 'paint', tint, .001); [s.hexb((q * (w / 2 + .05), y, t[1] + .005), Z, .010) for y in (.15, .8, 1.45, 2.05)]
         s.box((0, h + .05, sum(t) / 2), (w + .2, .10, t[1] - t[0]), 'steel', r=.008); s.box((0, -.012, sum(t) / 2), (w, .03, t[1] - t[0]), 'steel', r=.003); s.floor(-w / 2, w / 2, -.5, .3)
-        s.box((0, h / 2, -.31), (w + .02, h, .05), 'paint', GREY, .006) ; s.box((0, h * .45, -.283), (w, .10, .004), 'paint', tint, 0)      # its leaf, shut
+        # no leaf: the one in the passage is seen from both sides; a leaf in here would stand in the open doorway
     def extinguisher(s, p, n):
         p, n = V(p), V(n); c = p + n * .10; s.lathe(c - Y * .25, Y, [(.07, 0), (.075, .006), (.075, .40), (.06, .45), (.022, .48), (.022, .51)], 'paint', RED, 26); s.box(c + Y * .285, (.03, .05, .06), 'steel', r=.005); s.pipe([c + Y * .27, c + Y * .25 + n.cross(Y) * .09, c - Y * .1 + n.cross(Y) * .10], .009, 'rubber', WHITE, 8, .05); [s.box(p + n * .06 + Y * y, tuple(abs(q) for q in (n * .11 + n.cross(Y) * .165 + Y * .02)), 'steel', r=.004) for y in (-.12, .12)]
     def beacon(s, x, y, z, down=True):

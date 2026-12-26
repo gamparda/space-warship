@@ -1,12 +1,15 @@
 """What the game must know of the decks before a single room is loaded -> game/godot/models/decks.json; and how the engine is to import rooms.   python ship/pack_decks.py"""
 import json, os, glob, re
 H = os.path.dirname(os.path.abspath(__file__)); G = os.path.join(H, '../game/godot'); L = lambda p: json.load(open(p, encoding='utf8'))
+def reach(r, b):          # a view beyond the window belongs to the model, but nobody walks there: such a room must not claim the place (the control room took a third of the reactor hall)
+    f = L(os.path.join(G, 'models/interior_%s.json' % r))['floors']; x0, x1, z1 = min(q[0] for q in f), max(q[1] for q in f), max(q[3] for q in f)
+    return [x0 - .4 if x0 - b[0] > .6 else b[0], x1 + .4 if b[1] - x1 > .6 else b[1], b[2], z1 + .4 if b[3] - z1 > .6 else b[3], b[4]]
 P, F = L(os.path.join(H, 'deck_plan.json')), L(os.path.join(H, 'room_facts.json'))
 CRAWL = eval(re.search(r"^CRAWL = (.*)$", open(os.path.join(H, "room_dress.py"), encoding="utf8").read(), re.M).group(1))
 FAULT = dict(breaker=('switchgear', 'reactor'), pump=('pumps', 'coolant', 'reactor'), engine=('engine_ctl', 'reactor'), fire=('magazine', 'torpedoes', 'gun'), loader=('missiles', 'torpedoes', 'shell_lift'), arc=('capacitors',), sensor=('sensors', 'radar', 'comms'), server=('servers', 'navcomp', 'comms'), gun=('turret', 'gun')); SHIPS = dict(_ca='spine.ship', _dd='destroyer.ship', _sn='sniper.ship', _cv='carrier.ship')
 for SET in ('_dd', '_ca', '_sn', '_cv', '_st', ''):          # every kind of ship with rooms of its own; the big ship last, its rooms are counted below
     P = L(os.path.join(H, 'deck_plan%s.json' % SET)); F2 = dict(F, **(L(os.path.join(H, 'room_facts%s.json' % SET)) if SET else {})); F_ = F2
-    rooms = [dict({k: r[k] for k in ('slug', 'deck', 'yaw', 'at', 'door', 'cell', 'side', 'dw', 'name', 'rect')}, box=[F_[r['slug']]['lo'][0], F_[r['slug']]['hi'][0], F_[r['slug']]['lo'][2], F_[r['slug']]['hi'][2], F_[r['slug']]['hi'][1]]) for r in P['rooms']]
+    rooms = [dict({k: r[k] for k in ('slug', 'deck', 'yaw', 'at', 'door', 'cell', 'side', 'dw', 'name', 'rect')}, box=reach(r['slug'], [F_[r['slug']]['lo'][0], F_[r['slug']]['hi'][0], F_[r['slug']]['lo'][2], F_[r['slug']]['hi'][2], F_[r['slug']]['hi'][1]])) for r in P['rooms']]
     # which room breaks down when it is hit (sim/faults.cpp): the first of these that the ship has. The three smaller ships tell the server where they lie
     has = {r['slug']: r for r in rooms}; fault = {}
     for k, L_ in FAULT.items():

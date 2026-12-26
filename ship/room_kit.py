@@ -108,7 +108,9 @@ class Room:
 
 def bake(R, name, out, eyes, sharp=32., light=True):
     """One mesh for the light, then one per piece. Light map: red what the white lamps give, green the red ones, blue the screens."""
-    import room_dress; R.M = Matrix.Identity(4); R.rule = len(R.f); room_dress.dress(R, name); from room_settle import settle; settle(R, name, eyes, MATS) if not os.environ.get('RAWSHAPE') else None
+    import room_dress; R.M = Matrix.Identity(4); from room_spots import spots          # the places given by hand are not all: whoever stands behind a tank must see its back, and what is inside out is judged from where people walk
+    walk = [(x, y + 1.62, z) for x, y, z in spots(name, dict(R.A, posts=R.A.get('posts', []))) if z > .1] if 'floors' in R.A and 'blocks' in R.A else []
+    R.rule = len(R.f); room_dress.dress(R, name); from room_settle import settle; settle(R, name, list(eyes) + walk, MATS) if not os.environ.get('RAWSHAPE') else None
     if AUDIT:
         if os.environ.get('FACTS'): json.dump(R.A, open(os.path.join(os.environ['FACTS'], name + '.json'), 'w'))
         AUDIT.audit(R, name, eyes, MATS); return
@@ -130,7 +132,8 @@ def bake(R, name, out, eyes, sharp=32., light=True):
         v = np.array([tuple(p) for p in R.v], np.float32); json.dump(dict(A=R.A, lo=v.min(0).tolist(), hi=v.max(0).tolist(), pieces=names, tris=n), open(os.path.join(os.environ['FACTS'], name + '.json'), 'w'))
     if os.environ.get('COUNT'): print('TURNED', name, getattr(R, 'turned', 0)); return
     if os.environ.get('LOOK'): return _look(R, ob, me)
-    if light: _light(R, name, out, eyes, ob, me, names, mid, n, t0)
+    if light:
+        eyes = list(eyes) + walk; R.walk = len(walk); _light(R, name, out, eyes, ob, me, names, mid, n, t0)
     n = len(me.polygons)
     for i in range(len(MATS)):
         mt = me.materials[i]; mt.use_nodes = True; mt.node_tree.nodes.clear(); s = mt.node_tree.nodes.new('ShaderNodeBsdfPrincipled'); mo = mt.node_tree.nodes.new('ShaderNodeOutputMaterial'); mt.node_tree.links.new(s.outputs[0], mo.inputs[0]); mt.name = MATS[i]
@@ -163,6 +166,26 @@ def _light(R, name, out, eyes, ob, me, names, mid, n, t0):
                 q = V(p + nn[i] * .003); v = V(E[k]) - q; L = v.length
                 if bvh.ray_cast(q, v / L, L)[0] is None: seen[i] = True; break
             if seen[i]: break
+    flip = np.zeros(n, bool)          # a sheet that was put in with its face to the wall: nobody sees the front, somebody the back. It would be a hole: turned round
+    for i in np.nonzero(~seen & (ar > .002))[0]:
+        d = E - ce[i]; fr = np.nonzero(d @ nn[i] < -.05)[0]
+        if len(fr) > 60: o = np.argsort((d[fr] ** 2).sum(1)); fr = np.concatenate([fr[o[:36]], fr[o[36::max(1, (len(o) - 36) // 24)]]])
+        for k in fr:
+            for p in [ce[i]] + ([P3[i][z] * .8 + ce[i] * .2 for z in range(3)] if ar[i] > .1 else []):
+                q = V(p - nn[i] * .003); v = V(E[k]) - q; L = v.length
+                if bvh.ray_cast(q, v / L, L)[0] is None: flip[i] = True; break
+            if flip[i]: break
+    both = np.zeros(n, bool); W_ = E[-R.walk:] if getattr(R, 'walk', 0) else E[:0]          # a sheet one can walk round: its back gets a face of its own
+    for i in np.nonzero(seen & ~loose & (ar > .08))[0]:
+        d = W_ - ce[i]; fr = np.nonzero(d @ nn[i] < -.1)[0]; fr = fr[np.argsort((d[fr] ** 2).sum(1))[:24]]
+        g = np.random.default_rng(int(i)).random((min(30, 3 + int(ar[i] * 6)), 2)); g[g.sum(1) > 1] = 1 - g[g.sum(1) > 1]; pts = [ce[i]] + [P3[i][0] + (P3[i][1] - P3[i][0]) * a_ + (P3[i][2] - P3[i][0]) * b_ for a_, b_ in g]
+        for k in fr:
+            for p in pts:
+                q = V(p - nn[i] * .003); v = V(W_[k]) - q; L = v.length
+                if bvh.ray_cast(q, v / L, L)[0] is None: both[i] = True; break
+            if both[i]: break
+    print('BOTH SIDES', int(both.sum()), 'area %.2f' % (ar[both].sum() / 2))
+    seen |= flip; nn[flip] *= -1; print('FLIPPED', int(flip.sum()), 'area %.2f' % (ar[flip].sum() / 2), 'at', [tuple(round(float(x), 1) for x in ce[i]) for i in np.nonzero(flip)[0][np.argsort(-ar[flip])][:6]])
     side = {}          # of a wall of which one half shows the other half stays too: a sliver between two panels is easily missed
     for i in np.nonzero(ar > .05)[0]:
         for k in range(3): side.setdefault(tuple(sorted(tuple(np.round(P3[i][q], 3)) for q in (k, (k + 1) % 3))), []).append(i)
@@ -173,8 +196,13 @@ def _light(R, name, out, eyes, ob, me, names, mid, n, t0):
     for _ in range(40):
         more = {q for L_ in fold.values() if any(seen[z] for z in L_) for q in L_ if not seen[q]}; seen[list(more)] = True
         if not more: break
+    edge = {}          # and whatever touches a face that is seen and is turned to somebody: the test looks at a few points only, and a missing piece of a cone lets one look through an engine
+    turned = np.concatenate([((nn[k:k + 4000] @ E.T) - (ce[k:k + 4000] * nn[k:k + 4000]).sum(1)[:, None]).max(1) > .01 for k in range(0, n, 4000)])
+    for i in range(n):
+        for k in range(3): edge.setdefault(tuple(sorted(tuple(np.round(P3[i][q], 3).tolist()) for q in (k, (k + 1) % 3))), []).append(i)
+    more = {q for L_ in edge.values() if len(L_) > 1 and any(seen[z] for z in L_) for q in L_ if not seen[q] and turned[q]}; seen[list(more)] = True; print('NEXT TO', len(more))
     void = ~seen & (ar > .3) & ((E @ nn.T).max(0) - (ce * nn).sum(1) > .01); seen |= void; mid[void] = MATS.index('void'); me.polygons.foreach_set('material_index', mid); print('VOID', int(void.sum()))          # large faces turned to the room that no test sees may still show as a black line through a joint
-    b = bmesh.new(); b.from_mesh(me); b.faces.ensure_lookup_table(); bmesh.ops.delete(b, geom=[b.faces[i] for i in np.nonzero(~seen)[0]], context='FACES')
+    b = bmesh.new(); b.from_mesh(me); b.faces.ensure_lookup_table(); lost = [b.faces[i] for i in np.nonzero(~seen)[0]]; [b.faces[i].normal_flip() for i in np.nonzero(flip)[0]]; new = [f for f in bmesh.ops.duplicate(b, geom=[b.faces[i] for i in np.nonzero(both)[0]])['geom'] if isinstance(f, bmesh.types.BMFace)]; [f.normal_flip() for f in new]; bmesh.ops.delete(b, geom=lost, context='FACES')
     b.to_mesh(me); b.free(); n = len(me.polygons); mid = np.zeros(n, np.int32); me.polygons.foreach_get('material_index', mid); print('SEEN', n, '%.0f s' % (time.time() - t0))
     void = mid == MATS.index('void'); uv = np.zeros(len(me.loops) * 2, np.float32); me.uv_layers['Light'].data.foreach_set('uv', uv); me.polygons.foreach_set('hide', void)
     me.uv_layers.active = me.uv_layers['Light']; bpy.context.tool_settings.mesh_select_mode = (False, False, True); cl = mid == MATS.index('cloth')

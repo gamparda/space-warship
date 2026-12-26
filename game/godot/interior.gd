@@ -20,7 +20,11 @@ static func globals() -> void:
 	for k in [["in_white", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(1, .9, .78, 1)], ["in_red", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(1, .1, .05, 0)], ["in_glow", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(.3, .75, 1, 1)], ["in_core", RenderingServer.GLOBAL_VAR_TYPE_VEC4, Vector4(.35, .6, 1, 1)], ["in_glitch", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.], ["in_hurt", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.]]:
 		RenderingServer.global_shader_parameter_add(k[0], k[1], k[2])
 
-static func anchors(r: String) -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string("res://models/interior_%s.json" % r))
+static var solid := {}                                                ## things one would walk through although one sees them, found by tests/walls.gd and turned into obstacles by ship/room_solid.py
+static func anchors(r: String) -> Dictionary:
+	if solid.is_empty() and not OS.has_environment("NOSOLID") and FileAccess.file_exists("res://models/solid.json"): solid = JSON.parse_string(FileAccess.get_file_as_string("res://models/solid.json"))
+	var a: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://models/interior_%s.json" % r)); if a.has("blocks"): a.blocks.append_array(solid.get(r, []))
+	return a
 var torn := false
 func _torn(on: bool) -> void:                        ## only a damaged room needs the material that can be torn open
 	if on == torn: return

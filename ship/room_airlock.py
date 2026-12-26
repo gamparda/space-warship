@@ -34,7 +34,7 @@ for y in (.55, 1.75): R.cyl((-.93, y - .12, ZI - .16), (-.93, y + .12, ZI - .16)
 A['posts'] += [[-.95, ZI - .5, .14], [-1.02, ZI - 1.1, .14], [-1.10, ZI - 1.6, .14]]
 # ---------------------------------------------------------------- the chamber: octagonal, ribbed, grated floor
 z0, z1 = ZI + .72, D - .45; oc = [(CX, 0), (CX, 2.45), (CX - .95, 3.4), (-CX + .95, 3.4), (-CX, 2.45), (-CX, 0)]
-for (xa, ya), (xb, yb) in zip(oc, oc[1:]): R.quad((xa, ya, z1), (xa, ya, z0), (xb, yb, z0), (xb, yb, z1), 'paint', (.55, .57, .57)) if False else R.add([(xa, ya, z0), (xa, ya, z1), (xb, yb, z1), (xb, yb, z0)], [[3, 2, 1, 0]] if True else [], 'paint', (.50, .53, .54), smooth=False)
+for (xa, ya), (xb, yb) in zip(oc, oc[1:]): R.quad((xa, ya, z1), (xa, ya, z0), (xb, yb, z0), (xb, yb, z1), 'paint', (.55, .57, .57)) if False else R.add([(xa, ya, z0), (xa, ya, z1), (xb, yb, z1), (xb, yb, z0)], [[0, 1, 2, 3]], 'paint', (.50, .53, .54), smooth=False)
 R.deck(-CX, CX, z0, z1, -.10, 'rubber'); grating(R, -CX + .05, CX - .05, z0 + .02, z1 - .02, -.002, .05)
 for z in (z0 + .12, z0 + 1.25, z0 + 2.4, z0 + 3.55, z1 - .12):
     for (xa, ya), (xb, yb) in zip(oc, oc[1:]):

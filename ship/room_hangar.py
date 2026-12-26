@@ -20,7 +20,7 @@ with put(R, at(SX, SY, SZ)):
     for i in range(len(G) - 1):
         for j in range(n): a = [i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j]; R.add([vs[k] for k in a[::-1]], [[0, 1, 2, 3]], 'paint', BELLY if 5 <= j <= 13 else ACC if j in (4, 14) else BODY, jig=False)
     # frame of the hatch, the inside, seats, ramp
-    R.loft([sec(z, w, h, 1.25)[::-1] for z, w, h in ((0, 1.45, 1.22), (-.04, 1.40, 1.17), (0, 1.32, 1.09), (.3, 1.32, 1.09))], 'steel', WHITE, (False, False)); I_ = [sec(z, 1.32, 1.09, 1.25) for z in (.02, 2.2, 4.4, 5.6)]; vi = [p for g in I_ for p in g]; [R.add([vi[k] for k in (i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n)[::-1]], [[0, 1, 2, 3]], 'plastic', (.62, .64, .64), jig=False) for i in range(3) for j in range(n)]; R.add(I_[-1], [list(range(n))[::-1]], 'paint', (.45, .47, .48), smooth=False)
+    R.loft([sec(z, w, h, 1.25)[::-1] for z, w, h in ((0, 1.45, 1.22), (-.04, 1.40, 1.17), (0, 1.32, 1.09), (.3, 1.32, 1.09))], 'steel', WHITE, (False, False)); I_ = [sec(z, 1.32, 1.09, 1.25) for z in (.02, 2.2, 4.4, 5.6)]; vi = [p for g in I_ for p in g]; [R.add([vi[k] for k in (i * n + j, (i + 1) * n + j, (i + 1) * n + (j + 1) % n, i * n + (j + 1) % n)[::-1]], [[0, 1, 2, 3]], 'plastic', (.62, .64, .64), jig=False) for i in range(3) for j in range(n)]; R.add(I_[-1], [list(range(n))], 'paint', (.45, .47, .48), smooth=False)
     R.box((0, .22, 2.8), (2.0, .05, 5.5), 'rubber', (1.6, 1.6, 1.6), .004); R.box((0, 1.15, 5.57), (.8, 1.8, .04), 'paint', ACC, .02); R.box((.28, 1.15, 5.54), (.03, .2, .03), 'steel', r=.005)
     for s in (-1, 1):
         R.lamp((s * .5, 2.27, .5), (s * .5, 2.27, 5.2), (0, -1, 0), .07); R.box((s * 1.02, .52, 2.9), (.44, .06, 4.6), 'paint', (.3, .32, .34), .01)

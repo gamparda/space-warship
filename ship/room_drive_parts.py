@@ -148,7 +148,8 @@ def shell(R, X0, X1, Z1, H, dw, dh, lo, hi, acc, floor='rubber', ftint=WHITE, ce
     for x in frames:
         R.box((x, H - .14, Z1 / 2), (.24, .28, Z1), 'paint', fc, .014); R.box((x, H - .285, Z1 / 2), (.34, .025, Z1), 'paint', fc, .006)
         for z, s in ((.09, 1), (Z1 - .09, -1)):
-            R.box((x, H / 2, z), (.24, H, .18), 'paint', fc, .014); R.box((x, 1.55, z + s * .0905), (.06, .9, .002), 'paint', acc, 0); R.box((x, H - .5, z + s * .30), (.03, .5, .5), 'paint', fc, .003, Matrix.Rotation(s * pi / 4, 3, 'X')); [R.cyl((x + q * .085, y, z + s * .09), (x + q * .085, y, z + s * .10), .012, 'steel', n=6, e=.002) for q in (-1, 1) for y in (.25, .7, 1.2, 1.9, 2.5, 3.1, 3.7) if y < H - .4]
+            lo_ = dh + .10 if s > 0 and abs(x) < dw / 2 + .2 else 0          # above the door it ends on the lintel
+            R.box((x, (H + lo_) / 2, z), (.24, H - lo_, .18), 'paint', fc, .014); lo_ or R.box((x, 1.55, z + s * .0905), (.06, .9, .002), 'paint', acc, 0); R.box((x, H - .5, z + s * .30), (.03, .5, .5), 'paint', fc, .003, Matrix.Rotation(s * pi / 4, 3, 'X')); [R.cyl((x + q * .085, y, z + s * .09), (x + q * .085, y, z + s * .10), .012, 'steel', n=6, e=.002) for q in (-1, 1) for y in (.25, .7, 1.2, 1.9, 2.5, 3.1, 3.7) if lo_ < y < H - .4]
     for q in (-1, 1): R.box((q * (dw / 2 + .04), dh / 2, -.12), (.08, dh, .40), 'steel', r=.008)
     R.box((0, dh + .04, -.12), (dw + .16, .08, .40), 'steel', r=.008); R.box((0, -.008, -.12), (dw, .024, .40), 'steel', r=.003); [R.cyl((q * (dw / 2 + .04), y, .08), (q * (dw / 2 + .04), y, .088), .012, 'steel', n=6, e=.002) for q in (-1, 1) for y in (.2, .7, 1.2, 1.7, 2.05)]
     R.piece = 'Slide'; R.A['pieces']['Slide'] = [0, 0, -.16]; R.box((0, dh / 2, -.16), (dw + .05, dh - .012, .06), 'paint', leaf, .008)

@@ -97,7 +97,7 @@ with at(X1, WY, WC, -90):
     with at(0, .37, .03, 0, -38): R.lathe((0, .33, .0), (0, 0, 1), [(WR + .03, 0), (WR + .04, .005), (WR + .04, .022), (WR + .02, .03), (.10, .038), (0, .039)], 'paint', NAVY, 48); R.box((0, .02, .012), (.16, .08, .02), 'steel', BRASS, .005); [R.cyl((math.cos(t) * .2, .33 + math.sin(t) * .2, .03), (math.cos(t) * .2, .33 + math.sin(t) * .2, .043), .012, 'steel', BRASS, 12) for t in (.5, 1.57, 2.64, 3.7, 4.71, 5.7)]
     R.pipe([(-.22, .93, .30), (-.22, 1.17, .10)], .004, 'steel', n=6)
 with at(X1, 0, WC - .75, -90): R.box((.0, .92, .07), (.42, .025, .14), 'paint', DOOR, .006); [R.box((q * .16, .87, .05), (.02, .09, .10), 'steel', BRASS, .004) for q in (-1, 1)]; R.M = R.M @ Matrix.Translation((-.08, .934, .07)); book(.03, .20, .11, (.05, .10, .20)); R.M = R.M @ Matrix.Translation((.17, 0, 0)); mug((.1, .2, .45), False)
-R.floor(X0, X1, 0, CZ); R.floor(W[0] - .2, X1, CZ - .3, Z1)
+R.floor(X0, X1, 0, CZ); R.floor(X0, X1, CZ - .3, Z1)          # up to the basins too, not only in the cabins
 
 # ---------------------------------------- by the door: dryers, paper, bin, bench, screen, and a plant somebody waters
 for x in (1.45, 1.95):
