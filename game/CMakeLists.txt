@@ -6,7 +6,7 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 # Engine-free combat core. Units: metres, seconds, kg, joules. +X = bow.
-add_library(sim STATIC sim/ship.cpp sim/refit.cpp sim/ups.cpp sim/world.cpp sim/systems.cpp sim/officer.cpp sim/craft.cpp sim/faults.cpp sim/galaxy.cpp sim/voyage.cpp sim/mission.cpp sim/trade.cpp sim/dock.cpp)
+add_library(sim STATIC sim/ship.cpp sim/refit.cpp sim/ups.cpp sim/world.cpp sim/systems.cpp sim/officer.cpp sim/craft.cpp sim/faults.cpp sim/galaxy.cpp sim/voyage.cpp sim/mission.cpp sim/trade.cpp sim/dock.cpp sim/battle.cpp)
 target_include_directories(sim PUBLIC sim)
 if(MSVC)
   target_compile_options(sim PUBLIC /W4 /utf-8)

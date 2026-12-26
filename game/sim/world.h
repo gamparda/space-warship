@@ -70,6 +70,7 @@ struct Ship {
     int kills = 0, parts = 2;                         // spare parts, for repairs between the stars
     double botT = 0; V3 botJink; int botPhase = 0, botShot = -1; double botCd = 0, tReload = 0;
     int cls = 0, team = 0, alias = 0;
+    int squad = -1, sOrder = 1, sPrey = -1; V3 sAt;    // in a fleet battle (battle.cpp): its squad, the squad's order, whom to shoot at, its place
     // heat
     double heat = 0; bool hot = false; double tearT = 0;
     // missiles and point defence
@@ -166,7 +167,10 @@ public:
     std::vector<Event> events;      // produced by the last step()
     uint64_t tick = 0;
     Rng rng;
+    double fog = 1; struct Pull { V3 at; double mu = 0; } pull;        // a nebula: share of the reach the sensors keep; a mass that pulls at ships and slugs
+    V3 fall(V3 p) const { V3 d = pull.at - p; double r = std::max(len(d), 1.), k = std::max(r, 2.5e4); return d * (pull.mu / (r * k * k)); }
 private:
+    int marked(const Ship&) const; void keep(Ship&); void drill(Ship&, const Track&);      // ships in a squad
     void officer(Ship&); void think(Ship&); void raid(Ship&, const Track&); void snipe(Ship&, const Track&); void herd(Ship&, const Track&); void charge(Ship&, const Track&); V3 collision(const Ship&, const Track&, V3* push = nullptr) const; void ramming(const std::vector<std::pair<V3, Q4>>& before); void launchCraft(Ship&); void moveCraft(); void sense(Ship&); void fly(Ship&); void gunnery(Ship&);
     void systems(Ship&); void defend(Ship&); void grow(Ship&); void spawnPhantoms(); void moveMissiles(); void assign(Ship&); void jump(Ship&); void shock(const Missile&, V3 at, int direct); void bend(Slug&);
     void moveSlugs(const std::vector<std::pair<V3, Q4>>& before);
