@@ -1,6 +1,9 @@
 #include "world.h"
 #include <cstring>
 
+#include <cstdlib>
+static double knob(const char* n, double d) { const char* e = getenv(n); return e ? atof(e) : d; }
+static const double KJ = knob("KJ", 300), KP = knob("KP", 10);
 namespace {
 constexpr double EYE_R = 3e4, RADAR_R = 1e7, IR_R = 1.5e5, ESM_R = 3e7;             // a radar is heard three times as far as it sees; a silent cold ship stays hard to find
 double lerp(double a, double b, double t) { return a + (b - a) * std::clamp(t, 0., 1.); }
@@ -563,7 +566,7 @@ int World::marked(const Ship& s) const {                                       /
 void World::keep(Ship& s) {                                                     // to its place in the squad, and there it weaves
     s.in.match = s.in.gun = s.in.brake = s.in.manual = false; double a = std::max(.5, s.thrustMax() / s.hull.mass);
     V3 d = s.sAt - s.pos, want; double far = len(d); if (far > 400) want = d * (std::min({std::sqrt(.7 * a * far), far * .07, 1300.}) / far);
-    if (s.in.target >= 0) { if (!s.big() && (tick + s.id * 97) % 600 == 0) { V3 r = rng.gauss3(); s.botJink = norm(r); } want += s.botJink * std::min(120., 5 * a); }
+    if (s.in.target >= 0) { if (!s.big() && (tick + s.id * 97) % int(60 * KP) == 0) { V3 r = rng.gauss3(); s.botJink = norm(r); } want += s.botJink * std::min(KJ, KP * .6 * a); }
     for (auto& o : ships) if (o->id != s.id && o->real() && o->alive) { V3 q = s.pos - o->pos; double r = len(q), R = (s.spec().radius + o->spec().radius) * 2 + 500; if (r < R && r > 1) want += q * (150 * (1 - r / R) / r); }
     if (pull.mu > 0) {                                                           // never through the middle: round it, and hold against the pull
         V3 q = s.pos - pull.at; double r = std::max(1., len(q)), R = 5e4; V3 out = q * (1 / r); if (r < R * 1.4) { double in = -dot(want, out); if (in > 0) { V3 side = d - out * dot(d, out); want += out * in + norm(side, cross(out, V3{0, 0, 1})) * std::min(in, 500.); } }

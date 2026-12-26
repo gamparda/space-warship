@@ -1,8 +1,11 @@
 // Fleet battles: who stands where, whom they go for, and when a side has had enough.
 #include "battle.h"
 
+#include <cstdlib>
+static double knob(const char* n, double d) { const char* e = getenv(n); return e ? atof(e) : d; }
 namespace {
-constexpr double EDGE = 1.1e5, LONGEST = 1500, LEAVE = 40, PATIENCE = 20;
+const double KR = knob("KR", 1.7), KW = knob("KW", 100), KF = knob("KF", .5), KT = knob("KT", 150), KG = knob("KG", 720), KM = knob("KM", .62);
+const double EDGE = knob("KE", 1.1e5); constexpr double SPARE = 0, LONGEST = 1500, LEAVE = 40, PATIENCE = 20;
 const int ROLE[30] = {0, 0, 1, 2, 2, 1, 0, 0, 0, 0, 1, 1, 0, 1, 2, 1, 2, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0};       // hulls as the client counts them: 0 line 1 fast 2 far
 const bool HEAVY[30] = {0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1};
 V3 flat(V3 v, V3 n) { return v - n * dot(v, n); }
@@ -26,9 +29,9 @@ void Battle::bring(World& w, int team, const std::vector<int>& hulls, bool reser
     std::vector<std::pair<int, std::vector<int>>> G;
     for (int r = 0; r < 3; r++) { int n = int(by[r].size()); if (!n) continue; int g = std::max(1, int(std::lround(n / 4.5))); size_t first = G.size(); for (int k = 0; k < g; k++) G.push_back({r, {}}); for (int k = 0; k < n; k++) G[first + k % g].second.push_back(by[r][k]); }
     for (size_t k = 0; k < G.size() && G.size() > 1;) if (G[k].second.size() < 3) { size_t j = k ? 0 : 1; for (int c : G[k].second) G[j].second.push_back(c); G.erase(G.begin() + k); k = 0; } else k++;      // two ships are no squad
-    double x = team == 2 ? -1 : 1; static const char* N[] = {"전열", "기동대", "포격대"};
+    double x = team == 2 ? -1 : 1, beat = rng.uni(); static const char* N[] = {"전열", "기동대", "포격대"};
     for (size_t k = 0; k < G.size(); k++) {
-        Squad q{}; q.id = int(squads.size()); q.team = team; q.role = G[k].first; q.reserve = reserve; q.side = (k + team) % 2 ? 1 : -1; q.name = reserve ? "예비대" : std::string(N[q.role]) + " " + std::to_string(k + 1);
+        Squad q{}; q.id = int(squads.size()); q.team = team; q.role = G[k].first; q.reserve = reserve; q.beat = beat + k * .618; q.side = (k + team) % 2 ? 1 : -1; q.name = reserve ? "예비대" : std::string(N[q.role]) + " " + std::to_string(k + 1);
         double y = (double(k) - (G.size() - 1) / 2.) * 2.6e4 + rng.gauss() * 4e3, z = rng.gauss() * 6e3; if (reserve) y += (where[team] == 2 ? 6e4 : 0) * q.side;
         q.at = centre + V3{x * (EDGE - (reserve ? 0 : 2e4)), y, z}; int i = 0;
         for (int c : G[k].second) {
@@ -62,7 +65,7 @@ void Battle::look(World& w) {
         if (!gone) { const Hull& h = s->hull; spent = h.left() < .3 || (h.efficiency(Mod::Turret) <= 0 && h.efficiency(Mod::Spinal) <= 0 && h.efficiency(Mod::Launcher) <= 0 && h.efficiency(Mod::Bay) <= 0) || h.efficiency(Mod::Engine) <= 0; }
         if (!gone && !spent) continue;
         o.out = true; std::erase(q.ships, o.id); if (rout || over) continue;     // a ship that cannot fight or steer any more is as good as lost to its side
-        double m = o.w / std::max(1., total[o.team]); lost[o.team] += o.w; morale[o.team] -= .62 * m + (q.convoy ? .12 : 0) + (o.id == flag[o.team] ? .2 : 0);
+        double m = o.w / std::max(1., total[o.team]); lost[o.team] += o.w; morale[o.team] -= KM * m + (q.convoy ? .12 : 0) + (o.id == flag[o.team] ? .2 : 0);
         if (s && s->alive) { s->sOrder = Squad::Back; s->sPrey = -1; s->sAt = centre + V3{o.team == 2 ? -EDGE * 1.6 : EDGE * 1.6, s->pos.y - centre.y, s->pos.z - centre.z}; }
     }
     for (auto& q : squads) {
@@ -97,7 +100,7 @@ void Battle::leave(int team) { if (rout || over) return; rout = team; routT = 0;
 
 void Battle::command(int team, bool captain) {                                   // the staff of one side, every four seconds
     const int M = plan.manner[team]; double x = team == 2 ? -1 : 1;
-    if (t > 420 && odds(team) < .25 && t > refused) {
+    if (t > KG && odds(team) < .25 && t > refused) {
         if (!captain) return leave(team);
         if (!ask.kind) ask = {1, PATIENCE};
     }
@@ -114,6 +117,10 @@ void Battle::command(int team, bool captain) {                                  
         double close = 1e18; for (auto* e : foe) if (!e->convoy) close = std::min(close, len(e->mid - q.mid));
         if (q.broke && q.calm <= 0 && q.order != Squad::Back && close < 5e4) { q.order = Squad::Back; q.prey = -1; q.calm = 60; q.at = centre + V3{x * 1e5, q.mid.y - centre.y, q.mid.z - centre.z}; continue; }      // it catches its breath, then goes on
         if (near && &q != home && !q.broke && q.prey != near->id && taken[near->id] < 2) { if (q.prey >= 0) taken[q.prey]--; q.prey = near->id; taken[near->id]++; q.order = Squad::Attack; q.calm = 40; continue; }
+        if (double k = std::fmod(t / KW + q.beat, 1.); &q != near && (t < KT || (k > KF && close < 7e4 * KR))) {          // they take turns: while some are at it the others catch their breath out of reach
+            if (q.prey >= 0) taken[q.prey]--;
+            q.order = Squad::Hold; q.prey = -1; q.calm = 0; q.at = centre + V3{x * (t < KT ? 8e4 - 2e4 * t / KT : 6.5e4) * std::max(1., KR * .7), q.mid.y - centre.y, q.mid.z - centre.z}; continue;
+        }
         const Squad* old = get(q.prey); if (q.calm > 0 && old && !old->ships.empty()) continue;
         const Squad* best = nullptr; double b = 1e18;
         for (auto* e : foe) {
@@ -137,7 +144,7 @@ void Battle::steer(World& w) {                                                  
         if (q.ships.empty()) continue;
         const double x = q.team == 2 ? -1 : 1; const int M = plan.manner[q.team]; Squad* e = get(q.prey); if (e && (e->ships.empty() || e->team == q.team)) e = nullptr;
         if (q.convoy) { if (!rout) q.at.y += 210; if (q.mid.y > centre.y + 1.3e5) { for (int i : q.ships) { safe[q.team]++; for (auto& o : all) if (o.id == i) o.out = true; w.remove(i); } morale[q.team] = std::min(1., morale[q.team] + .03 * double(q.ships.size())); q.ships.clear(); continue; } }
-        V3 goal = q.at, face{-x, 0, 0}; double reach = q.role == 2 ? 6e4 : q.role == 1 ? 2.2e4 : 2.6e4; if (M == 1) reach *= .85; if (M == 2) reach *= 1.3;
+        V3 goal = q.at, face{-x, 0, 0}; double reach = q.role == 2 ? 6e4 : q.role == 1 ? 2.2e4 : 2.6e4; if (M == 1) reach *= .85; if (M == 2) reach *= 1.3; reach *= KR;
         bool lead = std::find(q.ships.begin(), q.ships.end(), flag[q.team]) != q.ships.end(); if (lead && !q.hand) reach += 1e4;
         if (rout == q.team || q.order == Squad::Back) goal = {centre.x + x * (rout ? 4e5 : 1e5), q.mid.y, q.mid.z};
         else if (q.order == Squad::Close) goal = cap ? cap->pos : q.team == 2 ? q.at : q.mid;
