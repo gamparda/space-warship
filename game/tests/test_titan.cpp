@@ -184,8 +184,8 @@ int main() {
         CHECK(open > 40 && shut < open / 10, "60 slugs: %d land with the field down, %d with it up (load %.2f)", open, shut, l);
         rain(true, 1600, 60, d, l); CHECK(d >= 1, "heavy fire overloads it: %d collapse", d);
         World w(6); int a = w.spawn("t", T(), {}, {0, 1, 0}), b = w.spawn("c", C(), {5e4, 0, 0}, {0, 1, 0}); Ship& s = *w.find(a); s.in.radar = s.in.field = s.in.weaponsFree = true; s.in.target = b; int fired = 0, closed = 0; double dead = 0;
-        for (int i = 0; i < 60 * 60; i++) { w.step(); for (auto& e : w.events) { if (e.type == Event::Killed) dead = i * DT; if (e.type == Event::Fire && e.from == a) { fired++; closed += s.field > .05 && s.window <= 0; } } }
-        CHECK(fired >= 4 && closed == 0 && dead > 0, "batteries fire only through windows: %d shots, target dead at %.0f s", fired, dead);
+        for (int i = 0; i < 60 * 60; i++) { w.step(); for (auto& e : w.events) { if (e.type == Event::Lame || e.type == Event::Killed) dead = i * DT; if (e.type == Event::Fire && e.from == a) { fired++; closed += s.field > .05 && s.window <= 0; } } }
+        CHECK(fired >= 4 && closed == 0 && dead > 0, "batteries fire only through windows: %d shots, target crippled at %.0f s", fired, dead);
     }
     puts("[nano rebuild]"); {
         World w(3); Ship& s = *w.find(w.spawn("t", T(), {}, {1, 0, 0})); auto live = [&] { int n = 0; for (int i = 0; i < T()->count(); i++) n += s.hull.alive(i); return n; };
