@@ -378,7 +378,10 @@ func fill(c: Control) -> Control: body.add_child(c); c.set_anchors_and_offsets_p
 # ------------------------------------------------------------------ 1: whose side
 func _side() -> void:
 	var n := int(war.get("can", 0)); var S := sides()
-	if S.is_empty(): var e: VBoxContainer = fill(V_()); e.alignment = BoxContainer.ALIGNMENT_CENTER; var l := L_("지금 열린 전역이 없다", 24, HudBase.TX, 700); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; e.add_child(l); return
+	if S.is_empty():
+		var e: VBoxContainer = fill(V_()); e.alignment = BoxContainer.ALIGNMENT_CENTER; var want := int(war.get("want", -1)); var h = main.get("hud") if main else null
+		for q in [["아직 부르는 곳이 없다" if want > 0 else "지금 열린 전역이 없다", 24, HudBase.TX, 700]] + ([["공훈 %d부터 전쟁에 나갈 수 있다. 지금 %d." % [MissionUI.NEED[want - 1], h.quests.merit], 17, HudBase.TX, 400], ["항구 게시판의 임무를 마치면 공훈이 오른다.", 17, SOFT, 400]] if want > 0 and h else []): var l := L_(q[0], q[1], q[2], q[3]); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; e.add_child(l)
+		return
 	var v: VBoxContainer = fill(V_(14)); var host := int(war.get("mode", 0)) == 0; var cards := H_(20); tall(cards); v.add_child(cards)
 	for i in S.size():
 		var p := int(S[i]); var on := p == side; var b := Button.new(); press_(b, "", on); wide(b); tall(b); b.disabled = not host; b.pressed.connect(func(): side = p; sig = ""; _sfx("click", -6.)); cards.add_child(b)

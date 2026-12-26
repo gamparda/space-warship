@@ -5,6 +5,28 @@
 // ------------------------------------------------------------------ what is on the hull
 static bool solid(const Design& D, V3 p) { int c[3]; for (int k = 0; k < 3; k++) c[k] = int(std::floor(p[k] / D.cell + D.n[k] / 2.)); return D.inside(c) && D.type[D.idx(c[0], c[1], c[2])] != Mod::Empty; }
 double bowReach(const Design& D) { double x = -1e9; for (int i = 0; i < D.count(); i++) if (D.type[i] != Mod::Empty) x = std::max(x, D.pos(i).x + D.cell / 2); return x; }
+// The lock is a door people walk through: in the side of the middle body, where nothing stands before it, and well away from engines, guns and nozzles
+static void lockOf(const Design& D, double lo, Rig& r) {
+    static const struct { const char* n; double x; } DOOR[] = {{"DAGGER", 38}, {"MAGPIE", 41}, {"LONGBOW", -200}, {"CRANE", -65}, {"HERMIT", 6}, {"VULTURE", -130}, {"OX", 108}, {"MAMMOTH", 372}, {"HERON", 4}, {"HYENA", 200}};      // where people go in, if it is not amidships: not into a pod, a wheel, a barrel or a container
+    double at = .08 * (r.bow - lo), firm = 45; for (auto& q : DOOR) if (D.name == q.n) at = q.x, firm = 400;
+    const double c = D.cell, len = r.bow - lo, full = std::clamp(len / 300, .4, 1.); const int X = D.n[0], Y = D.n[1], Z = D.n[2]; double best = -1e9, most = 0;
+    std::vector<double> skin(X * Z, -1e9); std::vector<char> bad(X * Z), mid(X * Z);         // seen from the left: how far out, whether it is a machine, whether the middle body reaches that far without a gap
+    for (int x = 0; x < X; x++) for (int z = 0; z < Z; z++) for (int y = Y - 1; y >= 0; y--) if (Mod m = D.type[D.idx(x, y, z)]; m != Mod::Empty) {
+        V3 p = D.pos(D.idx(x, y, z)); skin[x * Z + z] = p.y + c / 2; most = std::max(most, p.y + c / 2);
+        bad[x * Z + z] = m == Mod::Engine || m == Mod::Rcs || m == Mod::Radiator || m == Mod::Turret || m == Mod::Launcher || m == Mod::Pd || m == Mod::Spinal || m == Mod::Ring;
+        bool whole = true; for (int q = Y / 2; q <= y; q++) whole &= D.type[D.idx(x, q, z)] != Mod::Empty; mid[x * Z + z] = whole; break;
+    }
+    std::vector<V3> hot; for (int i = 0; i < D.count(); i++) if (D.type[i] == Mod::Engine) hot.push_back(D.pos(i));
+    for (double f : {full, full * .8, full * .62, full * .48}) for (int x = 0; x < X; x++) for (int z = Z / 2 - 2; z <= Z / 2 + 1; z++) {
+        const double top = skin[x * Z + z], px = (x + .5 - X / 2.) * c, pz = (z + .5 - Z / 2.) * c, R = 16 * f; if (!mid[x * Z + z] || bad[x * Z + z] || top <= 0) continue;
+        int flat = 0, n = 0; bool clear = true, rests = true; const int k = int(std::ceil(R / c));
+        for (int i = -k; i <= k && clear; i++) for (int j = -k; j <= k; j++) { double d = std::hypot(i, j) * c; if (d > R + c * .5) continue; int a = x + i, b = z + j; double s = a < 0 || b < 0 || a >= X || b >= Z ? -1e9 : skin[a * Z + b];
+            if (s > top + c * .5) { clear = false; break; } if (d > 8 * f) continue; n++; flat += s > top - 1.5 * c; if (s > -1e8 && bad[a * Z + b]) rests = false; }
+        if (!clear || !rests || flat < n * .7) continue;
+        double off = 1e9; for (V3 h : hot) off = std::min(off, std::hypot(h.x - px, h.z - pz));
+        double v = 60 * f / full - firm * std::abs(px - at) / len - std::abs(pz) / c - 40 * std::max(0., 1 - off / (R * 2.5)) + 10. * flat / n; if (v > best) best = v, r.port = {px, top, pz}, r.wide = f;
+    }
+}
 std::shared_ptr<const Rig> rigOf(const std::shared_ptr<const Design>& d) {
     static std::vector<std::pair<std::weak_ptr<const Design>, std::shared_ptr<const Rig>>> known;
     std::erase_if(known, [](auto& k) { return k.first.expired(); });
@@ -23,9 +45,11 @@ std::shared_ptr<const Rig> rigOf(const std::shared_ptr<const Design>& d) {
     }
     double w = 0; for (int i = 0; i < D.count(); i++) if (D.type[i] != Mod::Empty && D.pos(i).x > r->bow - 8 * c) w = std::max(w, std::abs(D.pos(i).y)); w = std::min(w * .7, 9 * c * .5);
     for (int i = 0; i < 4; i++) r->noz.push_back({{r->bow - 6 * c, i & 1 ? w : -w, i & 2 ? w : -w}, {-1, 0, 0}, .2 * D.spec.engine_n * engines, -1, 2});
-    double best = -1e9, lo = 1e9; for (int i = 0; i < D.count(); i++) if (D.type[i] != Mod::Empty) lo = std::min(lo, D.pos(i).x);
-    double reach = 0; for (int i = 0; i < D.count(); i++) if (D.type[i] != Mod::Empty) reach = std::max(reach, D.pos(i).y + c / 2);
-    for (int x = 0; x < D.n[0]; x++) {                             // the lock: as far out as the hull goes near the middle, on something flat
+    double lo = 1e9; for (int i = 0; i < D.count(); i++) if (D.type[i] != Mod::Empty) lo = std::min(lo, D.pos(i).x);
+    if (!r->big) lockOf(D, lo, *r);                                  // the 8 km ship makes fast to nothing
+    if (r->port.y > 0) { double far = 0; for (int i = 0; i < D.count(); i++) if (D.type[i] != Mod::Empty) far = std::max(far, D.pos(i).y + c / 2); r->boom = std::max(0., far - r->port.y - 100); }
+    double reach = 0, best = -1e9; if (r->port.y <= 0) for (int i = 0; i < D.count(); i++) if (D.type[i] != Mod::Empty) reach = std::max(reach, D.pos(i).y + c / 2);
+    if (r->port.y <= 0) for (int x = 0; x < D.n[0]; x++) {         // no such place: as far out as the hull goes near the middle, on something flat
         double top = -1e9, px = (x + .5 - D.n[0] / 2.) * c; if (px < lo * .75 || px > r->bow * .75) continue;
         for (int y = D.n[1] - 1; y >= 0; y--) { int z = D.n[2] / 2, i = D.idx(x, y, z); if (D.type[i] == Mod::Empty) continue; bool plain = D.type[i] != Mod::Radiator && D.type[i] != Mod::Engine && D.type[i] != Mod::Turret; if (plain) top = D.pos(i).y + c / 2; break; }
         if (top < 0 || reach - top > 105) continue;
@@ -47,7 +71,7 @@ int Dock::nearest(V3 at, V3 ship) { V3 p = unrot(station(), ship - at); return i
 double Dock::gate(const Ship& s) const { return 4750 + rig->bow - s.hull.com.x; }
 V3 Dock::want(const Ship& s, double off, double out) const {
     if (rig->big) return {4400 + 2500 + rig->bow - s.hull.com.x, 0, 0};
-    V3 p = rig->port - s.hull.com; return V3{cx + p.x + out, -WALL + off + p.y, -p.z};      // the ship lies with its bow to the station: its x and y are the berth's, backwards
+    V3 p = rig->port - s.hull.com; return V3{cx + p.x + out, -WALL + rig->boom + off + p.y, -p.z};      // the ship lies with its bow to the station: its x and y are the berth's, backwards
 }
 static const Q4 NOSE_IN{0, 0, 0, 1};
 
@@ -209,7 +233,7 @@ void Dock::take(Ship& s, bool on) {
 }
 void Dock::guide(Ship& s) {
     t += DT; all += DT; u.assign(rig->noz.size(), 0); const Q4 B = frame(), Bi{B.w, -B.x, -B.y, -B.z}, q = normq(Bi * s.q); V3 c = unrot(B, s.pos + rot(s.q, s.hull.com) - zero());
-    Q4 e = Q4{q.w, -q.x, -q.y, -q.z} * NOSE_IN; tilt = 2 * std::atan2(std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z), std::abs(e.w)) * 180 / M_PI; gap = (c + rot(q, rig->port - s.hull.com)).y + WALL;
+    Q4 e = Q4{q.w, -q.x, -q.y, -q.z} * NOSE_IN; tilt = 2 * std::atan2(std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z), std::abs(e.w)) * 180 / M_PI; gap = (c + rot(q, rig->port - s.hull.com)).y + WALL - rig->boom;
     togo = unrot(q, want(s, 0, 0) - c); rate = unrot(s.q, s.vel); if (stop) s.in.brake = true, s.in.throttle = 0; if (nigh(s, 1)) phase = Hand, t = 0;
 }
 // With nozzles on one side only: everything but turning is done by the engines
@@ -253,7 +277,7 @@ void Dock::step(Ship& s, World& w) {
     double laty = lat, latz = lat; if (!rig->big) { measure(s); laty = std::clamp(.8 * help * std::min(can[0], can[WAYS / 2]), .02, std::max(.02, lat)); latz = std::clamp(.8 * help * std::min(can[WAYS / 4], can[WAYS * 3 / 4]), .02, std::max(.02, lat)); }      // what is really there, not the sum of all
     double drive = 1; V3 vw, plain; const int phase0 = phase; const bool single = odd && !rig->big; auto ease = [](double e, double a, double most) { double m = std::min({most, std::sqrt(2 * .5 * a * std::abs(e)), std::abs(e) * .35}); return e < 0 ? -m : m; };
     auto hold = [&](V3 to, V3 most) { V3 e = to - c; vw = {ease(e.x, std::min(aft, phase == Line || phase == Back ? 16. : 8.), most.x), ease(e.y, laty, most.y), ease(e.z, latz, most.z)}; };
-    V3 pr = c + rot(q, rig->port - h.com); gap = pr.y + WALL;                    // the lock of the ship before the collar
+    V3 pr = c + rot(q, rig->port - h.com); gap = pr.y + WALL - rig->boom;                    // the lock of the ship before the collar
     V3 pv = v + rot(q, cross(s.w, rig->port - h.com)), off{pr.x - cx, 0, pr.z}; double loose = std::hypot(off.x, off.z), slip = std::hypot(pv.x, pv.z);
     V3 er; { Q4 e = Q4{q.w, -q.x, -q.y, -q.z} * NOSE_IN; if (e.w < 0) e = {-e.w, -e.x, -e.y, -e.z}; double a = 2 * std::atan2(std::sqrt(e.x * e.x + e.y * e.y + e.z * e.z), e.w); tilt = a * 180 / M_PI; }
     switch (phase) {

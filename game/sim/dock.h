@@ -9,7 +9,7 @@ struct Ship;
 // collar and the walls of the berth do to it are forces as well.
 struct Nozzle { V3 p, d; double f; int module, kind; };        // where the gas leaves, which way it pushes the ship, N; kind 0 small ones round the hull, 1 main engine, 2 forward nozzle
 struct Rig {                                                    // what docking needs to know about a design
-    std::vector<Nozzle> noz; V3 port; std::vector<V3> pts;      // port: middle of the ship's own lock, on its left side (+y); pts: how far the hull reaches
+    std::vector<Nozzle> noz; V3 port; double wide = 1, boom = 0; std::vector<V3> pts;      // port: middle of the ship's own lock, on its left side (+y); wide: how large it is, 1: the collar of a cruiser; boom: how much further the collar has to come out, for what stands far off the hull; pts: how far the hull reaches
     double bow = 0; bool big = false;                           // big: too long for a berth, lies off and sends the shuttle
 };
 std::shared_ptr<const Rig> rigOf(const std::shared_ptr<const Design>& d);

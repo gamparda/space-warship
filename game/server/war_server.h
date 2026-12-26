@@ -34,7 +34,7 @@ Battle::Plan planFor(const Player& p, int act, int place) {
 // ---------------------------------------------------------------- what the captain is told
 void warTell(Player& p) {
     if (!p.career) return;
-    const War& W = p.war; std::string b = fmt("{\"t\":\"war\",\"no\":%d,\"can\":%d,\"side\":%d,\"foe\":%d,\"turn\":%d,\"cap\":%d,\"end\":%d,\"prep\":%d,\"P\":[", W.no, warNext(p), W.side, W.foe, W.turn, W.cap, W.end, W.prep), odds = "[", may = "[";
+    const War& W = p.war; std::string b = fmt("{\"t\":\"war\",\"no\":%d,\"want\":%d,\"can\":%d,\"side\":%d,\"foe\":%d,\"turn\":%d,\"cap\":%d,\"end\":%d,\"prep\":%d,\"P\":[", W.no, warRank(p), warNext(p), W.side, W.foe, W.turn, W.cap, W.end, W.prep), odds = "[", may = "[";
     for (size_t i = 0; i < W.at.size(); i++) {
         const auto& a = W.at[i]; std::string nx; for (int k : a.next) nx += (nx.empty() ? "" : ",") + std::to_string(k);
         b += fmt("%s[%d,%d,%d,%d,%d,%d,[%s]]", i ? "," : "", a.sys, a.site, a.kind, a.owner, a.def, a.owner == 2 && !warSees(W) && a.threat > 1 ? 0 : a.threat, nx.c_str());      // unscouted: only seen when they are at the door
@@ -49,9 +49,13 @@ void warTell(Player& p) {
     p.c.text(b + fmt("],\"losses\":%d,\"debt\":%d,\"own\":%d}}", p.leg.losses, p.leg.debt, int(p.leg.own)));
 }
 static int pactsOf(const War& W) { int b = 0; if (W.no >= 0) for (int i = 0; i < POWERS; i++) if (warMayPact(W, i)) b |= 1 << i; return b; }      // who would listen just now
+static int warRank(const Player& p) {                                            // how far one has to have come for the next campaign; -1: none left
+    static const int RANK[CAMPAIGNS] = {1, 1, 2, 3, 4, 4}; for (int i = 0; i < CAMPAIGNS; i++) if (p.leg.end[i] == War::Open) return RANK[i];
+    return -1;
+}
 int warNext(const Player& p) const {                                             // the campaign that can be taken on now, or -1
     if (p.war.no >= 0 && p.war.end == War::Open) return -1;
-    static const int RANK[CAMPAIGNS] = {1, 1, 2, 3, 4, 4}; for (int i = 0; i < CAMPAIGNS; i++) if (p.leg.end[i] == War::Open) return rankOf(p.merit) >= RANK[i] ? i : -1;
+    for (int i = 0; i < CAMPAIGNS; i++) if (p.leg.end[i] == War::Open) return rankOf(p.merit) >= warRank(p) ? i : -1;
     return -1;
 }
 Player* hostOf(Player& p) { if (!p.v) return &p; for (auto& q : ps) if (q->v == p.v && q->duty.on) return q.get(); return &p; }      // whose war is fought here

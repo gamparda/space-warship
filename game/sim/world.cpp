@@ -672,7 +672,7 @@ void World::step() {
     events.clear();
     tick++; bool hush = false; for (auto& s : ships) hush |= s->truce && s->team == 1;      // while they talk nobody opens fire by himself
     std::vector<std::pair<V3, Q4>> before;
-    for (auto& s : ships) if (s->lame > 0) continue; else if (s->bot) { if (s->chief >= 0 && hush) follow(*s), s->in.weaponsFree = false; else if (!s->truce) { think(*s); if (s->chief >= 0 && s->in.target >= 0) leash(*s); } } else if (s->xo && !hush) officer(*s);
+    for (auto& s : ships) if (s->lame > 0) continue; else if (s->bot) { if (s->chief >= 0 && hush) follow(*s), s->in.weaponsFree = false; else if (!s->truce && !s->dummy) { think(*s); if (s->chief >= 0 && s->in.target >= 0) leash(*s); } } else if (s->xo && !hush) officer(*s);
     for (auto& s : ships) if (s->in.torpedo) { s->in.torpedo = false; fireTorpedoes(s->id); }      // inside the step, so that everyone hears of it
     spawnPhantoms();
     for (auto& s : ships) if (s->real()) jump(*s);

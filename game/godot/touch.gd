@@ -11,7 +11,7 @@ static func scale_for(w: Window) -> float:           ## one unit is about 1/160 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE; texture_filter = TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-func active() -> bool: return main.started and not main.ferry and main.st.size() > 0 and hud.nav.mode == "" and not (main.inside.on and main.inside.map.on) and not hud.at_yard() and not hud.sheet.visible and not hud.quests.visible and not hud.sw.visible and not hud.helpp.visible
+func active() -> bool: return main.started and not main.ferry and main.st.size() > 0 and hud.nav.mode == "" and not (main.inside.on and main.inside.map.on) and not hud.at_yard() and not hud.sheet.visible and not hud.quests.visible and not hud.sw.visible and not hud.helpp.visible and not hud.warui.shown and not hud.fleet.shown and not hud.almanac.visible
 
 # ------------------------------------------------------------------ where everything is
 func lay(s: Vector2) -> float:                       ## returns how wide the target view is
@@ -39,7 +39,7 @@ func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> v
 	if m.get("fuse", 0) > 0: _of("eject", Vector2(hud.cx, s.y * .46), 38 * k)
 	var h: String = hud.nav.said[2] if main.st.has("nav") and hud.nav.said.size() else ""; low = b
 	if hud.nav.asked.size(): _add("yes", Vector2(hud.cx + hud.cw / 2 - 36, t + 116), 30, "함께\n가기", false, 1, Color(GR, .9))
-	if h: _add("nav", Vector2(hud.cx + hud.cw / 2 - 30, t + 32), 26, h.get_slice(" ", 1), false, 1, Color(CY, .9))
+	if h and not main.st.has("bt2"): _add("nav", Vector2(hud.cx + hud.cw / 2 - 30, t + 32), 26, h.get_slice(" ", 1), false, 1, Color(CY, .9))
 	if in_:
 		if main.inside.seated or main.inside.near_chair(): _add("seat", Vector2(r - 40 * k, b - 40 * k), 34 * k, "일어\n서기" if main.inside.seated else "앉기")
 		elif main.inside.text(): _add("seat", Vector2(r - 40 * k, b - 40 * k), 34 * k, main.inside.text().substr(2).replace(" ", "\n"))
@@ -63,8 +63,8 @@ func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> v
 
 # ------------------------------------------------------------------ fingers
 func _gui(p: Vector2) -> bool:                       ## a real button lies there: leave it to that
-	for c in [hud.berthb, hud.questb, hud.hulkb, hud.offb, hud.toll, hud.letter] + hud.docking.B.values() + hud.parts.get_children(): if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
-	return false
+	for c in [hud.berthb, hud.questb, hud.hulkb, hud.offb, hud.warb, hud.toll, hud.letter, hud.fleet.strip, hud.fleet.askb, hud.fleet.yes, hud.fleet.no, hud.fleet.hurt] + hud.docking.B.values() + hud.parts.get_children(): if c.is_visible_in_tree() and c.get_global_rect().has_point(p): return true
+	return hud.guide.holds(p)
 func _input(e: InputEvent) -> void:
 	var go_ := active(); var take := false
 	if e is InputEventScreenTouch:

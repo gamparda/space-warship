@@ -348,6 +348,7 @@ func _field(c: Ink) -> void:
 	spent += Time.get_ticks_usec() - t0
 func _grid(c: Ink) -> void:                          ## lines on the plane, so that one sees how it lies
 	var st := 5000.; while st * k_ < 60.: st *= 2.
+	if net_.is_empty(): return                     # the first picture comes before the first size
 	var d := eye - org; c.draw_multiline(P2 * Transform2D(Vector2(st, 0), Vector2(0, st), Vector2(snappedf(d.dot(v0), st), snappedf(d.dot(u0), st))) * net_, Color(.5, .68, .8, .075), 1.)
 func _line(c: Ink) -> void:
 	var L := P2 * curve; var deep := P2.basis_xform(Vector2(0, 14000.)); var all := Transform2D(0, -deep) * L; all.append_array(L); all.append_array(L); all.append_array(Transform2D(0, deep) * L)

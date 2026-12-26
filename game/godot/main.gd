@@ -42,6 +42,7 @@ func _ready() -> void:
 	if a.has("--switch"): var dS: Node = load("res://tests/switch.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--blind"): var dB: Node = load("res://tests/blind.gd").new(); dB.main = self; add_child(dB)
 	if a.has("--crisp"): var dK2: Node = load("res://tests/crisp.gd").new(); dK2.main = self; add_child(dK2)
+	if a.has("--first"): var dF1: Node = load("res://tests/first.gd").new(); dF1.main = self; add_child(dF1)
 	if a.has("--quit"): var dQ: Node = load("res://tests/quit.gd").new(); dQ.main = self; add_child(dQ)
 	if a.has("--sky"): var dS: Node = load("res://tests/sky.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())

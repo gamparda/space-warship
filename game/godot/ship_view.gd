@@ -114,9 +114,21 @@ func _fitout() -> void:
 		var g := FX.glow(Color(q[2], 0.)); g.position = edge(q[0], q[1]) + q[1] * C * .25; g.scale = Vector3.ONE * (11. * minf(S, 1.6) if not big else 150.); fitout.add_child(g); lights.append([g, q[2], q[3], g.scale.x])
 	aerial = Node3D.new(); fitout.add_child(aerial); aerial.position = edge(.74, Vector3.UP); var z := (S if kind < 5 else S * .55) if not big else 9.
 	for b in [[Vector3(.8, 5, .8), Vector3(0, 2.5, 0)], [Vector3(1.2, 3., 13.), Vector3(.4, 5.6, 0)], [Vector3(2.6, .5, .5), Vector3(1.6, 5.6, 0)]]: var m := MeshInstance3D.new(); var bm := BoxMesh.new(); bm.size = b[0] * z; m.mesh = bm; m.position = b[1] * z; m.material_override = mats.hatch; aerial.add_child(m)
+	if not big and D.has("lock"): fitout.add_child(_door(Net.g(D.lock), float(D.get("lockr", 1.))))
 	if kind > 1: return
 	var p := edge(.62 if not big else .74, Vector3.BACK); if big: p.y = 330.
 	for q in [mat, sound]: q.set_shader_parameter("tex_mark", load("res://textures/marks/n%d.png" % (count % 12))); q.set_shader_parameter("mark", Vector3(p.x, p.y, 27. if not big else 560.))
+func _door(at: Vector3, w: float) -> MeshInstance3D:            ## her own lock, where the collar of a harbour takes hold: a short trunk out of the hull, a rim, two leaves with a window
+	var st := [SurfaceTool.new(), SurfaceTool.new(), SurfaceTool.new()]; for s in st: s.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lie := Basis(Vector3.RIGHT, PI / 2); var deep := C * 2.6
+	var put := func(k: int, m: Mesh, b: Basis, p: Vector3): st[k].append_from(m, 0, Transform3D(b, p * Vector3(w, w, 1.)))
+	put.call(0, Gantry._tube(9.4 * w, deep), lie, Vector3(0, 0, deep * .5 + .25)); put.call(1, Gantry._ring(7.4 * w, 9.6 * w), lie, Vector3(0, 0, .5)); put.call(1, Gantry._tube(7.6 * w, .5), lie, Vector3(0, 0, .2))
+	for s in [-1, 1]: put.call(0, Gantry._box(5.4 * w, 9. * w, .5), Basis(), Vector3(s * 2.9, 0, 0)); put.call(2, Gantry._box(1.1 * w, 2.4 * w, .3), Basis(), Vector3(s * 1.5, 1.6, -.2))
+	for k in 8: var a := k * TAU / 8 + .39; put.call(0, Gantry._box(1.6 * w, 1.6 * w, 1.), Basis(Vector3.BACK, a), Vector3(cos(a) * 9.6, sin(a) * 9.6, .5))
+	var me: ArrayMesh; for s in st: me = s.commit(me)
+	var glow := StandardMaterial3D.new(); glow.albedo_color = Color(.1, .1, .08); glow.emission_enabled = true; glow.emission = Color(1., .82, .5); glow.emission_energy_multiplier = 1.6
+	var paint := StandardMaterial3D.new(); paint.albedo_color = Color(.33, .34, .35); paint.metallic = .4; paint.roughness = .5
+	var i := MeshInstance3D.new(); i.mesh = me; i.position = at; i.set_surface_override_material(0, paint); i.set_surface_override_material(1, mats.steel); i.set_surface_override_material(2, glow); return i
 const PAINT := {2: Vector3(.5, .012, .012), 3: Vector3(.10, .05, .34), 4: Vector3(.02, .22, .10), 5: Vector3(.42, .17, .01), 6: Vector3(.30, .26, .03), 7: Vector3(.22, .07, .02), 8: Vector3(.01, .17, .24), 9: Vector3(.28, .02, .14), 10: Vector3(.55, .05, .0)}
 func hostile() -> void: if PAINT.has(cls): _look("livery", PAINT[cls])          ## the enemy flies all but the cruiser in its own colours
 func _lamps(alive_: bool, dark: bool, away: float) -> void:

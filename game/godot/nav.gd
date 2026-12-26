@@ -148,6 +148,7 @@ func note(k: String, v: int) -> void:                ## what the drive, the harb
 		"chase": S.call("추격하던 적 %d척 도착" % v, bad); sfx.play("klaxon", 2)
 		"flee": S.call("%s 도주 준비. 락온하면 지연" % who(v), OR)
 		"fled": S.call("%s 도주" % who(v), OR)
+		"drill": S.call("연습 표적 22 km 앞. 쏘지 않는 배입니다", GR); sfx.play("lock", 0, 1.1)
 		"clear": S.call("교전 종료. 예비 부품 +%d" % v, GR); sfx.play("lock", 0, 1.2)
 		"low": S.call("저고도 %s km. 상승하세요" % comma(v), OR); sfx.play("alarm", -2)
 		"air": S.call("대기권 진입! 선체 가열", bad); sfx.play("klaxon", 0); main.shake = maxf(main.shake, .5)

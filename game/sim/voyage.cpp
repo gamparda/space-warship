@@ -267,6 +267,11 @@ void Voyage::arrive() {
         fight = dest.i; friendId = spawn(0, at + f * 2.5e4, anyPerp(f), 2, "상선 호위"); if (Ship* s = w.find(friendId)) s->stout = true; raiders(0, 4.5e4, f); notes.push_back({"distress"});
     }
 }
+std::string Voyage::drill(int ship) {
+    Ship* s = w.find(ship); int h = harbour(); if (!s || !s->able()) return "dead"; if (h < 0 || mode != Free || !spawn) return "nowhere"; if (foes()) return "foes"; if (s->dk) return "loose"; if (s->busy || battle || task) return "busy";
+    V3 out = norm(s->pos - (here().sites[h].pos - origin)), v = s->vel; int id = spawn(5, s->pos + out * 2.2e4, anyPerp(out), 1, "연습 표적"); if (Ship* o = w.find(id)) o->dummy = true, o->vel = v;
+    wasFoes = true; calm = 0; notes.push_back({"drill", id}); return "";
+}
 void Voyage::siege(int n) { if (besieged == 1 || mode != Free || harbour() < 0) return; besieged = 1; waves = std::max(1, n); siegeT = 25; notes.push_back({"siege", waves}); }
 bool Voyage::within(int ship, int hulk) const {
     auto& W = const_cast<World&>(w); const Ship *m = W.find(ship), *h = W.find(hulk); return m && h && m != h && m->alive && !h->alive && h->real() && mode == Free && !foes() && len(m->pos - h->pos) < WORK;
@@ -331,7 +336,7 @@ void Voyage::prizes() {                                                         
 void Voyage::bots() {                                                             // cripples run, by the same rules as we do
     prizes(); double dread = 0; for (int c : crew) if (Ship* m = w.find(c); m && m->alive) dread = std::max(dread, m->spec().dread);
     for (auto& up : w.ships) {
-        Ship& s = *up; if (!s.bot || !s.alive || !s.real() || s.team != 1 || (battle && s.squad >= 0)) continue;      // in a battle the staff says who leaves
+        Ship& s = *up; if (!s.bot || !s.alive || !s.real() || s.team != 1 || s.dummy || (battle && s.squad >= 0)) continue;      // in a battle the staff says who leaves
         auto it = std::find_if(fleeing.begin(), fleeing.end(), [&](auto& f) { return f.first == s.id; });
         if (s.lame > 0) { if (it != fleeing.end()) fleeing.erase(it), s.busy = false; continue; }      // dead in space: neither runs nor calls
         if (it == fleeing.end()) { if (w.tick % 30 == 0) { double hurt = 0; int n = 0; for (size_t i = 0; i < s.hull.hp.size(); i++) if (s.hull.d->type[i] != Mod::Empty) n++, hurt += s.hull.hp[i] <= 0; if (!s.truce && !s.wanted && (hurt > (.3 - .12 * dread) * n || s.hull.efficiency(Mod::Engine) < .45 || s.stuns > 1)) {
@@ -349,6 +354,7 @@ void Voyage::bots() {                                                           
     if (chase > 0 && mode == Free && (chaseT -= DT) <= 0) { int n = chase; chase = 0; notes.push_back({ripple ? "ripple" : "chase", n}); ripple = false; Ship* m = leader(); raiders(n, 6e4, m ? -m->bow() : V3{1, 0, 0}); }
     if (chase > 0 && mode == Cruise && t++ > 70 * 60) chase = 0;                     // outran them
     bool now = foes(1e6) > 0; if (now) calm = 0; else calm += DT;
+    for (auto& q : w.ships) if (q->dummy && q->alive && q->hull.left() < .97) { w.kill(*q, crew.empty() ? -1 : crew[0], true); break; }      // the practice target is filled with old charges: a minute of gunnery is lesson enough
     if (wasFoes && !now && calm > 1.5) {
         wasFoes = false; int got = fight >= 0 && fight < int(done.size()) ? (here().sites[fight].kind == Site::Den ? 4 : here().sites[fight].kind == Site::Distress ? 3 : 1) : 1; Ship* fr = w.find(friendId);
         if (fight >= 0 && here().sites[fight].kind == Site::Distress && (!fr || !fr->alive)) { notes.push_back({"lostfriend"}); got = 1; }

@@ -346,7 +346,7 @@ struct Server {
         int h = v.harbour(); if (h < 0 || !v.dock(p.ship)) return; Ship* q = v.w.find(p.ship); p.home = v.sys; p.homeSite = h; p.last.erase(q->alias); p.c.text("{\"t\":\"n\",\"k\":\"docked\",\"v\":0}"); logbook(p); paid(p, *q, h); keep(p);
     }
     static std::string pier(const Voyage& v, const Ship& s) {                      // the berth, how the ship lies to it, and every open nozzle
-        std::string j; bool f = true; for (auto& o : v.w.ships) if (o->dk && o->alive && !o->dk->rig->big) { j += fmt("%s[%d,%.0f,%d]", f ? ",\"bt\":[" : ",", o->dk->berth, o->dk->cx, int(o->dk->phase == Dock::Held)); f = false; } if (!f) j += "]";
+        std::string j; bool f = true; for (auto& o : v.w.ships) if (o->dk && o->alive && !o->dk->rig->big) { j += fmt("%s[%d,%.0f,%d,%.2f,%.0f]", f ? ",\"bt\":[" : ",", o->dk->berth, o->dk->cx, int(o->dk->phase == Dock::Held), o->dk->rig->wide, o->dk->rig->boom); f = false; } if (!f) j += "]";
         if (!s.dk) return j;
         const Dock& k = *s.dk; std::string u; for (double x : k.u) u += char('0' + int(std::ceil(std::clamp(x, 0., 1.) * 40)));
         return j + fmt(",\"dk\":{\"ph\":%d,\"b\":%d,\"cx\":%.1f,\"big\":%d,\"hand\":%d,\"tilt\":%.2f,\"gap\":%.2f,\"t\":%.1f,\"e\":", k.phase, k.berth, k.cx, int(k.rig->big), int(k.hand), k.tilt, k.gap, k.all) + v3(k.togo, 2) + ",\"v\":" + v3(k.rate, 3) + ",\"u\":\"" + (u.find_first_not_of('0') == std::string::npos ? "" : u) + "\"}";
@@ -357,7 +357,8 @@ struct Server {
         bool busy = v.mode != Voyage::Free && v.lead != p.ship;
         if (ruinOp(p, s, op, in)) return true;
         if (op == "dest") { char k = 0; if (!(in >> k)) return true; bool lead = v.mode == Voyage::Cruise && v.lead == p.ship; Dest was = v.dest; if (k != '-' && !(in >> i)) return true; v.head(k == '-' ? Dest{} : Dest{k, i}); p.dest = v.dest; if (!lead) v.dest = was; return true; }
-        if (op == "cruise") { if (busy || !(in >> i)) return true; bool was = v.mode == Voyage::Free; if (was && i) v.head(p.dest); std::string e = v.cruise(p.ship, i != 0); if (e.empty() && i && was) ask(-1); return no(e); }
+        if (op == "cruise") { if (busy || !(in >> i)) return true; bool was = v.mode == Voyage::Free; if (was) v.fate = p.career && !p.merit ? 0 : fate;          // nobody lies in wait for a captain on the very first job
+            if (was && i) v.head(p.dest); std::string e = v.cruise(p.ship, i != 0); if (e.empty() && i && was) ask(-1); return no(e); }
         if (op == "jump") { if (busy || !(in >> i)) return true; int n = 2; in >> n; std::string e = v.jump(p.ship, i, n < 1 || n > 5 ? 2 : n); if (e.empty()) ask(i); return no(e); }
         if (op == "roam") { if (busy) return true; if (v.mode == Voyage::Cruise) { v.head({}); v.hand = true; p.dest = {}; return true; } if (v.mode != Voyage::Free) return true; v.head({}); return no(v.cruise(p.ship, true)); }      // no goal: by hand
         if (op == "thr" && v.mode == Voyage::Cruise && v.lead == p.ship) { double a; if (in >> a && std::isfinite(a)) { v.gear = std::clamp(a, 0., 1.); if (a > 0) s.in.brake = false; } return true; }
@@ -377,6 +378,7 @@ struct Server {
             yard(p);
             p.c.text(fmt("{\"t\":\"n\",\"k\":\"loot\",\"v\":%d}", left)); logbook(p); keep(p); return true;
         }
+        if (op == "drill") return no(v.drill(p.ship));
         if (op == "work") return no(v.work(p.ship));
         if (op == "board") { if (int h = v.harbour(); h >= 0) board(p, h); return true; }
         if (op == "take") {                                                        // kind, system, place: must hang on this board
@@ -465,7 +467,7 @@ struct Server {
         for (int i = 0; i < D.count(); i++) own += (i ? "," : "") + std::to_string(D.owner[i]);
         designMsg = fmt("{\"t\":\"design\",\"c\":%d,\"name\":\"%s\",\"n\":[%d,%d,%d],\"cell\":%.1f,\"bow\":%.0f,\"radius\":%.0f,\"pivot\":%.1f,\"muzzle\":%.0f,\"spool\":%.1f,\"salvo\":%.0f,\"tech\":%d,\"k\":%d,\"opt\":[%s],\"has\":{\"field\":%d,\"inertia\":%d,\"nano\":%d,\"phantom\":%d,\"oracle\":%d,\"warp\":%d,\"spinal\":%d,\"torp\":%d,\"jam\":%d,\"dash\":%d,\"mis\":%d,\"wing\":%d,\"ram\":%d},\"trm\":%.0f,\"pcm\":%.0f,\"band\":[%.0f,%.0f],\"auto\":%d,\"stat\":%s,\"warp\":%.0f,\"reach\":%.0f,\"cells\":\"", c, D.name.c_str(), D.n[0], D.n[1], D.n[2], D.cell, S.bow, S.radius, S.pivot, S.muzzle, S.spin_spool, S.m_salvo, int(has(Mod::Coil)), kindOf(c), opt.c_str(), int(has(Mod::Ring) && S.field_r > 0), int(has(Mod::Coil)), int(has(Mod::Foundry)), int(has(Mod::Decoy)), int(has(Mod::Oracle)), int(S.warp > 0), int(has(Mod::Spinal)), int(S.torp_dmg > 0), int(S.jam_r > 0), int(S.dash > 1), int(has(Mod::Launcher)), int(S.craft), int(S.ram > 0), S.torp_reload, S.phantom_cd, S.best_lo, S.best_hi, int(S.field_auto > 0), stats(designs[c]).c_str(), S.warp, S.slug_v * 15) + cells + "\",\"owner\":" + own + "],\"mods\":[";
         for (size_t k = 0; k < D.modules.size(); k++) { auto& m = D.modules[k]; designMsg += fmt("%s{\"name\":\"%s\",\"type\":\"%s\",\"c\":", k ? "," : "", m.name.c_str(), info(m.type).name) + v3(m.center) + ",\"n\":" + v3(m.normal, 3) + "}"; }
-        designMsg += "]"; auto rig = rigOf(designs[c]); designMsg += ",\"lock\":" + v3(rig->port) + ",\"noz\":[";
+        designMsg += "]"; auto rig = rigOf(designs[c]); designMsg += ",\"lock\":" + v3(rig->port) + fmt(",\"lockr\":%.2f,\"boom\":%.0f", rig->wide, rig->boom) + ",\"noz\":[";
         for (size_t k = 0; k < rig->noz.size(); k++) { auto& z = rig->noz[k]; designMsg += fmt("%s[%.1f,%.1f,%.1f,%.0f,%.0f,%.0f,%d]", k ? "," : "", z.p.x, z.p.y, z.p.z, z.d.x, z.d.y, z.d.z, z.kind); }
         designMsg += "]";
         if (c >= BIG && c < ALL) {                                               // what the shipyard took off: holes in the skin, and bare turret rings
@@ -579,7 +581,7 @@ struct Server {
         for (auto& e : w.events) for (auto& p : ps) {
             if (p->ship < 0 || &at(*p) != &w) continue;
             bool mine = e.from == p->ship, me = e.to == p->ship;
-            if (e.type == Event::Killed && (mine || p->mine(e.from)) && !me && p->career && p->v) if (Ship* o = w.find(e.to); o && o->bot && o->team == 1) earn(*p, HULLS[kindOf(o->cls)].bag * (p->tale.told(5) ? 5 : 4) / 4);
+            if (e.type == Event::Killed && (mine || p->mine(e.from)) && !me && p->career && p->v) if (Ship* o = w.find(e.to); o && o->bot && o->team == 1 && !o->dummy) earn(*p, HULLS[kindOf(o->cls)].bag * (p->tale.told(5) ? 5 : 4) / 4);
             Ship* s = w.find(p->ship); int lvl = 0, src = 0;
             if (s) { auto it = s->tracks.find(e.to); if (it != s->tracks.end()) lvl = it->second.level; it = s->tracks.find(e.from); if (it != s->tracks.end()) src = it->second.level; }
             bool see = e.type == Event::Killed;                                  // everybody sees a ship die

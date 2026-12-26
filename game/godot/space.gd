@@ -246,7 +246,7 @@ func _harbour(dt: float, s: Dictionary, gone: bool) -> void:    ## the one stati
 	port.visible = true; port.position = off(best.p, o) - own; port.basis = Basis(Vector3(1, 0, 0), .35) * Basis(Vector3(0, 0, 1), .2)
 	for q in berths:
 		var b := int(q[0]); if not arms.has(b): var a := Gantry.new(); port.add_child(a); a.setup(b, skins); arms[b] = a
-		arms[b].held = bool(q[2]); arms[b].update(dt, float(q[1]), float(gap_[1]) if gap_ and gap_[0] == b else 0. if q[2] else -1.)
+		arms[b].held = bool(q[2]); arms[b].update(dt, float(q[1]), float(gap_[1]) if gap_ and gap_[0] == b else 0. if q[2] else -1., float(q[3]) if q.size() > 3 else 1., float(q[4]) if q.size() > 4 else 0.)
 	if ring: ring.basis = Basis(Vector3.UP, clock * .05)
 	var on := pow(maxf(0, sin(clock * 2.6)), 12.) * 14.; blink.set_shader_parameter("glow", Vector3(on, on * .06, on * .03))
 

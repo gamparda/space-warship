@@ -53,6 +53,7 @@ public:
     std::unique_ptr<Voyage> split();                                             // the party is off: it gets a place of its own, whoever stays keeps this one
     void join(Voyage& o);                                                        // everything from another place close by
     void settle();                                                               // take up an orbit
+    std::string drill(int ship);                                                 // a target to learn on: it neither moves nor shoots, and nobody pays for it
     void siege(int n);                                                           // the harbour we lie at is attacked, wave after wave
     // Pirates that would rather be paid: `demand` is what they ask of us (0: nobody here has money, they shoot at once)
     static constexpr double PARLEY = 45;
