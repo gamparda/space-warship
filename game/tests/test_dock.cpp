@@ -21,15 +21,15 @@ static int round_(int n, int seed, const char* ship) {
 }
 // test_dock long SHIP KM SPEED: called from far off, already moving some way; TR: the way of one
 static int long_(const char* ship, double km, double speed) {
-    auto d = Design::load(std::string(DATA_DIR) + "/" + ship + ".ship"); auto rig = rigOf(d); int lost = 0; double sum = 0, most = 0, mainT = 0, retroT = 0; const int n = 12;
+    auto d = Design::load(std::string(DATA_DIR) + "/" + ship + ".ship"); auto rig = rigOf(d); int lost = 0, through = 0; double sum = 0, most = 0, mainT = 0, retroT = 0; const int n = 12;
     for (int a = 0; a < n; a++) {
         Rng g; g.s += a * 977ull; auto u = [&] { return g.uni() * 2 - 1; }; World w(a); int id = w.spawn("a", d, {0, 0, 0}, norm(V3{u(), u(), u() * .5})); Ship& s = *w.find(id); auto k = std::make_shared<Dock>(); k->rig = rig; k->site = 0; k->at = norm(V3{u(), u(), u() * .5}) * (km * 1000); k->berth = Dock::nearest(k->at, {}); k->cx = std::max(3400., 2850 + rig->bow - rig->port.x); s.dk = k; s.push = std::max(1., 300 * s.hull.mass / s.thrustMax()); s.vel = norm(V3{u(), u(), u()}) * speed;
         if (!a) { double f = 0, b = 0; for (auto& N : rig->noz) (N.kind == 1 ? f : b) += N.kind ? N.f : 0; printf("%s: main %.1f, forward nozzles %.1f m/s2, drive x%.1f\n", ship, f / s.hull.mass, b / s.hull.mass, s.push); }
-        int i = 0; double top = 0; for (; i < 60 * 1500 && k->phase != Dock::Held && k->phase != Dock::Hold; i++) { w.step(); top = std::max(top, len(s.vel)); mainT += s.throttle * DT; retroT += s.retro * DT; k->say = 0;
+        int i = 0; double top = 0, near_ = 1e9; for (; i < 60 * 1500 && k->phase != Dock::Held && k->phase != Dock::Hold; i++) { w.step(); top = std::max(top, len(s.vel)); if (k->phase == Dock::Far) near_ = std::min(near_, k->room(unrot(k->frame(), s.pos + rot(s.q, s.hull.com) - k->zero()))); mainT += s.throttle * DT; retroT += s.retro * DT; k->say = 0;
             if (getenv("TR") && a == atoi(getenv("TR")) && i % (getenv("OE") ? atoi(getenv("OE")) : 300) == 0) printf("%4.0f ph %d again %d legs %zu left %4.0f to %.1f km v %.0f main %.2f retro %.2f bow to it %.2f\n", i * DT, k->phase, k->again, k->way.size(), k->left, len(k->at - s.pos) / 1e3, len(s.vel), s.throttle, s.retro, dot(s.bow(), norm(k->at - s.pos))); }
-        bool ok = k->phase == Dock::Held || k->phase == Dock::Hold; lost += !ok; sum += i * DT; most = std::max(most, i * DT); if (getenv("EACH")) printf("  %d: %.0f s, top speed %.0f\n", a, i * DT, top);
+        bool ok = k->phase == Dock::Held || k->phase == Dock::Hold; lost += !ok; through += near_ < 0; sum += i * DT; most = std::max(most, i * DT); if (getenv("EACH")) printf("  %d: %.0f s, top speed %.0f, nearest the metal %.0f m\n", a, i * DT, top, near_);
     }
-    printf("LONG %s %.0f km %.0f m/s: %d of %d, %.0f s on average, %.0f s at most; main engine %.0f s, forward nozzles %.0f s\n", ship, km, speed, n - lost, n, sum / n, most, mainT / n, retroT / n); return lost;
+    printf("LONG %s %.0f km %.0f m/s: %d of %d, %d through the station, %.0f s on average, %.0f s at most; main engine %.0f s, forward nozzles %.0f s\n", ship, km, speed, n - lost, n, through, sum / n, most, mainT / n, retroT / n); return lost + through;
 }
 // test_dock home SHIP: from where the game puts a captain, turned a little differently each time; TR: the way of the first one
 static int home_(const char* ship, int n) {

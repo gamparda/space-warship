@@ -80,11 +80,11 @@ static const Q4 NOSE_IN{0, 0, 0, 1};
 void Dock::solve(const Ship& s, V3 F, V3 T, double drive, double help, int passes, V3& f, V3& t, bool pulse) {
     const Hull& h = s.hull; const auto& N = rig->noz; size_t n = N.size(); u.resize(n, 0); owed.resize(n, 0); double inv = 1 / h.mass; V3 L; for (int k = 0; k < 3; k++) L[k] = std::max(1., std::sqrt(h.inertia.m[k][k] * inv));      // each way of turning counts as much as it takes to stop it
      double all = h.efficiency(Mod::Engine);
-    struct Col { double a[6], q; }; static thread_local std::vector<Col> A; A.assign(n, {}); double r[6] = {F.x * inv, F.y * inv * light, F.z * inv * light, T.x * inv / L.x, T.y * inv / L.y, T.z * inv / L.z};
+    struct Col { double a[6], q; }; static thread_local std::vector<Col> A; A.assign(n, {}); double r[6] = {F.x * inv, F.y * inv * light, F.z * inv * light, T.x * inv / L.x * firm, T.y * inv / L.y * firm, T.z * inv / L.z * firm};
     double ask = 0; for (double x : r) ask += x * x;
     for (size_t i = 0; i < n; i++) {
         double e = s.blackout > 0 || !s.able() ? 0 : N[i].module >= 0 ? h.mods[N[i].module].working() ? h.mods[N[i].module].eff : 0 : all; V3 f = N[i].d * (N[i].f * e * (N[i].kind ? drive : help)), t = cross(N[i].p - h.com, f);
-        Col& c = A[i]; for (int k = 0; k < 3; k++) c.a[k] = f[k] * inv * (k ? light : 1), c.a[k + 3] = t[k] * inv / L[k]; for (double x : c.a) c.q += x * x;
+        Col& c = A[i]; for (int k = 0; k < 3; k++) c.a[k] = f[k] * inv * (k ? light : 1), c.a[k + 3] = t[k] * inv / L[k] * firm; for (double x : c.a) c.q += x * x;
         if (e <= 0 || ask < 1e-10) u[i] = 0; for (int k = 0; k < 6; k++) r[k] -= c.a[k] * u[i];
     }
     if (ask >= 1e-10) for (int pass = 0; pass < passes; pass++) for (size_t i = 0; i < n; i++) {
@@ -96,12 +96,20 @@ void Dock::solve(const Ship& s, V3 F, V3 T, double drive, double help, int passe
         double x = u[i]; if (!N[i].kind && x * help < .03) {                          // a valve cannot open by a hair: less than that is given in short puffs, as often as it takes
             const double least = .03 / std::max(help, 1e-9); double& o = owed[i]; o = pulse && x > 0 ? o + x : 0; x = 0; if (o >= least) x = least, o -= least;
         }
-        for (int k = 0; k < 3; k++) f[k] += A[i].a[k] / (k ? light : 1) * x * h.mass, t[k] += A[i].a[k + 3] * x * h.mass * L[k];
+        for (int k = 0; k < 3; k++) f[k] += A[i].a[k] / (k ? light : 1) * x * h.mass, t[k] += A[i].a[k + 3] / firm * x * h.mass * L[k];
     }
 }
 void Dock::measure(Ship& s) {
-    if (canOf == s.hull.version) return;
-    canOf = s.hull.version; light = 1; auto keep = u; const auto& N = rig->noz; double all = 0; for (auto& z : N) if (!z.kind) all += z.f; all /= s.hull.mass; V3 f, t;
+    if (evenOf != s.hull.version || evenAt != s.push) {                          // engines that sit off the middle turn the ship as well: they give only as much as the small ones can hold against
+        evenOf = s.hull.version; evenAt = s.push; auto was = u; const double l0 = light, f0 = firm; light = 1; firm = 6; V3 f, t;
+        for (int k = 0; k < 2; k++) {
+            double all = 0; for (auto& z : rig->noz) if (z.kind == k + 1) all += z.f * (z.module >= 0 ? s.hull.mods[z.module].working() ? s.hull.mods[z.module].eff : 0 : s.hull.efficiency(Mod::Engine)); all *= s.push; even[k] = 1;
+            if (all > 0) { u.assign(rig->noz.size(), 0); solve(s, V3{k ? -all : all, 0, 0}, {}, s.push, help, 300, f, t); even[k] = std::clamp(std::abs(f.x) / all, .1, 1.); }
+        }
+        u = was; light = l0; firm = f0;
+    }
+    if (canOf == s.hull.version || rig->big) return;
+    canOf = s.hull.version; light = firm = 1; auto keep = u; const auto& N = rig->noz; double all = 0; for (auto& z : N) if (!z.kind) all += z.f; all /= s.hull.mass; V3 f, t;
     for (int i = 0; i < WAYS; i++) {
         double x = i * 2 * M_PI / WAYS; V3 d{0, std::cos(x), std::sin(x)}; can[i] = 0;
         for (double k = .4; k > .004; k *= .75) { u.assign(N.size(), 0); solve(s, d * (all * k * s.hull.mass), {}, 0, 1, 300, f, t); V3 a = f * (1 / s.hull.mass), w = s.hull.invInertia * t; if (len(a - d * dot(a, d)) < .15 * all * k && dot(a, d) > .85 * all * k && len(w) * 30 < all * k) { can[i] = all * k; break; } }
@@ -158,7 +166,7 @@ static double spin(double x, double al, double cap) { double k = .6 * al; return
 // Every way is flown on paper, with what the engines can do, and the quickest that keeps clear of the metal is taken. The last stretch may come from any side at all; only if
 // nothing leads there in one burn does the way go by a point beside, above or below the station. weak: how hard the ship brakes along each axis of the berth while it glides in.
 void Dock::chart(V3 c, V3 v, Q4 q, V3 goal, double A, double al, V3 weak) {
-    const double B = .32 * A, cap = rig->big ? .045 : .3; const bool big = rig->big; const V3 bow = rot(q, {1, 0, 0}); auto swing = [&](V3 x, V3 y) { double l = len(x) * len(y); return l < 1e-9 ? 0 : spin(std::acos(std::min(1., std::abs(dot(x, y)) / l)), al, cap); };      // from pushing along x to pushing along y, bow or stern first
+    shut = false; const double B = .32 * A, cap = rig->big ? .045 : .3; const bool big = rig->big; const V3 bow = rot(q, {1, 0, 0}); auto swing = [&](V3 x, V3 y) { double l = len(x) * len(y); return l < 1e-9 ? 0 : spin(std::acos(std::min(1., std::abs(dot(x, y)) / l)), al, cap); };      // from pushing along x to pushing along y, bow or stern first
     auto lay = [](V3 a, V3 lie) { return dot(a, lie) < 0 ? -a : a; };      // which way the bow points while the ship pushes along a: the end that was nearer
     auto end = [&](V3 e, V3 v0, V3 v1, double T) { return e * (-6 / T / T) + (v0 * 2 + v1 * 4) * (1 / T); };
     auto time = [&](V3 e, V3 v0, V3 v1, V3 lie) { for (double T = 6; T < 900; T *= 1.07) { V3 a = burn(e, v0, v1, T), z = end(e, v0, v1, T); double la = len(a), lz = len(z); if (std::max(la, lz) > A * (.32 + .53 * std::clamp((T - 45) / 60, 0., 1.))) continue; if (T > 1.3 * swing(a, z) * std::min(1., 4 * std::min(la, lz) / B) + 1.4 * swing(lie, a)) return T; } return 900.; };
@@ -186,39 +194,43 @@ void Dock::chart(V3 c, V3 v, Q4 q, V3 goal, double A, double al, V3 weak) {
             V3 lie = lay(end(p - c, v, u, T1), lay(burn(p - c, v, u, T1), bow)); Leg g; double late = last(doors[i], p, u, lie, g); g.T *= 1.3; double k = T1 + g.T + late + doors[i].rest; all.push_back({k, {p, u, T1}, g, int(i), true}); top = std::min(top, k * 1.25);
         }
         if (!pick()) {      // shut in: away from the metal first, then we see
-            V3 n; const double h = 5, r0 = room(c); for (int k = 0; k < 3; k++) { V3 q = c; q[k] += h; n[k] = room(q) - r0; } n = norm(n, {0, 0, 1}); way = {{c + n * (reach + 300), {}, 0}}; way[0].T = time(way[0].p - c, v, {}, bow); safe = 0;
+            V3 n; const double h = 5, r0 = room(c); for (int k = 0; k < 3; k++) { V3 q = c; q[k] += h; n[k] = room(q) - r0; } n = norm(n, {0, 0, 1}); way = {{c + n * (reach + 300), {}, 0}}; way[0].T = time(way[0].p - c, v, {}, bow); safe = 0; shut = true;
         }
     }
     left = way[0].T;
 }
-// What to push with now on the long way: towards the speed that can just still be braked from here, counting the time to turn round for it
+// How far the engines open while the bow is still off by an. Pushing with it far off turns the way the ship should point as fast as the ship turns: it never got there and flew off.
+// They push along the bow only; asked for the rest too, the small nozzles would push aside instead of turning the ship.
+static double open(double an) { return std::clamp((.6 - an) / .35, 0., 1.); }
+static double apart(V3 a, V3 b) { return std::acos(std::clamp(dot(a, b), -1., 1.)); }
+// The long way: when it is there and how fast is settled, and what has to be pushed for that is worked out anew all the time. It pushes hard at first, less and less, not at all half
+// way, then more and more the other way: so there is time to turn round in the middle, and a late turn is made up for. h.nose: where the bow should be, ahead of what is pushed now
 V3 Dock::pull(Haul& h, V3 c, V3 v, V3 bow, double Af, double Ab, double al) const {
-    const V3 e = h.g - c; const double d = std::max(len(e), 1.), B = .8 * (h.stop == 2 ? Af : Ab); const V3 u = e * (1 / d); const double sp = dot(v, u); const V3 side = v - u * sp;
-    if (!h.brk) {
-        const V3 back = u * (h.stop == 2 ? -1. : 1.); const double wait = spin(std::max(0., std::acos(std::clamp(dot(bow, back), -1., 1.)) - .35), al, rig->big ? .045 : .3) + 1, x = d - std::max(sp, 0.) * wait;
-        const double top = std::sqrt(h.V * h.V + 2 * B * std::max(x, 0.)); V3 g = u * std::max({top, h.V, sp + len(side)}) - v; if (sp < top) return norm(g) * (h.go == 2 ? Af : Ab);
-        h.brk = true;
-    }
-    const double need = (sp * sp - h.V * h.V) / (2 * d); if (need < .35 * B) h.brk = false;      // turned sooner than it had to: on it goes
-    return u * -std::max(need, 0.) - side * std::clamp(2 * std::max(sp, 50.) / d, .05, 1.);
+    const double T = std::max(h.T, 1.5); const V3 e = h.g - c; if (T < 4) { h.brk = true; const V3 a = (h.v - v) * (1 / T); const double l = len(a); h.nose = l > 2 ? a * ((h.stop == 2 ? 1. : -1.) / l) : bow; return a; }      // the last seconds are for the speed
+    const V3 a = burn(e, v, h.v, T), z = e * (-6 / T / T) + (v * 2 + h.v * 4) * (1 / T); const double all = spin(apart(norm(a) * (h.go == 2 ? 1. : -1.), norm(z) * (h.stop == 2 ? 1. : -1.)), al, rig->big ? .045 : .3);
+    const V3 soon = a + (z - a) * (std::min(.55 * all, .45 * T) / T); if (!h.brk && dot(soon, z) > 0 && dot(soon, a) <= 0) h.brk = true; if (!h.brk && dot(a, z) > 0 && len(z) > len(a)) h.brk = true;
+    const V3 to = h.brk && dot(soon, z) > 0 ? soon : a; const int end = h.brk ? h.stop : h.go; const double l = len(to); h.nose = l > .03 * std::min(Af, Ab) ? to * ((end == 2 ? 1. : -1.) / l) : bow; return a;
 }
 double Dock::trial(Haul h, V3 c, V3 v, V3 bow, double Af, double Ab, double al, double free) const {
-    const double S = .25, cap = rig->big ? .045 : .3; double w = 0;
-    for (double t = 0; t < 600; t += S) {
-        const V3 e = h.g - c; const double d = len(e); if (d < std::max(400., len(v) * 1.)) return t + len(v - norm(e) * h.V) / (.3 * std::min(Af, Ab));
-        if (h.brk && dot(e, v) < 0) return 1e9;
-        const V3 a = pull(h, c, v, bow, Af, Ab, al); const int end = h.brk ? h.stop : h.go; const V3 nose = norm(a) * (end == 2 ? 1. : -1.); const double an = std::acos(std::clamp(dot(bow, nose), -1., 1.)); w = std::min({w + al * S, cap, std::sqrt(al * an), an * .8});
-        if (an > 1e-4) { V3 x = cross(bow, nose); bow = rot(axisAngle(len(x) > 1e-9 ? x : cross(bow, std::abs(bow.z) < .9 ? V3{0, 0, 1} : V3{1, 0, 0}), std::min(an, w * S)), bow); }
-        if (an < (rig->big ? .45 : 1.05)) v += bow * (std::clamp(dot(bow, a), -Ab, Af) * S);
-        c += v * S;      // no thrust before the bow is about right: it would only push aside
+    const double S = .25, cap = rig->big ? .045 : .3, all = h.T; double w = 0;
+    for (; h.T > 1; h.T -= S) {
+        const V3 a = pull(h, c, v, bow, Af, Ab, al); const double an = apart(bow, h.nose); w = std::min({w + al * .8 * S, cap, std::sqrt(al * an), an * .8});
+        if (an > 1e-4) { V3 x = cross(bow, h.nose); bow = rot(axisAngle(len(x) > 1e-9 ? x : cross(bow, std::abs(bow.z) < .9 ? V3{0, 0, 1} : V3{1, 0, 0}), std::min(an, w * S)), bow); }
+        const double k = dot(bow, a), off = apart(bow, norm(a) * (k < 0 ? -1. : 1.)); v += bow * (std::clamp(k, -Ab, Af) * open(off) * S); c += v * S;
         if (len(c) < 16000 && !fits(c, nullptr, free)) return 2e9;
     }
-    return 1e9;
+    const double miss = len(h.g - c), fast = len(v - h.v); return miss > 1200 || fast > 140 ? 1e9 : all + miss / 200 + fast / (.3 * std::min(Af, Ab));
 }
 bool Dock::plan(V3 c, V3 v, V3 bow, V3 goal, double Af, double Ab, double al) {
     double best = 1e8; const V3 out = norm(c - goal); haul.on = false; if (Af < 1 && Ab < 1) return false;
     for (double D : {6000., 9000., 14000.}) { const V3 g = goal + out * (D + reach); if (!fits(g, nullptr, 300) || len(c - goal) < (D + reach) * 1.5) continue;
-        for (int go : {2, 3}) for (int stop : {2, 3}) { if ((go == 2 || stop == 2 ? Af : 9.) < 1 || (go == 3 || stop == 3 ? Ab : 9.) < 1) continue; Haul h; h.g = g; h.V = rig->big ? 150 : 350; h.go = go; h.stop = stop; h.on = true; const double T = trial(h, c, v, bow, Af, Ab, al, odd && !rig->big ? 600 : 250) + D / h.V; if (T < best) best = T, haul = h; } }
+        for (int go : {2, 3}) for (int stop : {2, 3}) {
+            const double A0 = go == 2 ? Af : Ab, A1 = stop == 2 ? Af : Ab; if (A0 < 1 || A1 < 1) continue; Haul h; h.g = g; h.v = out * -(rig->big ? 150. : 350.); h.go = go; h.stop = stop; h.on = true; const V3 e = g - c; int tries_ = rig->big ? 18 : 8;
+            for (double T = 8; T < 900 && T + D / len(h.v) < best && tries_; T *= 1.08) {
+                if (len(burn(e, v, h.v, T)) > .95 * A0 || len(e * (-6 / T / T) + (v * 2 + h.v * 4) * (1 / T)) > .8 * A1) continue;      // planned with a little less than there is: on the way she may fall behind without the plan being thrown away
+                h.T = T; tries_--; const double t = trial(h, c, v, bow, Af * .94, Ab * .94, al, odd && !rig->big ? 600 : 250) + D / len(h.v); if (t < best) { best = t; haul = h; } if (t < 1e8) break;
+            }
+        } }
     left = best; return haul.on;
 }
 bool Dock::nigh(const Ship& s, double k) const {
@@ -274,7 +286,7 @@ void Dock::step(Ship& s, World& w) {
     double lat = std::max(.01, .5 * std::min(side, up)), al = .5 * std::min({tq.x / h.inertia.m[0][0], tq.y / h.inertia.m[1][1], tq.z / h.inertia.m[2][2]}); al = std::max(al, 1e-5);
     // where nobody fights the drive helps the small nozzles as it helps the engines: each pushes harder, where it sits and the way it points
     help = s.push <= 1.01 ? 1 : rig->big ? std::clamp(.005 / al, 1., 32.) : phase <= Line || halting ? std::clamp(.06 / al, 1., std::max(2., s.push)) : std::clamp(.022 / al, 1., 9.); lat *= help; al *= help; fore = std::max(.02, fore * .6); aft = std::max(.02, aft * .6);
-    double laty = lat, latz = lat; if (!rig->big) { measure(s); laty = std::clamp(.8 * help * std::min(can[0], can[WAYS / 2]), .02, std::max(.02, lat)); latz = std::clamp(.8 * help * std::min(can[WAYS / 4], can[WAYS * 3 / 4]), .02, std::max(.02, lat)); }      // what is really there, not the sum of all
+    double laty = lat, latz = lat; measure(s); if (!rig->big) { laty = std::clamp(.8 * help * std::min(can[0], can[WAYS / 2]), .02, std::max(.02, lat)); latz = std::clamp(.8 * help * std::min(can[WAYS / 4], can[WAYS * 3 / 4]), .02, std::max(.02, lat)); }      // what is really there, not the sum of all
     double drive = 1; V3 vw, plain; const int phase0 = phase; const bool single = odd && !rig->big; auto ease = [](double e, double a, double most) { double m = std::min({most, std::sqrt(2 * .5 * a * std::abs(e)), std::abs(e) * .35}); return e < 0 ? -m : m; };
     auto hold = [&](V3 to, V3 most) { V3 e = to - c; vw = {ease(e.x, std::min(aft, phase == Line || phase == Back ? 16. : 8.), most.x), ease(e.y, laty, most.y), ease(e.z, latz, most.z)}; };
     V3 pr = c + rot(q, rig->port - h.com); gap = pr.y + WALL - rig->boom;                    // the lock of the ship before the collar
@@ -288,28 +300,28 @@ void Dock::step(Ship& s, World& w) {
         if (phase == Far && !fin) {
             drive = s.push; const double A = 1.15 * std::min(fore, aft) * s.push; V3 bow = rot(q, {1, 0, 0}), burnt; left -= DT;
             // from here straight in, with the small ones? The speed must be one that can be stopped, and nothing in between
-            const double Af = fore / .6 * s.push * .92, Ab = aft / .6 * s.push * .92;
+            const double Af = fore / .6 * s.push * .97 * even[0], Ab = aft / .6 * s.push * .97 * even[1];
             if (single && w.tick % 20 == 0 && !haul.on && l < 16000 && len(v) < 400) {      // the way before the berth is free: there by turning and pushing
                 bool open = true; const V3 halt = c + v * 6; for (int i = 0; i <= 30; i++) open &= fits(c + (halt - c) * (i / 30.), &q, std::min(100., edge(c, q) - 3)) && fits(halt + (to - halt) * (i / 30.), nullptr, 60);
                 if (open) { way.clear(); go(Line); leg = 0; burning = false; oddLine(s, c, v, q, face, plain); wantAt = to; break; }
             }
-            if (!haul.on && l > 30000) {                                         // far out only the long haul will do: the short ways below would swing past for ever
-                way.clear(); if (w.tick % 20 == 0 && plan(c, v, bow, to, Af, Ab, al)) again = 0;
+            if (!haul.on && (l > 30000 || len(v) > 900)) {                                         // far out only the long haul will do: the short ways below would swing past for ever
+                if (w.tick % 20 == 0) { way.clear(); if (plan(c, v, bow, to, Af, Ab, al)) again = 0; }
                 if (!haul.on && len(v) > 300) {                                  // no way from here at this speed: stop first, then look again
                     if (std::abs(dot(bow, v)) > .2 * len(v)) still = dot(bow, v) > 0 ? 3 : 2; if (Af > 2 * Ab) still = 2; else if (Ab > 2 * Af) still = 3;
                     burnt = v * (-(still == 2 ? Af : Ab) / len(v)); V3 nose = norm(burnt) * (still == 2 ? 1. : -1.), x = cross(bow, nose); const double sn = len(x), an = std::atan2(sn, dot(bow, nose));
-                    face = an > 1e-6 ? normq(axisAngle(sn > 1e-9 ? x : rot(q, {0, 0, 1}), an) * q) : q; vw = an < (rig->big ? .45 : 1.05) ? v + burnt * (1 / 1.5) : v; break;
+                    face = an > 1e-6 ? normq(axisAngle(sn > 1e-9 ? x : rot(q, {0, 0, 1}), an) * q) : q; vw = v + bow * (dot(bow, burnt) * open(an) / 1.5); break;
                 }
             }
-            if (!haul.on && way.empty() && l > 14000 && again < 3 && plan(c, v, bow, to, Af, Ab, al)) {
+            if (!haul.on && way.empty() && l > 14000 && l < 30000 && again < 3 && plan(c, v, bow, to, Af, Ab, al)) {
                 again = 0; { const double T = left + (rig->big ? 0 : 15); chart(c, v, q, to, A, al, weak); double all = safe / 110; for (auto& g : way) all += g.T; if (all < T) haul.on = false, again = 1; else way.clear(); }      // near by, or turning slowly, one gentle burn may be there sooner
             }
             if (haul.on) {
                 const V3 g = haul.g - c; const double d = len(g);
-                if (d < std::max(400., len(v)) || (haul.brk && dot(g, v) < 0) || (w.tick % 60 == 0 && trial(haul, c, v, bow, Af, Ab, al, single ? 150 : 40) > 1.5e9 && !plan(c, v, bow, to, Af, Ab, al))) haul.on = false, again = 0;
+                if (haul.T < 1 || d < 400 || (w.tick % 60 == 0 && haul.T > 6 && trial(haul, c, v, bow, Af, Ab, al, single ? 150 : 40) > 5e8 && !plan(c, v, bow, to, Af, Ab, al))) haul.on = false, again = 0;
                 else {
-                    burnt = pull(haul, c, v, bow, Af, Ab, al); if (!haul.brk) burnt = burnt * 1.15; still = haul.brk ? haul.stop : haul.go; const double much = std::max(len(burnt), 1e-6); V3 nose = burnt * ((still == 2 ? 1. : -1.) / much), x = cross(bow, nose); const double sn = len(x), an = std::atan2(sn, dot(bow, nose));
-                    face = an > 1e-6 ? normq(axisAngle(sn > 1e-9 ? x : rot(q, {0, 0, 1}), an) * q) : q; vw = an < (rig->big ? .45 : 1.05) ? v + burnt * (1 / 1.5) : v; break;
+                    burnt = pull(haul, c, v, bow, Af, Ab, al); haul.T -= DT; const V3 nose = haul.nose, x = cross(bow, nose); const double sn = len(x), an = std::atan2(sn, dot(bow, nose)), k = dot(bow, burnt); still = haul.brk ? haul.stop : haul.go;
+                    face = an > 1e-6 ? normq(axisAngle(sn > 1e-9 ? x : rot(q, {0, 0, 1}), an) * q) : q; vw = v + bow * (k * open(apart(bow, norm(burnt) * (k < 0 ? -1. : 1.))) / 1.5); break;
                 }
             }
             const double LATE = std::clamp(spin(1.57, al, .3) * .8, 6., 11.);
@@ -323,6 +335,16 @@ void Dock::step(Ship& s, World& w) {
                 for (int i = 0; i <= 12; i++) if (!fits(c + (halt - c) * (i / 12.), &q, here)) return false;
                 return lane(halt, to, turn, here) || (turn > 0 && lane(halt, to, 0, here));
             };
+            if (!rig->big && !shut && w.tick % 6 == 0 && len(v) > 40) {          // whatever the plan says: metal within what it takes to turn and stop from here
+                const double sp = len(v), off = dot(bow, v) / sp; const bool front = off > 0 ? Af < 2 * Ab : Ab > 2 * Af; const double B = .8 * (front ? Ab : Af), S = sp * spin(std::max(0., std::acos(std::clamp(front ? off : -off, -1., 1.)) - .3), al, .3) + sp * sp / (2 * B);
+                for (int i = 1; i <= 12 && !shut; i++) shut = !fits(c + v * (S * i / 12 / sp), &q, 0);
+            }
+            if (again > 5) shut = true;                                          // one way after the other, and the ship only swings to and fro
+            if (shut && len(v) > 30) {                                           // no way past the metal at this speed: all there is against it first, then look again
+                if (!halt) { halt = dot(bow, v) > 0 ? 3 : 2; if (Af > 2 * Ab) halt = 2; else if (Ab > 2 * Af) halt = 3; } still = halt; burnt = v * (-(still == 2 ? Af : Ab) / len(v)); const V3 nose = burnt * ((still == 2 ? 1. : -1.) / len(burnt)), x = cross(bow, nose); const double sn = len(x), an = std::atan2(sn, dot(bow, nose));
+                face = an > 1e-6 ? normq(axisAngle(sn > 1e-9 ? x : rot(q, {0, 0, 1}), an) * q) : q; vw = v + bow * (dot(bow, burnt) * open(an) / 1.5); way.clear(); left = 0; break;
+            }
+            halt = 0; if (shut) shut = false, again = std::min(again, 1), way.clear(), flown = false;
             if (way.size() && left < 1.5) { way.erase(way.begin()); if (way.size()) left = way[0].T; else flown = true; }
             if (way.empty() || (w.tick % 20 == 0 && way.size() == 1 && l < 900 && left > 3)) { if (const double keep = safe; simple()) { way.clear(); if (rig->big) fin = true; else { go(Line); lean = 0; wantAt = to; hold(to, {130, 45, 45}); break; } } else safe = keep; }
             if (!fin) {
@@ -389,7 +411,8 @@ void Dock::step(Ship& s, World& w) {
     } else a = (vw - v) * (phase == Far ? 1.5 : 1.1);
     if (single && phase0 != Slide && (phase == Line || phase0 == Line)) a = plain;
     if (phase == Pull) { u.assign(rig->noz.size(), 0); s.throttle = s.retro = 0; } else { V3 f = unrot(q, a); if (!single) f.y = std::clamp(f.y, -3 * lat, 3 * lat), f.z = std::clamp(f.z, -3 * lat, 3 * lat);
-        light = 1; if (single && phase != Hand) {      // sideways only what can be had without turning; near the collar also a little of what cannot
+        light = 1; firm = phase == Far && !fin && !single && (haul.on || halt) ? 6 : 1;                    // with the engines at full power, where the bow points comes first
+        if (single && phase != Hand) {      // sideways only what can be had without turning; near the collar also a little of what cannot
             V3 g; for (int i = 0; i < WAYS; i++) { double x = i * 2 * M_PI / WAYS; V3 d{0, std::cos(x), std::sin(x)}; double p = std::min(dot(f, d), can[i] * help * .8); if (p > len(g)) g = d * p; }
             const bool close = phase == Slide || phase == Touch; if (phase == Far || phase0 == Line) g = {}; if (close && v.y > -.75 && rot(q, g).y > 0) g = {};      // never back out by itself
             f = V3{f.x, 0, 0} + g; light = 8;

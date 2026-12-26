@@ -3,7 +3,7 @@
 #include "mission.h"
 
 namespace {
-constexpr double TAU_IN = 4.4, TAU_OUT = 2.2, TURN = .3, FAR = 60;               // s of travel per e-fold of distance; rad/s with the drive up; radii within which a body pulls
+constexpr double TAU_IN = 2.4, TAU_OUT = 2.2, TURN = .3, FAR = 60;               // s of travel per e-fold of distance; rad/s with the drive up; radii within which a body pulls
 V3 anyPerp(V3 n) { V3 a = cross(n, {0, 0, 1}); return len(a) > .05 ? norm(a) : norm(cross(n, {1, 0, 0})); }
 Q4 swing(V3 from, V3 to, double most) {                                          // shortest turn, limited
     V3 ax = cross(from, to); double s = len(ax), a = std::atan2(s, dot(from, to));
@@ -240,22 +240,28 @@ void Voyage::fly(double dt) {
 }
 
 // ------------------------------------------------------------------ who else is out here
-void Voyage::raiders(int n, double far, V3 from) {
+// Who waits where: the danger of a place says it, and nothing else. The same for a patrol boat and for a battleship, so that a better ship is worth its price.
+// 1: a patrol boat can try. 5: two warships at once. 6: the dens of the worst places.
+static const std::vector<std::vector<int>>& gangs(int level) {
+    static const std::vector<std::vector<int>> G[6] = {
+        {{27}, {15}, {27}, {5}},
+        {{5}, {11}, {27, 27}, {15, 27}},
+        {{8}, {12}, {10}, {0}, {5, 27}},
+        {{0, 27}, {8, 5}, {10, 27}, {13, 27}, {18}},
+        {{0, 2}, {12, 10}, {20, 5}, {26, 5}, {14, 8}, {3, 8}},
+        {{20, 2}, {26, 10}, {0, 2, 12}, {24, 0}, {19, 18, 8}}};
+    return G[std::clamp(level, 1, 6) - 1];
+}
+void Voyage::raiders(int step, double far, V3 from) {
     if (!spawn) return;
-    bool big = false; double threat = 0; V3 c, v; int m = 0; for (int i : crew) if (Ship* s = w.find(i)) { big |= s->big(); threat = std::max(threat, s->spec().threat); c += s->pos; v += s->vel; m++; } int more = 0; for (auto& s : w.ships) if (s->chief >= 0 && s->alive && s->real()) big |= s->big(), threat = std::max(threat, s->spec().threat), more += s->spec().threat >= .6; if (m) c = c * (1. / m), v = v * (1. / m);
-    const bool green = rank < 2 && !big; bool light = threat < .6 || green; int D = here().danger; if (n <= 0) n = big ? 2 + D : 1 + D / 2; else if (light) n = (n + 1) / 2;
-    if (green) n = D > 3 - rank ? 2 : 1; else if (!big && rank < 4 && threat < 1) n = std::max(1, n - 1);      // a small ship meets fewer of them until its captain has a name
-    n = std::min(big ? 12 : light ? 4 : 5, n * std::max(1, (m + 1) / 2) + more);      // nobody sends cruisers after a patrol boat
+    V3 c, v; int m = 0; for (int i : crew) if (Ship* s = w.find(i)) c += s->pos, v += s->vel, m++; if (m) c = c * (1. / m), v = v * (1. / m);
+    const auto& P = gangs(here().danger + step); const auto& gang = P[size_t(w.rng.uni() * P.size()) % P.size()];
     V3 f = norm(from), a = anyPerp(f), b = cross(f, a);
-    for (int i = 0; i < n; i++) {
-        bool odd = !big && w.rng.uni() < .4; double g = w.rng.uni() * 6.283, k = .25 + .5 * w.rng.uni(); int cls = green && D < 4 ? (i % 2 ? 5 : odd ? D + rank > 2 ? 10 : 11 : D + rank > 3 ? 8 : 5) : big ? (i % 7 == 4 ? 20 : i % 3 == 1 ? 3 : i % 5 == 3 ? 8 : 2) : light ? (D >= 3 && i % 2 == 0 ? i % 4 ? 10 : 8 : D >= 1 && i % 3 == 1 ? 10 : odd ? 11 : 5) : D >= 4 && i == 1 ? 3 : D >= 4 && i == 2 && odd ? 20 : D >= 3 && !i && g > 5.5 ? 19 : odd && !i ? D >= 3 && g > 4.7 ? 14 : D >= 2 && g > 3.14 ? 18 : g > 1.57 ? 13 : 12 : i % 2 ? (i % 4 == 3 ? 10 : 2) : i % 4 == 2 ? odd && D >= 3 ? 16 : 8 : 0; double r = far * (cls == 3 ? 1.9 : .9 + .4 * w.rng.uni());
-        V3 at = c + norm(f + (a * std::cos(g) + b * std::sin(g)) * k) * r; int id = spawn(cls, at, norm(c - at), 1, ""); if (Ship* s = w.find(id)) s->vel = v; shabby(id);
+    for (int cls : gang) {
+        double g = w.rng.uni() * 6.283, k = .25 + .5 * w.rng.uni(), r = far * (cls == 3 ? 1.9 : .9 + .4 * w.rng.uni());
+        V3 at = c + norm(f + (a * std::cos(g) + b * std::sin(g)) * k) * r; int id = spawn(cls, at, norm(c - at), 1, ""); if (Ship* s = w.find(id)) s->vel = v;
     }
     wasFoes = true; calm = 0;
-}
-void Voyage::shabby(int id) {                                                    // what goes after beginners is old and badly kept, and has no missiles to spare
-    Ship* s = w.find(id); if (!s || rank >= 2 || s->big()) return; const double k = rank ? .75 : .5;
-    for (size_t i = 0; i < s->hull.hp.size(); i++) s->hull.hp[i] *= float(k); if (!rank) s->missiles = 0;
 }
 void Voyage::arrive() {
     if (dest.kind != 'n' || dest.i < 0 || dest.i >= int(here().sites.size()) || len(here().sites[dest.i].pos - origin) > 2e5) return;
@@ -265,11 +271,11 @@ void Voyage::arrive() {
         size_t ev = w.events.size(); int id = spawn(N.kind == Site::Wreck ? 0 : 2, at, norm(w.rng.gauss3()), 0, "버려진 배"); Ship* s = w.find(id); if (!s) return;
         s->bot = false; for (int k = 0; k < 14; k++) w.rip(*s, 400); w.crash(*s); w.events.resize(ev, Event{}); s->vel = {}; s->w = w.rng.gauss3() * .01; wrecks.push_back({id, dest.i});
         if (!quiet && w.rng.uni() < fate * (N.kind == Site::Signal ? .55 : .12 + .05 * here().danger)) { fight = dest.i; notes.push_back({"trap"}); raiders(0, 5e4, f); }
-    } else if (N.kind == Site::Den) { if (fight == dest.i && foes()) return; fight = dest.i; notes.push_back({"den"}); int D = here().danger; bool big = m && m->big();
+    } else if (N.kind == Site::Den) { if (fight == dest.i && foes()) return; fight = dest.i; notes.push_back({"den"}); const int D = here().danger;
         if (bounty == dest.i) {                                                  // the one they are paying for is at home
-            Boss b = prize ? prizeShip() : bossOf(G, sys, dest.i); int id = spawn(b.kind, at + f * 6e4 * (b.kind >= 3 && b.kind <= 4 ? 1.8 : 1), -f, 1, b.name); if (Ship* s = w.find(id)) s->wanted = true, s->prize = prize, s->vel = m ? m->vel : V3{}, shabby(id); bounty = -1; prize = false; notes.push_back({"boss", id});
-            if (rank >= 2 || big) raiders(big ? 3 + D : 1 + D / 3, 6e4, f); else wasFoes = true, calm = 0;
-        } else raiders(big ? 4 + D : 2 + D / 2, 6e4, f); }
+            Boss b = prize ? prizeShip() : bossOf(G, sys, dest.i); int id = spawn(b.kind, at + f * 6e4 * (b.kind >= 3 && b.kind <= 4 ? 1.8 : 1), -f, 1, b.name); if (Ship* s = w.find(id)) s->wanted = true, s->prize = prize, s->vel = m ? m->vel : V3{}; bounty = -1; prize = false; notes.push_back({"boss", id});
+            wasFoes = true, calm = 0; if (D >= 3) raiders(-2, 6e4, f);
+        } else raiders(1, 6e4, f); }
     else if (N.kind == Site::Distress) {
         if (w.find(friendId)) return;
         fight = dest.i; friendId = spawn(0, at + f * 2.5e4, anyPerp(f), 2, "상선 호위"); if (Ship* s = w.find(friendId)) s->stout = true; raiders(0, 4.5e4, f); notes.push_back({"distress"});
@@ -368,7 +374,7 @@ void Voyage::bots() {                                                           
         notes.push_back({"fled", s->id}); w.remove(f.first); return true;
     });
     std::erase_if(given, [&](auto& g) { Ship* s = w.find(g.first); if (!s || !s->alive) return true; if ((g.second += DT) < 60) return false; w.remove(g.first); return true; });
-    if (chase > 0 && mode == Free && (chaseT -= DT) <= 0) { int n = chase; chase = 0; notes.push_back({ripple ? "ripple" : "chase", n}); ripple = false; Ship* m = leader(); raiders(n, 6e4, m ? -m->bow() : V3{1, 0, 0}); }
+    if (chase > 0 && mode == Free && (chaseT -= DT) <= 0) { const int n = int(gangs(here().danger)[0].size()); chase = 0; notes.push_back({ripple ? "ripple" : "chase", n}); ripple = false; Ship* m = leader(); raiders(0, 6e4, m ? -m->bow() : V3{1, 0, 0}); }
     if (chase > 0 && mode == Cruise && t++ > 70 * 60) chase = 0;                     // outran them
     bool now = foes(1e6) > 0; if (now) calm = 0; else calm += DT;
     if (mode == Free && w.tick % 10 == 0 && !now && !battle && !task && harbour() < 0 && w.slugs.empty() && w.missiles.empty() && w.crafts.empty()) {      // flown to a harbour on the engines alone: the place comes along, or nobody there would hear us
@@ -404,7 +410,7 @@ void Voyage::beset() {
     if (foes(1e6) || wasFoes) return;
     if (waves <= 0) { besieged = 2; notes.push_back({"siegewon"}); return; }
     if ((siegeT -= DT) > 0) return;
-    waves--; siegeT = 20; notes.push_back({"wave", waves}); raiders(0, 7e4, norm(w.rng.gauss3()));
+    waves--; siegeT = 20; notes.push_back({"wave", waves}); raiders(-1, 7e4, norm(w.rng.gauss3()));
 }
 void Voyage::repairs() {                                                         // damage control: with spare parts as new, without them only enough to fly home
     if ((mendT -= DT) > 0) return;

@@ -222,7 +222,7 @@ func off(d: Array) -> float:                         ## metres to the thing itse
 	var p := Space.here(sys().id, d[0], d[1]); return maxf(0, Space.gap(p, nav().at) - (sys().bodies[d[1]].r if d[0] == "p" else sys().stars[d[1]].r if d[0] == "t" else 0.)) if p.size() else 0.
 func eta(d: Array) -> float:
 	var s := sys(); var m := left(d); var stop: float = 3e3 if d[0] == "n" else .012 * (s.bodies[d[1]].r + s.bodies[d[1]].stop if d[0] == "p" else s.stars[d[1]].r * s.stars[d[1]].stop) + 2e3; var a: float = maxf(1e5, nav().alt); if m <= stop: return 0.
-	var L := a + m; return 4.4 * log(maxf(1, m / stop)) if a / 2.2 > m / 4.4 else 2.2 * log(L / 3 / a) + 4.4 * log(maxf(1, L * 2 / 3 / stop)) + 1.
+	var L := a + m; return 2.4 * log(maxf(1, m / stop)) if a / 2.2 > m / 2.4 else 2.2 * log(L * .478 / a) + 2.4 * log(maxf(1, L * .522 / stop)) + 1.      # TAU_IN, TAU_OUT in voyage.cpp
 func brief(t: String) -> String: var n: String = sys().name; return t.substr(n.length() + 1) if t.begins_with(n + " ") else t       # without the name of the system
 func name_of(d: Array) -> String: var s := sys(); return s.bodies[d[1]].name if d[0] == "p" else s.sites[d[1]].name if d[0] == "n" else s.name + (" " + "ABC"[d[1]] if s.stars.size() > 1 else "") if d[0] == "t" else ""
 
@@ -412,7 +412,7 @@ func _map_sys(v: Dictionary) -> void:
 	var me: Vector2 = sq.call(v.at); if area.has_point(me): draw_colored_polygon(PackedVector2Array([me + Vector2(0, -8), me + Vector2(6, 6), me + Vector2(-6, 6)]), OR); txt(me + Vector2(-14, 21), "우리", OR, 13)
 	var sc := 160. / k; var sx := X0 + PW + 30.; txt(Vector2(sx, size.y - 40), far(sc), DIM.lightened(.3), 12); draw_line(Vector2(sx, size.y - 30), Vector2(sx + 160, size.y - 30), DIM, 1.5)
 	var I := []
-	if sel[1] < 0: I = [[s.name, TX, 20], ["태양에서 %s   위험도 %d / 5" % [ly(s.at.length()), s.danger] if s.id else "태양계   위험도 %d / 5" % s.danger, DIM.lightened(.3), 14], ["행성 %d개   위성 %d개   들를 곳 %d군데" % [s.bodies.filter(func(b): return b.parent < 0).size(), s.bodies.filter(func(b): return b.parent >= 0).size(), s.sites.size()], TX, 14]] + _place_text(s)
+	if sel[1] < 0: I = [[s.name, TX, 20], ["태양에서 %s" % ly(s.at.length()) if s.id else "태양계", DIM.lightened(.3), 14], [MissionUI.risk(main, s.danger), MissionUI.risk_colour(main, s.danger, DIM.lightened(.3)), 14], ["행성 %d개   위성 %d개   들를 곳 %d군데" % [s.bodies.filter(func(b): return b.parent < 0).size(), s.bodies.filter(func(b): return b.parent >= 0).size(), s.sites.size()], TX, 14]] + _place_text(s)
 	else: I = _about(s, sel); I.insert(2, ["거리 %s\n가는 데 약 %s" % [far(left(sel)), clock(eta(sel) + 10)], GR, 14])
 	_info(I, spot_, sr)
 func _ring(c: Vector2, r: float, col: Color, a := 0.) -> void:          ## an orbit, brighter where the planet has just been
@@ -480,7 +480,7 @@ func _map_star(_v: Dictionary) -> void:
 	if star != cur.id:
 		var q := toll(d, hard); I.append(["%s   약 %s" % [ly(d), clock(q.time + 12)], GR, 15]); I.append(["반동  정전 %d초   열 +%d%%%s%s%s" % [q.dark, q.heat * 100, "\n함체 손상 %.0f%%" % maxf(1, q.tear * 100) if q.tear > 0 else "", "\n추격 확률 %d%%" % (q.wake * 100) if q.wake > 0 else "", "\n도착 오차 최대 %s배" % ("%.1f" % (1 + q.miss) if q.miss < 2 else str(int(1 + q.miss))) if hard > 1 else ""], HC[hard - 1], 13])
 	else: I.append(["현재 위치", GR, 14])
-	I.append(["%s%s   위험도 %d / 5%s" % [sort(t.stars[0]), " 외 %d개" % (t.stars.size() - 1) if t.stars.size() > 1 else "", t.danger, "   가 봄" if been.has(star) else ""], DIM.lightened(.3), 13]); I.append_array(_place_text(t))
+	I.append([MissionUI.risk(main, t.danger), MissionUI.risk_colour(main, t.danger, DIM.lightened(.3)), 13]); I.append(["%s%s%s" % [sort(t.stars[0]), " 외 %d개" % (t.stars.size() - 1) if t.stars.size() > 1 else "", "   가 봄" if been.has(star) else ""], DIM.lightened(.3), 13]); I.append_array(_place_text(t))
 	if P.size(): I.append(["행성 %d개" % P.size(), CY, 15])
 	for b in P: I.append(["%s\n%s   %.2f배   %s%s" % [b.name.trim_prefix(t.name + " "), Space.KIND[b.kind], b.r / 6.371e6, ["측정", "추정", "가상"][b.src], ", 논란 중" if b.flag else ""], TX if b.src < 2 else DIM.lightened(.25), 13])
 	_info(I, spot_, 14.)

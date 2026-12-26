@@ -101,7 +101,7 @@ func _next() -> Dictionary:                          ## what is new since the la
 	if hud.yard.ours() and not known.has("war"):
 		var W := hud.warui
 		if int(W.war.get("no", -1)) >= 0: learn("war")
-		elif int(W.war.get("can", -1)) >= 0 and N.hb >= 0: return say("war", "첫 전역이 열렸습니다", "용병으로 전쟁에 들어갑니다. 편을 고르고, 적의 땅을 하나씩 빼앗습니다. %s" % k("F4를 누르십시오.", "전역 단추를 누르십시오."), hud.warb, {call = "전역 열기", do = func(): W.open()})
+		elif int(W.war.get("can", -1)) >= 0 and hud.docking.moored(): return say("war", "첫 전역이 열렸습니다", "용병으로 전쟁에 들어갑니다. 편을 고르고, 적의 땅을 하나씩 빼앗습니다. %s" % k("F4를 누르십시오.", "전역 단추를 누르십시오."), hud.warb, {call = "전역 열기", do = func(): W.open()})
 	return {}
 
 static func best(L: Array, here: int) -> int:        ## the easiest thing on the board: near, and nobody shoots
@@ -142,7 +142,7 @@ func _job() -> Dictionary:
 			return _way(int(m[1]), ["p" if int(m[0]) == MissionUI.SURVEY else "n", int(m[2])], MissionUI.what(m), m)
 		var S: Array = Space.systems[here].sites; var h := S.find_custom(func(n): return n.kind == 0); return _way(here if h >= 0 else int(U.home[0]), ["n", h if h >= 0 else int(U.home[1])], "보수 받으러 항구로", m)
 	var more := ""; if hud.yard.ours() and int(W.war.get("no", -1)) < 0 and int(W.war.get("can", -1)) < 0 and int(W.war.get("want", -1)) > 0: more = " 공훈 %d이면 전쟁에 나갈 수 있습니다. 지금 %d입니다." % [MissionUI.NEED[int(W.war.want) - 1], Q.merit]
-	if int(W.war.get("no", -1)) >= 0 and int(W.war.get("end", 0)) == 0: return say("job", "전역이 기다립니다", k("F4로 전황 지도를 펴고 다음에 칠 곳을 고르십시오.", "전역 단추로 지도를 펴고 다음에 칠 곳을 고르십시오."), hud.warb)
+	if int(W.war.get("no", -1)) >= 0 and int(W.war.get("end", 0)) == 0: return say("job", "전역이 기다립니다", k("F4로 전황 지도를 펴고 다음에 칠 곳을 고르십시오.", "전황 지도를 펴고 다음에 칠 곳을 고르십시오."), hud.warb if tied else null, {call = "전황 지도", do = func(): W.open()})
 	if N.hb >= 0: return say("job", "일을 하나 맡으십시오", "%s 항구 사람들이 붙여 둔 일감이 있습니다.%s" % [k("0을 누르십시오.", "임무 게시판을 여십시오."), more], hud.questb if tied else null, {call = "게시판 열기", do = func(): hud.quests.open()})
 	var S: Array = Space.systems[here].sites; var h := S.find_custom(func(n): return n.kind == 0); return _way(here if h >= 0 else int(U.home[0]), ["n", h if h >= 0 else int(U.home[1])], "가까운 항구로 가십시오")
 func _way(sy: int, d: Array, h: String, m: Array = []) -> Dictionary:          ## a place to go to: first as the goal, then off

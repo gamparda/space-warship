@@ -72,13 +72,21 @@ func _fill() -> void:
 	var gap := Control.new(); gap.custom_minimum_size.y = 8; body.add_child(gap); var hb: int = main.st.get("nav", {}).get("hb", -1); body.add_child(_label("게시판" + ("  " + String(main.hud.nav.sys().sites[hb].name) if hb >= 0 else ""), 15, HudBase.TX, true))
 	if hb < 0: body.add_child(_label("새 임무는 항구에서", 14, HudBase.DIM.lightened(.25)))
 	else: for m in offers: _row(m, false)
+## What a ship can take on: the last danger at which it wins more pirate fights than it loses, flown by the first officer without upgrades (30 hulls, 40 fights each). Who waits there does not depend on the ship.
+const FIT := [3, 5, 4, 3, 5, 2, 2, 1, 2, 0, 1, 1, 4, 1, 4, 0, 5, 3, 3, 3, 3, 1, 3, 0, 3, 5, 3, 0, 3, 4]
+static func over(main: Node, danger: int) -> int:
+	var k: int = main.net.kind(main.net.cls.get(main.net.me, 0)); return danger - (FIT[k] if k >= 0 and k < FIT.size() else 5)
+static func risk(main: Node, danger: int) -> String:
+	var o := over(main, danger); return "위험도 %d / 5%s" % [danger, "" if o <= 0 else "   이 배로 싸우기에는 버겁다" if o == 1 else "   이 배로는 싸움을 피해야 한다"]
+static func risk_colour(main: Node, danger: int, calm: Color) -> Color:
+	var o := over(main, danger); return calm if o <= 0 else HudBase.OR if o == 1 else HudBase.RD
 func _row(m: Array, mine: bool) -> void:
 	var done := mine and int(m[5]) == 1; var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UiKit.row("_mine" if done else "_on" if mine else "")); pc.mouse_filter = MOUSE_FILTER_PASS; body.add_child(pc)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); pc.add_child(h); if main.hud.size.x > 760: h.add_child(UiKit.picture(UiKit.pic("ship_reaver" if prize(m) else ART[int(m[0])]), Vector2(104, 62)))
 	var v := VBoxContainer.new(); v.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 1); h.add_child(v); var s: Dictionary = Space.systems[int(m[1])]; var d: float = main.hud.nav.sys().at.distance_to(s.at)
 	if LetterUI.of(m): v.add_child(_label(LetterUI.head(m), 13, HudBase.OR, true))
 	v.add_child(_label(what(m), 16, HudBase.TX, true)); v.add_child(_label("완료. 아무 항구에서나 보수 수령" if done else says(m), 13, HudBase.GR if done else HudBase.DIM.lightened(.35))); if not done: v.add_child(_label(how(m), 13, HudBase.TX))
-	v.add_child(_label("%s%s   공훈 %d   예비 부품 %d%s" % ["%s cr   " % NavUI.comma(m[3] * 14) if hud.yard.ours() else "", "이 항성계" if d < .001 else "%s, %s" % [s.name, NavUI.ly(d)], m[3], m[4], "   위험 %d" % s.danger if int(m[0]) in [RESCUE, HUNT, SIEGE, BOUNTY] else ""], 13, HudBase.CY)); var id := "%d %d %d" % [m[0], m[1], m[2]]; if LetterUI.of(m) or prize(m): id += " %d %d" % [m[9], m[11]]
+	v.add_child(_label("%s%s   공훈 %d   예비 부품 %d" % ["%s cr   " % NavUI.comma(m[3] * 14) if hud.yard.ours() else "", "이 항성계" if d < .001 else "%s, %s" % [s.name, NavUI.ly(d)], m[3], m[4]], 13, HudBase.CY)); v.add_child(_label(risk(main, s.danger), 13, risk_colour(main, s.danger, HudBase.DIM.lightened(.35)))); var id := "%d %d %d" % [m[0], m[1], m[2]]; if LetterUI.of(m) or prize(m): id += " %d %d" % [m[9], m[11]]
 	if mine:
 		if int(m[0]) != SIEGE or done: var g := _button("가는 길"); g.pressed.connect(func(): way(m)); h.add_child(g)
 		if not done: var q := _button("포기"); q.pressed.connect(func(): main.net.send("drop " + id); main.sfx.play("click")); h.add_child(q)

@@ -319,7 +319,6 @@ struct Server {
         Voyage& v = *p.v; Ship* s = v.w.find(p.ship); if (!s) return;
         if (p.career && v.lead == p.ship) v.demand = 60 + 60 * galaxy->sys[v.sys].danger + worth(p) / 5;       // they can smell what is in the hold
         else if (!p.career && v.lead == p.ship) v.demand = 0;
-        if (v.lead == p.ship || v.crew.size() == 1) v.rank = p.career ? rankOf(p.merit) : 6;
         if (!s->alive && load(p)) p.cargo = p.spent = {};                          // gone with the ship
         for (auto& m : p.jobs) if (m.kind == Mission::Bounty && m.sys == v.sys && !m.ready) v.bounty = m.at, v.prize = !m.who && m.alt;
         if (p.jobs.empty()) return;
@@ -383,7 +382,9 @@ struct Server {
         if (op == "roam") { if (busy) return true; if (v.mode == Voyage::Cruise) { v.head({}); v.hand = true; p.dest = {}; return true; } if (v.mode != Voyage::Free) return true; v.head({}); return no(v.cruise(p.ship, true)); }      // no goal: by hand
         if (op == "thr" && v.mode == Voyage::Cruise && v.lead == p.ship) { double a; if (in >> a && std::isfinite(a)) { v.gear = std::clamp(a, 0., 1.); if (a > 0) s.in.brake = false; } return true; }
         if (op == "answer") {                                                      // 1: pay the pirates
-            if (!v.asked || !(in >> i)) return true; if (i && p.cr < v.asked) return no("poor"); if (i) p.cr -= v.asked, yard(p); v.answer(i != 0); return true;
+            if (!v.asked || !(in >> i)) return true; if (i && p.cr < v.asked) p.cr = 0, s.parts = 0, yard(p);      // not enough: they take what there is, and the spare parts
+            else if (i) p.cr -= v.asked, yard(p);
+            v.answer(i != 0); return true;
         }
         if (op == "fold") { if (in >> i) v.fold(p.ship, i); return true; }
         if (op == "go") { if ((v.mode == Voyage::Charge || v.mode == Voyage::JumpCharge) && s.alive && std::find(v.party.begin(), v.party.end(), p.ship) == v.party.end()) v.along(p.ship); return true; }

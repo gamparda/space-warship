@@ -204,7 +204,7 @@ func _process(dt: float) -> void:
 	tex.size = Vector2(w, w); var bw := bar.get_combined_minimum_size(); bar.size = bw; bar.position = Vector2(maxf(372, (s.x - bw.x) / 2), s.y - bw.y - 14); parts.size = Vector2(w, 0); parts.position = Vector2(s.x - w - 26, w + 112)
 	if tui: parts.position = tui.parts_at(w)
 	var N: Dictionary = {} if main.st.is_empty() else main.st.get("nav", {}); var free: bool = N.size() > 0 and int(N.md) == 0 and not ins and nav.mode == "" and not quests.visible and not at_yard() and not main.ferry; var tied: bool = free and docking.moored()
-	berthb.visible = tied; questb.visible = tied; warb.visible = free and N.hb >= 0 and yard.ours() and (int(warui.war.no) >= 0 or int(warui.war.get("can", -1)) >= 0); warb.text = "전역" + ("" if Gfx.touch else "   F4"); offb.visible = tied; hulkb.visible = tied or free and (N.get("hk", -1) >= 0 or N.has("rn")) and N.hb < 0
+	berthb.visible = tied; questb.visible = tied; warb.visible = tied and yard.ours() and (int(warui.war.no) >= 0 or int(warui.war.get("can", -1)) >= 0); warb.text = "전역" + ("" if Gfx.touch else "   F4"); offb.visible = tied; hulkb.visible = tied or free and (N.get("hk", -1) >= 0 or N.has("rn")) and N.hb < 0
 	berthb.text = "정비창" if yard.ours() else "개조"; hulkb.text = ("정거장 안으로" if tied else "%s 안으로" % Ruin.PLACE[int(N.rn[0])][1] if N.has("rn") else "난파선 안으로" if N.get("hn", 0) else "난파선 안으로 (비었음)") + ("" if Gfx.touch else "   H")
 	var row: Array = [berthb, questb, warb, hulkb, offb].filter(func(q): return q.visible); var rx := 8. * (row.size() - 1); for q in row: q.reset_size(); rx += q.size.x
 	rx = cx - rx / 2; for q in row: q.position = Vector2(rx, 84); rx += q.size.x + 8

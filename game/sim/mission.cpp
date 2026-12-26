@@ -75,6 +75,6 @@ bool sound(const Galaxy& G, const Mission& m) {
 Boss bossOf(const Galaxy& G, int sys, int site) {
     static const char* N[] = {"빈 잔", "세 번째 아내", "외상값", "곰팡이", "마지막 월급", "부러진 자", "개밥그릇", "늦은 사과", "쥐덫", "검은 우유", "녹슨 종", "공짜 점심", "남의 이름", "헌 신발", "비 오는 날", "두꺼비집"};
     Rng r(uint64_t(sys) * 7919 + uint64_t(site) * 104729 + 5); for (int i = 0; i < 4; i++) r.next();
-    static const int K[3][4] = {{8, 10, 8, 5}, {0, 2, 10, 8}, {3, 4, 0, 2}}; int D = G.sys[sys].danger, tier = D < 2 ? 0 : D < 4 ? 1 : 2; int k = K[tier][size_t(r.uni() * 4) % 4]; return {k, N[size_t(r.uni() * 16) % 16]};
+    static const int K[5][4] = {{5, 11, 15, 5}, {8, 5, 11, 12}, {0, 10, 13, 12}, {2, 0, 18, 3}, {20, 26, 24, 3}}; int k = K[std::clamp(G.sys[sys].danger, 1, 5) - 1][size_t(r.uni() * 4) % 4]; return {k, N[size_t(r.uni() * 16) % 16]};
 }
 int rankOf(int merit) { static const int NEED[] = {60, 200, 450, 900, 1600, 3000}; int r = 0; for (int n : NEED) r += merit >= n; return r; }

@@ -58,7 +58,6 @@ public:
     void settle();                                                               // take up an orbit
     std::string drill(int ship);                                                 // a target to learn on: it neither moves nor shoots, and nobody pays for it
     void siege(int n);                                                           // the harbour we lie at is attacked, wave after wave
-    int rank = 6;                                                             // of the captain who leads: the worst pirates do not bother with a beginner
     // Pirates that would rather be paid: `demand` is what they ask of us (0: nobody here has money, they shoot at once)
     static constexpr double PARLEY = 45;
     int demand = 0, asked = 0; double talkT = 0;                                 // asked: what they want now, 0 = no talks; talkT: seconds left to answer
@@ -82,7 +81,7 @@ public:
 private:
     void letPass();                                           // they have seen enough
     void talk(); std::vector<std::pair<int, double>> given;                       // ships that have struck their colours, and how long ago
-    void centre(V3 at); void share(int n); void fly(double dt); void hazards(); void leaveCharge(const char* why); void raiders(int n, double far, V3 from); void bots(); void prizes(); void beset(); void repairs();
+    void centre(V3 at); void share(int n); void fly(double dt); void hazards(); void leaveCharge(const char* why); void raiders(int step, double far, V3 from); void bots(); void prizes(); void beset(); void repairs();
     V3 heading(V3 p) const; double limit(V3 p, V3 dir) const; double clear(const Body& b) const; double left(V3 p) const; Ship* leader() { return w.find(lead); }
-    std::vector<std::pair<int, double>> fleeing; double warnT = 0, tideT = 0, mendT = 0, calm = 0; bool wasFoes = false, still = false; std::set<int> patched; void shabby(int id); V3 axis{0, 0, 1};
+    std::vector<std::pair<int, double>> fleeing; double warnT = 0, tideT = 0, mendT = 0, calm = 0; bool wasFoes = false, still = false; std::set<int> patched; V3 axis{0, 0, 1};
 };

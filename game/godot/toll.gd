@@ -20,5 +20,5 @@ func _process(_dt: float) -> void:
 		sum = int(v.tl[0]); var foe := ""; for t in main.st.trk: if t.has("n") and not t.has("fr"): foe = t.n; break
 		if foe == "": for t in main.st.trk: if main.net.names.has(t.i) and not t.has("fr"): foe = main.net.names[t.i]; break
 		who.text = foe if foe else "해적"; said.text = "「%s」" % line; pay.text = "%s cr 내기%s" % [NavUI.comma(sum), "" if Gfx.touch else "   Y"]; no.text = "거절" + ("" if Gfx.touch else "   N")
-		pay.disabled = hud.yard.ours() and int(hud.yard.data.cr) < sum
+		var cr := int(hud.yard.data.cr) if hud.yard.ours() else sum; if cr < sum: pay.text = ("가진 돈과 예비 부품 다 주기" if cr > 0 else "예비 부품 다 주기") + ("" if Gfx.touch else "   Y")
 	reset_size(); position = Vector2((maxf(hud.cx, hud.tui.gap(size.x)) if hud.tui else hud.size.x / 2.) - size.x / 2., hud.size.y * (.16 if hud.size.y > 560 else .2))
