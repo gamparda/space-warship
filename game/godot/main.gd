@@ -48,6 +48,7 @@ func _ready() -> void:
 	if a.has("--demo"): var d: Node = load("res://tests/demo.gd").new(); d.main = self; add_child(d)
 	if a.has("--closeup"): add_child(load("res://tests/closeup.gd").new())
 	if a.has("--titan"): var d2: Node = load("res://tests/titan.gd").new(); d2.main = self; add_child(d2)
+	if a.has("--brawl"): var dA: Node = load("res://tests/brawl.gd").new(); dA.main = self; add_child(dA)
 	if a.has("--foes"): add_child(load("res://tests/foes.gd").new())
 	if a.has("--strike"): var d4: Node = load("res://tests/strike.gd").new(); d4.main = self; add_child(d4)
 	if a.has("--dock"): var d7: Node = load("res://tests/dock.gd").new(); d7.main = self; add_child(d7)

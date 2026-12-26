@@ -37,6 +37,8 @@ target_compile_definitions(test_refit PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data
 add_executable(test_big_refit tests/test_big_refit.cpp)
 target_link_libraries(test_big_refit sim)
 target_compile_definitions(test_big_refit PRIVATE DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+add_executable(test_battle tests/test_battle.cpp)
+target_link_libraries(test_battle sim)
 add_executable(test_faults tests/test_faults.cpp)
 target_link_libraries(test_faults sim)
 add_executable(test_officer tests/test_officer.cpp)
