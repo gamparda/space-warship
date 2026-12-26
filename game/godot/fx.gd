@@ -100,14 +100,17 @@ func death(s: ShipView) -> void:              ## the wreck goes on burning, come
 		o.part(q.x); for w in 5: var r0: Dictionary = M[randi() % M.size()]; after(1. + w * randf_range(1.5, 3.), func(): if who.get_ref(): secondary(who.get_ref(), Net.g(r0.c), z * randf_range(.12, .3)))
 		secondary(o, q, z * 1.5, Color(.75, .82, 1.)); card(2, q, Vector3.ZERO, 900. * z, 1100. * z, .6, Color(.9, .94, 1., 6.), o); card(1, q, Vector3.ZERO, 60. * z, 900. * z, 1.7, Color(.7, .82, 1., 1.6), o))
 
+var focus: Node3D; var lit_n := 0            # the ship shown enlarged; how many showers of sparks there are now
 func sparks(parent: Node3D, p: Vector3, n: Vector3, count: int, speed: float, life: float, size: float, c: Color, spread := 50.0, shots := true, dur := 0.0, drops := false) -> void:
+	if parent != self and parent != focus:      # a spark a quarter of a point long is not made; the more there are, the bigger it has to be
+		var px := size * 3.4 * 1240. / maxf(1., (parent.transform * p).distance_to(cam_pos)); if px < .25 + lit_n * (.05 if Gfx.lean else .02): return
 	var g := GPUParticles3D.new(); var m := ParticleProcessMaterial.new(); m.direction = n; m.spread = spread; m.initial_velocity_min = speed * .15; m.initial_velocity_max = speed; m.gravity = Vector3.ZERO
 	m.scale_min = .3; m.scale_max = 1.; m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = 2.
 	var cu := Curve.new(); cu.add_point(Vector2(0, 1)); cu.add_point(Vector2(1, 0)); var ct := CurveTexture.new(); ct.curve = cu; m.scale_curve = ct
 	var b := BoxMesh.new(); b.size = Vector3(size * .5, size * .8, size * .5) if drops else Vector3(size * .2, size * 3.4, size * .2); var bm := StandardMaterial3D.new(); bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bm.vertex_color_use_as_albedo = true; b.material = bm
 	var gr := Gradient.new(); gr.offsets = PackedFloat32Array([0., .18, .6, 1.]); gr.colors = PackedColorArray([Color(9, 8, 7), Color(c.r * 7, c.g * 7, c.b * 7), Color(c.r * 2.4, c.g * c.g * 2.2, c.b * c.b * 1.6), Color(c.r * .2, 0, c.b * c.b * .1)]); var gt := GradientTexture1D.new(); gt.gradient = gr; gt.use_hdr = true; gt.width = 32; m.color_ramp = gt
 	if Gfx.lean: count = maxi(4, count / 3)
-	m.particle_flag_align_y = true; g.process_material = m; g.draw_pass_1 = b; g.amount = count; g.lifetime = life; g.one_shot = shots; g.explosiveness = .95 if shots else 0.; g.position = p; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.particle_flag_align_y = true; g.process_material = m; g.draw_pass_1 = b; g.amount = count; g.lifetime = life; g.one_shot = shots; g.explosiveness = .95 if shots else 0.; g.position = p; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; lit_n += 1; g.tree_exited.connect(func(): lit_n -= 1, CONNECT_ONE_SHOT)
 	g.visibility_aabb = AABB(-Vector3.ONE * speed * life, Vector3.ONE * speed * life * 2); parent.add_child(g); g.emitting = true
 	var tw := g.create_tween()                 # dies with the ship it is attached to
 	if not shots: tw.tween_interval(dur); tw.tween_callback(func(): g.emitting = false)

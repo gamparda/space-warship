@@ -387,7 +387,7 @@ func _over(c: Ink) -> void:
 	c.draw_dashed_line(q.at, ptr, Color(GOLD, .8), 2., 8., true, true); if aim == HOLD: c.draw_arc(ptr, 13, 0, TAU, 28, GOLD, 2., true)
 func _tag(c: Ink, o: Sq) -> void:
 	var us := o.team == US; var r := Rect2(Vector2.ZERO, c.size); c.draw_style_box(UiKit.box("chip_on" if o.id == sel else "chip", Vector4.ZERO, Color.WHITE if o.id == sel else Color(.62, .80, 1.) if us else Color(1.15, .62, .56)), r); var col := BLUE if us else FOE; var hx := 20. if o.hand else 0.; if o.hand: _hand(c, Vector2(r.size.x - 16, 14), 7., GOLD)
-	c.put(num, Vector2(r.size.x - 10 - hx, 19), "%d/%d" % [o.left, o.was], TX, 14, 2); c.fit_txt(Vector2(10, 18), o.name, r.size.x - 56 - hx, col.lightened(.55), 14); _pips(c, Rect2(10, r.size.y - 16, r.size.x - 20, 7), o, col)
+	c.put(num, Vector2(r.size.x - 10 - hx, 19), "%d/%d" % [o.left, o.was] if o.team == US else str(o.left), TX, 14, 2); c.fit_txt(Vector2(10, 18), o.name, r.size.x - 56 - hx, col.lightened(.55), 14); _pips(c, Rect2(10, r.size.y - 16, r.size.x - 20, 7), o, col)
 func _pips(c: Ink, r: Rect2, o: Sq, col: Color) -> void:          ## one piece for every ship it came with
 	var n := mini(o.was, 12); var w := r.size.x / n; var k := roundi(float(o.left) / o.was * n); for i in n: c.draw_rect(Rect2(r.position.x + i * w, r.position.y, w - 2.5, r.size.y), col if i < k else Color(0, 0, 0, .5))
 func _hand(c: Ink, p: Vector2, r: float, col: Color) -> void:     ## commanded by hand

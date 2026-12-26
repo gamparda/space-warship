@@ -163,6 +163,7 @@ func _process(dt: float) -> void:
 		if ships.has(my_id): ships[int(m.i)] = ships[my_id]; ships.erase(my_id)
 		my_id = int(m.i)
 	_dock(m); _ship(m.i, Vector3.ZERO, m.rot, m, dt, live)
+	fx.focus = ships.get(int(m.tgt))
 	for t in st.trk: if t.l >= 3 and t.has("rot"): _ship(t.i, t.pos, t.rot, t, dt, live)
 	for id in ships.keys(): if not live.has(id): ships[id].queue_free(); ships.erase(id)
 	if int(m.tgt) >= 0: held[int(m.tgt)] = Net.now()
@@ -393,7 +394,9 @@ func _ship(id: int, p: Vector3, r: Quaternion, s: Dictionary, dt: float, live: D
 		if OS.get_cmdline_user_args().size(): print("SPAWN class %d %.0f ms" % [net.cls[id], (Time.get_ticks_usec() - t0) * .001])
 	var v: ShipView = ships[id]; v.transform = Transform3D(Basis(r), p); v.set_meta("vel", s.vel)
 	if net.masks.has(id): _shatter(v, v.sync(net.masks[id]), s.vel)
-	v.update(dt, s, (p - cam.position).length() * cam.fov / 50. if id != int(st.me.i) and id != int(st.me.tgt) else 0.)
+	v.owed += dt; var away := (p - cam.position).length() * cam.fov / 50. if id != int(st.me.i) and id != int(st.me.tgt) else 0.
+	if away > 6000. * v.S and (int(frame_no) + id) % (3 if v.far_ else 2): return          # its lights, engines and guns need not change sixty times a second
+	v.update(v.owed, s, away); v.owed = 0.
 
 func _shatter(v: ShipView, died: Array, vel: Vector3) -> void:
 	if died.is_empty(): return

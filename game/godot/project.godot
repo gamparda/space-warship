@@ -14,6 +14,7 @@ window/handheld/orientation=4
 
 [rendering]
 
+limits/global_shader_variables/buffer_size=262144
 environment/defaults/default_clear_color=Color(0, 0, 0, 1)
 reflections/specular_occlusion/enabled=false
 renderer/rendering_method="forward_plus"

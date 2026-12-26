@@ -10,12 +10,33 @@ func _ready() -> void:
 	while main.st.is_empty(): await get_tree().process_frame
 	(func(): Engine.max_fps = 0).call_deferred(); var v := get_viewport().get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(v, true)
 	await get_tree().create_timer(WARM if kind else 25.).timeout; if a.has("prof"): await prof()
+	if a.has("parts"): await parts()
+	for w in OS.get_environment("BRAWL_OFF").split(",", false):          # without a part of it, to see what that part costs: hud, fx, main, ships, zoom
+		match w:
+			"hud": main.hud.process_mode = Node.PROCESS_MODE_DISABLED; main.hud.visible = false
+			"fx": main.fx.visible = false
+			"main": main.set_process(false)
+			"ships": for x in main.ships.values(): x.visible = false
+			"count":
+				var K := {}
+				for x in main.ships.values(): for n in x.find_children("*", "", true, false): K[n.get_class()] = K.get(n.get_class(), 0) + 1
+				var T := 0; for x in main.ships.values(): for t in x.turrets + x.pds.values(): T += 1 + t.root.find_children("*", "", true, false).size()
+				print("BRAWL nodes of ships ", K, ", of turrets ", T)
+			"hide": for x in main.ships.values(): for t in x.turrets + x.pds.values(): t.root.visible = false
+			"cut": for x in main.ships.values(): for t in x.turrets + x.pds.values(): t.root.get_parent().remove_child(t.root)
+			"zoom": main.zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	var F := []; var g := []; var c := []; var s := []; var t0 := Time.get_ticks_usec(); var last := t0; var seen := 0; var most := 0; var dr := 0; var late := 0.; var early := 0.; from = Net.now()
 	while Time.get_ticks_usec() - t0 < secs * 1e6:
 		await get_tree().process_frame; var u := Time.get_ticks_usec(); F.append((u - last) * .001); if come > 0. and Net.now() < come + 3.: late = maxf(late, F[-1])
 		elif come == 0. and kind == "arrive": early = maxf(early, F[-1])
 		last = u; g.append(RenderingServer.viewport_get_measured_render_time_gpu(v)); c.append(RenderingServer.viewport_get_measured_render_time_cpu(v) + RenderingServer.get_frame_setup_time_cpu()); s.append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.); seen = main.ships.size(); most = maxi(most, seen); dr = maxi(dr, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 		if out and kind and pics < 2 and F.size() == 40: pics = 2; get_viewport().get_texture().get_image().save_png(out + "/brawl_%s_mid.png" % kind); last = Time.get_ticks_usec()
+	var sec := []; var acc := 0.; var n_ := 0
+	for x in F:
+		acc += x; n_ += 1
+		if acc >= 1000.: sec.append("%d" % n_); acc = 0.; n_ = 0
+	s.sort(); print("BRAWL script and scene in a frame: %.1f ms" % s[s.size() / 2])
+	print("BRAWL frames in each second: ", " ".join(sec))
 	for q in [F, g, c]: q.sort()
 	var p := func(q: Array, k: float) -> float: return q[int(k * (q.size() - 1))]
 	print("BRAWL %s %d bots, %d ships shown (most %d): %.0f fps middling, frame 50%% %.1f  99%% %.1f  worst %.1f ms, gpu %.1f / %.1f, cpu %.1f, draws %d, vram %d MB" % [kind, bots, seen, most, 1000. / p.call(F, .5), p.call(F, .5), p.call(F, .99), F[-1], p.call(g, .5), p.call(g, .99), p.call(c, .5), dr, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) / 1048576])
@@ -117,3 +138,24 @@ func gpu() -> void:
 	await look.call("+plumes"); for s in V: s.hull.visible = false
 	await look.call("+hulls"); for s in V: s.visible = false
 	await look.call("+ships"); get_tree().quit()
+
+func parts() -> void:
+	## the frame while the fight goes on, with one thing after another taken out (and left out)
+	var look := func(n: String) -> void:
+		for i in 5: await get_tree().process_frame
+		var L := []; var u := Time.get_ticks_usec(); var t0 := u
+		while u - t0 < 1.3e6: await get_tree().process_frame; var w := Time.get_ticks_usec(); L.append((w - u) * .001); u = w
+		L.sort(); print("PARTS %-12s %.1f ms" % [n, L[L.size() / 2]])
+	var V: Array = main.ships.values(); var drop := func(L: Array) -> void: for n in L: if is_instance_valid(n) and n.get_parent(): n.get_parent().remove_child(n)
+	await look.call("all"); main.hud.visible = false; await look.call("hud hidden"); main.hud.process_mode = Node.PROCESS_MODE_DISABLED; await look.call("hud asleep")
+	for s in V: drop.call(s.turrets.map(func(t): return t.root) + s.pds.values().map(func(t): return t.root))
+	await look.call("turrets"); for s in V: drop.call(s.guts)
+	await look.call("guts"); for s in V: drop.call(s.find_children("*", "GPUParticles3D", true, false))
+	await look.call("particles"); for s in V: drop.call([s.fitout])
+	await look.call("fitout"); for s in V: drop.call(s.plumes + s.puffs + s.small)
+	await look.call("plumes"); for s in V: drop.call([s.lamp, s.muzzle, s.muzzle_light])
+	await look.call("lights"); main.fx.visible = false; await look.call("fx hidden"); for s in V: drop.call([s.hull])
+	var N := {hull = V.reduce(func(q, s): return q + s.hull.get_child_count(), 0), pods = 0, blocks = 0, other = 0}; for s in V: for n in s.get_children(): N["pods" if n in s.pods else "blocks" if n is MultiMeshInstance3D else "other"] += 1 + n.find_children("*", "", true, false).size()
+	await look.call("hulls"); print("PARTS left ", N); for s in V: drop.call(s.pods)
+	await look.call("pods"); for s in V: drop.call(s.get_children())
+	await look.call("rest of ships"); steps.clear(); await look.call("no news"); main.set_process(false); await look.call("main"); get_tree().quit()

@@ -491,6 +491,19 @@ func _small(u: String) -> void:                      ## the small nozzles as the
 		var F: Vector3 = p.get_meta("d"); var x := F.cross(Vector3.UP if absf(F.y) < .9 else Vector3.RIGHT).normalized(); var L := S * (15. + 30. * k) * randf_range(.85, 1.1); p.transform = Transform3D(Basis(x, F, x.cross(F)) * Basis.from_scale(Vector3(1, L, 1)), p.get_meta("p") - F * L * .5); p.set_instance_shader_parameter("power", .35 + .65 * k)
 
 # ------------------------------------------------------------------ every frame
+var far_ := false; var det: Array[Node] = []; var owed := 0.
+func _far(on: bool) -> void:                 ## so far off that a turret is less than a point on the screen: everything small leaves the tree, for the engine moves every part of every ship in every frame, seen or not
+	if on == far_: return
+	far_ = on
+	if on:
+		for t in turrets + pds.values(): det.append(t.root)
+		det.append_array(guts); det.append_array(puffs); det.append_array(small); det.append(fitout); det = det.filter(func(n): return is_instance_valid(n) and n.get_parent() == self)
+		for n in det: remove_child(n)
+	else:
+		for n in det: if is_instance_valid(n) and not n.is_queued_for_deletion(): add_child(n)
+		det.clear()
+func _notification(w: int) -> void:
+	if w == NOTIFICATION_PREDELETE: for n in det: if is_instance_valid(n): n.free()
 func update(dt: float, st: Dictionary, away := 0.) -> void:
 	## away: distance to the camera, if known
 	throttle = st.get("thr", 0.0); var firing := st.get("spool", 0.0) as float; var full: float = D.get("spool", 3.0); var ch := 0. if firing <= 0 or not D.get("has", {}).get("spinal", 1) else clampf(1. - firing / full, 0, 1) + .1
@@ -521,7 +534,8 @@ func update(dt: float, st: Dictionary, away := 0.) -> void:
 			var c: Vector3 = p.get_meta("at"); var F := al.cross(c); F.x = 0; var s := clampf(al.length() / (.0002 if big else .0035), 0, 1)
 			p.visible = s > .06 and F.length() > 1e-6 and mods[p.get_meta("m")][0] > 0
 			if p.visible: F = F.normalized(); var L := 26. * S * s * randf_range(.8, 1.1); p.transform = Transform3D(Basis(F.cross(Vector3.RIGHT), F, Vector3.RIGHT) * Basis.from_scale(Vector3(1, L, 1)), c - F * (L * .5 + 3 * S)); p.set_instance_shader_parameter("power", s * .8)
-	if st.has("tur") and away < 28000. * S:
+	_far(away > (17000. if far_ else 19000.) * S * get_window().size.y / 1080.)
+	if st.has("tur") and not far_:
 		for i in turrets.size():
 			var t: Dictionary = turrets[i]; var u: Array = st.tur[i]; var o := 1 if st.has("ammo") else 0; var az: float = u[o]; var el: float = u[o + 1]
 			if st.has("tur0") and st.tur0.size() == st.tur.size(): az = lerp_angle(st.tur0[i][o], az, st.get("k", 1.0)); el = lerpf(st.tur0[i][o + 1], el, st.get("k", 1.0))
@@ -529,7 +543,7 @@ func update(dt: float, st: Dictionary, away := 0.) -> void:
 			if not t.dead: t.yaw.rotation.y = az; t.pitch.rotation.z = el
 			else: t.pitch.rotation.z = move_toward(t.pitch.rotation.z, -.07, dt * .1)
 			for k in t.guns.size(): t.rec[k] = move_toward(t.rec[k], 0, dt * 1.1 * (4. if big else 1.)); t.guns[k].position.x = -t.rec[k]
-	for i in pds: _state(pds[i])
+	if not far_: for i in pds: _state(pds[i])
 	if big:
 		var debt: float = st.get("debt", 0.0); var wc: float = 1. - st.wt / maxf(.1, st.wf) if st.get("wt", 0.0) > 0 else 0.; var w: float = maxf(st.get("fld", 0.0) * (.3 if st.get("win", 0.0) > 0 else 1.), wc * wc * 1.5); fld = lerpf(fld, w, 1 - exp(-dt * 6)); kick = maxf(0, kick - dt * 1.4)
 		coil = lerpf(coil, (1. if st.get("inertia", 0) and st.get("alpha", Vector3.ZERO).length() > 2e-4 else 0.) + minf(1., debt * 1.2) + wc * 1.4, 1 - exp(-dt * 3))

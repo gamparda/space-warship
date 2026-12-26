@@ -249,7 +249,22 @@ func at(d: Vector3) -> Array:
 	var c: Camera3D = main.cam; var p := c.position + d
 	if absf(c.basis.z.dot(d)) < 1e-3 * d.length() or d == Vector3.ZERO: return [Vector2(-1e4, -1e4), false]          # level with the lens
 	return [c.unproject_position(p), not c.is_position_behind(p)]
+static var marks_ := {}
+static func _mark(k: String, L: Array) -> ImageTexture:          ## a sign that stands on every ship, painted once: lines drawn afresh forty times a frame cost more than the ships do
+	if not marks_.has(k):
+		var im := Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+		for y in 64:
+			for x in 64:
+				var q := Vector2(x + .5, y + .5) / 2. - Vector2(16, 16); var d := 9.
+				for l in L: d = minf(d, q.distance_to(Geometry2D.get_closest_point_to_segment(q, l[0], l[1])))
+				im.set_pixel(x, y, Color(1, 1, 1, clampf((.8 - d) * 1.6 + .5, 0, 1)))
+		marks_[k] = ImageTexture.create_from_image(im)
+	return marks_[k]
 func brackets(p: Vector2, r: float, c: Color) -> void:
+	if r == 13.:
+		var L := []
+		if not marks_.has("box"): for a in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]: L.append([a * Vector2(13, 6.5), a * 13]); L.append([a * 13, a * Vector2(6.5, 13)])
+		draw_texture_rect(_mark("box", L), Rect2(p - Vector2(16, 16), Vector2(32, 32)), false, c); return
 	for a in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]: draw_polyline(PackedVector2Array([p + a * Vector2(r, r * .5), p + a * r, p + a * Vector2(r * .5, r)]), c, 1.6, true)
 
 func _draw() -> void:
@@ -287,7 +302,7 @@ func _draw() -> void:
 			continue
 		if over == k.i and not sel: draw_arc(p, 30, 0, TAU, 40, Color(TX, .8), 1.5, true)
 		if k.l == 1: draw_arc(p, 21, 0, TAU, 32, col, 1.3, true); txt(p + Vector2(28, 5), "미상 신호", col); continue
-		if k.get("lk", 0) and k.l >= 3 and not sel and not dead: draw_polyline(PackedVector2Array([p + Vector2(0, -11), p + Vector2(11, 0), p + Vector2(0, 11), p + Vector2(-11, 0), p + Vector2(0, -11)]), GR, 1.4, true)      # held by the fire control
+		if k.get("lk", 0) and k.l >= 3 and not sel and not dead: draw_texture_rect(_mark("held", [[Vector2(0, -11), Vector2(11, 0)], [Vector2(11, 0), Vector2(0, 11)], [Vector2(0, 11), Vector2(-11, 0)], [Vector2(-11, 0), Vector2(0, -11)]]), Rect2(p - Vector2(16, 16), Vector2(32, 32)), false, GR)      # held by the fire control
 		if not sel or dead: brackets(p, 13, Color(col, .8))
 		var D: float = k.pos.length(); var cl: float = -(k.vel - m.vel).dot(k.pos / D)
 		if sel and not dead: _lock(p, k, col)

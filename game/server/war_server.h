@@ -134,7 +134,9 @@ void start(Player& p, Ship& s) {
     Voyage& v = *p.v; const Duty& d = p.duty; for (auto& q : ps) if (q->v == &v) q->c.text(fmt("{\"t\":\"n\",\"k\":\"war%s\",\"v\":%d}", actName(d.act), d.op));
     if (fleets(d.act)) {
         v.battle = std::make_unique<Battle>();
-        v.battle->open(v.w, planFor(p, d.act, d.place), s.pos + s.bow() * 4.5e4, v.spawn);
+        // our line comes in round our ship, the enemy 180 km further on; neither the line nor the reserve behind it may turn up inside the harbour
+        double ahead = 3e3; if (int h = v.harbour(); h >= 0) { double hx = galaxy->sys[v.sys].sites[h].pos.x - v.origin.x - s.pos.x; for (double x : {3e3, 1.2e4, -8e3, 2.1e4, -1.7e4}) if (std::abs(hx - x) > 7e3 && std::abs(hx - x + 2e4) > 7e3) { ahead = x; break; } }
+        v.battle->open(v.w, planFor(p, d.act, d.place), s.pos + V3{9e4 + ahead, 0, 0}, v.spawn);
     } else v.task = taskFor(p.war, d.act, d.op, v, p.ship);
 }
 // He leaves before it is decided: his side goes on alone, as well as it stands
