@@ -111,13 +111,20 @@ static bool touches(const War& w, int place, int owner) { return std::any_of(w.a
 bool warThrough(const War& w) { int gates = 0, rest = 0; for (auto& p : w.at) if (p.had) (p.kind == War::Gate ? gates : rest)++; return gates >= 1 && rest >= NEED; }      // once open it stays open, whatever they take back
 bool warSees(const War& w) { return w.prep & 1 || std::any_of(w.at.begin(), w.at.end(), [](auto& p) { return p.kind == War::Watch && p.owner == 2; }); }
 bool warAhead(const War& w) { int n = 0; for (auto& p : w.at) n += p.owner == 2 ? 1 : -1; return n > 0; }
+bool warOpOpen(const War& w, int op) {
+    if (op < 0 || op >= warOps(w.no)) return false;
+    auto done = [&](int o) { return std::find(w.ops.begin(), w.ops.end(), o) != w.ops.end(); }; if (done(op)) return false;
+    for (int g = 0, from = 0; g < 3 && op >= from + OPS[w.no][g]; from += OPS[w.no][g++]) { int n = 0; for (int o = from; o < from + OPS[w.no][g]; o++) n += done(o); if (n < 2) return false; }
+    return true;
+}
+static int firstOp(const War& w) { for (int o = 0; o < warOps(w.no); o++) if (warOpOpen(w, o)) return o; return -1; }
 bool warCan(const War& w, int act, int place) {
     if (w.no < 0 || w.end != War::Open || place < 0 || place >= int(w.at.size()) || act < War::Op || act > War::Guard) return false;
     const auto& p = w.at[place];
     if (p.owner == 2) return p.threat < 0 ? act == War::Guard : p.threat > 0 && act == War::Skirmish;
     bool capital = p.kind == War::Capital; if (capital ? !warThrough(w) : !touches(w, place, 2)) return false;
     if (act == War::Fleet || act == War::Last) return capital == (act == War::Last) && p.def <= ROOM[capital];
-    return p.def > 0 && act != War::Guard && (act != War::Op || w.ops.size() < size_t(OPS));
+    return p.def > 0 && act != War::Guard && (act != War::Op || firstOp(w) >= 0);
 }
 double warOdds(const War& w, int place) {
     if (!warCan(w, War::Fleet, place) && !warCan(w, War::Last, place) && !warCan(w, War::Guard, place)) return 0;
@@ -131,8 +138,8 @@ static void strike(War& w, Rng& r) {
 }
 void warDone(War& w, int act, int place, bool won, int op) {
     if (!warCan(w, act, place)) return;
+    if (act == War::Op) { if (op == -1) op = firstOp(w); if (!warOpOpen(w, op)) return; if (won) w.ops.push_back(op); }
     auto& p = w.at[place]; bool fleet = act == War::Fleet || act == War::Last || act == War::Guard;
-    if (act == War::Op && won) { auto done = [&](int o) { return std::find(w.ops.begin(), w.ops.end(), o) != w.ops.end(); }; if (op < 0 || op >= OPS || done(op)) for (op = 0; done(op);) op++; w.ops.push_back(op); }
     if (p.owner == 2) { if (won) p.threat = 0; else if (act == War::Guard) fall(w, p); }
     else if (fleet) { if (won) { p.owner = 2; p.def = 0; if (p.fell) w.lost--; else w.taken++, p.had = true; p.fell = false; if (act == War::Last) w.end = War::Won; } }      // a battle lost leaves the defence as it is: what was worn down stays so
     else if (won) p.def = std::max(0, p.def - OFF[act == War::Op ? 0 : act == War::Skirmish ? 1 : 2]);
@@ -174,7 +181,7 @@ bool warLoad(const Galaxy& G, const std::string& s, War& out) {
     size_t i = 0; bool ok = true; auto get = [&](long long lo, long long hi) { if (i >= V.size() || V[i] < lo || V[i] > hi) { ok = false; return int(lo); } return int(V[i++]); };
     War w; w.no = get(-1, CAMPAIGNS - 1); w.side = get(0, POWERS); w.foe = get(0, POWERS - 1); w.turn = get(0, 99); w.cap = get(1, 99); w.end = get(War::Open, War::Lost); w.taken = get(0, 16); w.lost = get(0, 16); w.prep = get(0, 7); w.aid = get(0, 9); w.calm = get(0, 9); w.pacts = get(0, 15); w.spoke = get(0, 99);
     if (!ok || i >= V.size()) return false;
-    w.seed = uint64_t(V[i++]); for (int n = get(0, OPS); ok && n > 0; n--) { int o = get(0, OPS - 1); if (std::find(w.ops.begin(), w.ops.end(), o) != w.ops.end()) return false; w.ops.push_back(o); }
+    w.seed = uint64_t(V[i++]); for (int n = get(0, warOps(w.no)); ok && n > 0; n--) { int o = get(0, std::max(0, warOps(w.no) - 1)); if (std::find(w.ops.begin(), w.ops.end(), o) != w.ops.end()) return false; w.ops.push_back(o); }
     int n = get(0, 16), capitals = 0, had = 0, fell = 0; if (!ok) return false;
     w.at.resize(size_t(n));
     for (auto& p : w.at) {

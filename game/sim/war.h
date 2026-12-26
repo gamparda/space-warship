@@ -7,7 +7,9 @@
 
 // A campaign: a dozen harbours, half of them somebody else's, and one turn for each thing we do. Ground changes hands by fleet battles only; everything else opens them or makes them easier.
 // Rules alone: no world, no ship. The same seed and the same deeds give the same war, saved in between or not.
-constexpr int CAMPAIGNS = 6, POWERS = 4, OPS = 7;                                // Earth, Titan, Centaurus, Fringe (0..3); 4: a power of one's own. OPS: operations in one campaign, each done once
+constexpr int CAMPAIGNS = 6, POWERS = 4;                                         // Earth, Titan, Centaurus, Fringe (0..3); 4: a power of one's own
+constexpr int OPS[CAMPAIGNS][3] = {{3, 3, 2}, {3, 3, 2}, {3, 3, 2}, {3, 3, 2}, {3, 3, 2}, {4, 3, 3}};      // operations, each done once, in three groups that open one after the other
+constexpr int warOps(int no) { return no < 0 || no >= CAMPAIGNS ? 0 : OPS[no][0] + OPS[no][1] + OPS[no][2]; }
 struct War {
     enum Kind { Capital, Yard, Works, Gate, Watch, Plain };
     enum Act { Op, Job, Skirmish, Fleet, Last, Guard };                          // Guard: a fleet battle for one of ours
@@ -23,8 +25,9 @@ struct Legacy { std::array<int, CAMPAIGNS> end{}, side{}, held{}; int losses = 0
 
 std::array<int, 2> warSides(int no, const Legacy&);                              // the two powers one may fight for in this campaign
 War  warOpen(const Galaxy&, int no, int side, const Legacy&, uint64_t seed);     // side: a power out of warSides, anything else means the first; no stays -1 if there is no such campaign
-bool warCan(const War&, int act, int place);                                     // may this be tried there now?
-void warDone(War&, int act, int place, bool won, int op = -1);                   // one turn: what we did, then what they do; nothing happens if it was not allowed
+bool warCan(const War&, int act, int place);                                     // may this be tried there now? An operation: is there any at all (which one: warOpOpen)
+bool warOpOpen(const War&, int op);                                              // not done, and two of the group before are; what is open stays open
+void warDone(War&, int act, int place, bool won, int op = -1);                   // one turn: what we did, then what they do; nothing happens if it was not allowed. op -1: the first that is open
 double warOdds(const War&, int place);                                           // for the staff alone: .5 .. .75 by `prep`; 0 where there is no fleet battle to be had
 bool warThrough(const War&);                                                     // the way to their capital is open
 bool warSees(const War&);                                                        // we know where they are going to strike: scouted, or a watch post of ours
