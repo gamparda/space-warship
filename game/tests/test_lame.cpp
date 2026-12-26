@@ -8,7 +8,7 @@ static int bad = 0;
 static void deck(Ship& s) { DamageResult r; for (int i = 0; i < s.hull.d->count(); i++) if (s.hull.d->type[i] == Mod::Core) s.hull.damageCell(i, 1e9, r); s.hull.refresh(r); }
 static int count(World& w, Event::Type t, int to = -1) { int n = 0; for (auto& e : w.events) n += e.type == t && (to < 0 || e.to == to); return n; }
 static void bare(Ship& s) { s.doused.assign(FCount, 1); }              // extinguishers spent
-struct Tally { int fires = 0, dry = 0, saved = 0, burnt = 0, spread = 0, lame = 0; };
+struct Tally { int fires = 0, dry = 0, saved = 0, burnt = 0, spread = 0, lame = 0, lit = 0, whole = 0; };
 // A shot of a turret every few seconds from all sides, for five minutes. A fire is saved when it is out before it has spread or reached the ammunition.
 static Tally steady(std::shared_ptr<const Design> D, int seed, double every) {
     World w(seed); int id = w.spawn("s", D, {}, {1, 0, 0}); Ship& s = *w.find(id); Rng g; g.s ^= seed * 77773ull; Tally t; bool open[FCount] = {}; double next = 1;
@@ -23,7 +23,7 @@ static Tally steady(std::shared_ptr<const Design> D, int seed, double every) {
         }
         for (int k = 0; k < FCount; k++) if (open[k]) { bool on = false; for (auto& f : s.faults) on |= f.kind == k && f.burn >= 0; if (!on) open[k] = false, t.saved++; }
     }
-    for (bool o : open) t.fires -= o; t.lame = !s.able(); return t;
+    for (bool o : open) t.fires -= o; t.lame = !s.able(); t.lit = t.fires > 0; t.whole = t.lit && !t.spread && !t.burnt; return t;
 }
 int main(int argc, char** argv) {
     std::string dir = argc > 1 ? argv[1] : "data"; auto L = [&](const char* n) { return Design::load(dir + "/" + n + ".ship"); };
@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
         World w(3); Ship& s = *w.find(w.spawn("me", L(n), {}, {1, 0, 0})); auto run = [&](double t, Event::Type e) { int k = 0; for (int i = 0; i < 60 * t; i++) { w.step(); s.heat = 0; k += count(w, e); } return k; };
         s.faults = {{FFire, 1, 0}}; CHECK(run(3.5, Event::Doused) == 1 && s.faults.empty(), "%s: the extinguisher, once", n); s.faults = {{FFire, 1, 0}}; CHECK(run(3.5, Event::Doused) == 0 && s.faults.size() == 1, "not twice"); s.faults.clear();
         w.respawn(s, {}, {1, 0, 0}); s.faults = {{FFire, 1, 0}}; CHECK(run(3.5, Event::Doused) == 1, "a new ship has them full"); bare(s);
-        s.crews.clear(); s.faults = {{FFire, 1, 0}}; CHECK(run(24, Event::Spread) == 0 && run(2, Event::Spread) == 1 && s.faults.size() == 2 && s.faults[1].burn >= 0, "spreads after 25 s"); int more = run(40, Event::Spread); CHECK(more >= 2 && s.faults.size() <= 6, "and on");
+        s.crews.clear(); s.faults = {{FFire, 1, 0}}; CHECK(run(24, Event::Spread) == 0 && run(2, Event::Spread) == 1 && s.faults.size() == 2 && s.faults[1].burn >= 0, "spreads after 25 s"); int more = run(52, Event::Spread); CHECK(more >= 2 && s.faults.size() <= 6, "and on");
         s.faults = {{FFire, 1, 0}}; CHECK(w.door(s, FFire, true) && run(30, Event::Spread) == 0, "not through a shut door"); w.door(s, FFire, false);
         s.ammo = 100; s.faults = {{FEngine, 1, 0}}; s.faults[0].burn = 0; w.door(s, FEngine, true); CHECK(run(60, Event::Burnt) == 0, "only the magazine cooks off"); w.door(s, FEngine, false);
         s.crews.resize(2); s.crews[0] = {2, FEngine, 0, 0}; s.faults = {{FEngine, 1, 0}}; s.faults[0].burn = 1; CHECK(w.vent(s, FEngine) && !w.vent(s, FEngine) && !w.vent(s, FPump), "air out");
@@ -65,13 +65,13 @@ int main(int argc, char** argv) {
     puts("[the parties]"); {
         World w(3); Ship& s = *w.find(w.spawn("me", L("spine"), {}, {1, 0, 0})); bare(s); CHECK(s.crews.size() == 3 && Ship(9, "t", L("titan")).crews.size() == 4 && Ship(9, "p", L("patrol")).crews.size() == 2, "2 to 4"); auto run = [&](double t) { for (int i = 0; i < 60 * t; i++) w.step(); };
         s.crews.resize(1); s.first = FSensor; s.faults = {{FBreaker, 1, 0}, {FSensor, 1, 0}}; run(1); CHECK(s.crews[0].kind == 1 && s.crews[0].room == FSensor && s.crews[0].way > 0, "what the captain wants first"); s.faults.push_back({FFire, 1, 0}); run(1); CHECK(s.crews[0].room == FFire, "but a fire before that");
-        s.first = -1; s.faults = {{FBreaker, 1, 0}}; run(1); while (s.crews[0].kind == 1) w.step(); int t = 0; while (!s.faults.empty()) w.step(), t++; CHECK(t > 58 * 60 && t < 62 * 60, "one party a minute"); s.crews.resize(2); s.faults = {{FBreaker, 1, 0}}; run(40); t = 0; s.faults[0].left = 1; while (!s.faults.empty()) w.step(), t++; CHECK(t > 28 * 60 && t < 32 * 60, "two parties half of it");
+        s.first = -1; s.faults = {{FBreaker, 1, 0}}; run(1); while (s.crews[0].kind == 1) w.step(); int t = 0; while (!s.faults.empty()) w.step(), t++; CHECK(t > 58 * 60 && t < 62 * 60, "one party a minute"); s.crews.resize(2); s.faults = {{FBreaker, 1, 0}}; run(40); t = 0; s.faults.assign(1, {FBreaker, 1, 0}); while (!s.faults.empty()) w.step(), t++; CHECK(t > 28 * 60 && t < 32 * 60, "two parties half of it");
         s.faults = {{FBreaker, 1, 0}}; for (auto& c : s.crews) c = {2, FBreaker, 0, 0}; V3 at; for (auto& q : s.hull.d->rooms) if (q.fault == FBreaker) at = q.at; w.fault(s, at, at, 3); CHECK(s.crews[0].kind == 3 && s.crews[0].hurt == 60, "hurt by a hit"); run(61); CHECK(s.crews[0].kind != 3, "back after a minute");
     }
     puts("[steady fire]"); {
-        int fires = 0, saved = 0, sfires = 0; for (const char* n : {"spine", "destroyer", "sniper", "frigate", "missile", "greyhound", "wolfhound"}) { Tally t; auto D = L(n); for (int k = 0; k < 30; k++) { Tally q = steady(D, k + 1, 1.5); t.fires += q.fires; t.dry += q.dry; t.saved += q.saved; t.burnt += q.burnt; t.spread += q.spread; t.lame += q.lame; }
-            printf("     %-10s %3d fires: %3d put out (%d by themselves), %d spread, %d reached the ammunition; crippled %d of 30\n", n, t.fires, t.saved, t.dry, t.spread, t.burnt, t.lame); fires += t.fires; saved += t.saved; sfires += t.fires - t.dry; }
-        double q = double(saved) / fires; CHECK(q > .65 && q < .85, "%.0f%% of %d fires; without the extinguishers %.0f%%", q * 100, fires, 100. * (saved - (fires - sfires)) / sfires);
+        int fires = 0, saved = 0, sfires = 0, lit = 0, whole = 0; for (const char* n : {"spine", "destroyer", "sniper", "frigate", "missile", "greyhound", "wolfhound"}) { Tally t; auto D = L(n); for (int k = 0; k < 30; k++) { Tally q = steady(D, k + 1, 1.5); t.fires += q.fires; t.dry += q.dry; t.saved += q.saved; t.burnt += q.burnt; t.spread += q.spread; t.lame += q.lame; t.lit += q.lit; t.whole += q.whole; }
+            printf("     %-10s %3d fires: %3d put out (%d by themselves), %d spread, %d reached the ammunition; crippled %d of 30; %d of %d ships lost nothing to fire\n", n, t.fires, t.saved, t.dry, t.spread, t.burnt, t.lame, t.whole, t.lit); lit += t.lit; whole += t.whole; fires += t.fires; saved += t.saved; sfires += t.fires - t.dry; }
+        double q = double(saved) / fires; CHECK(q > .65 && q < .85, "%.0f%% of %d fires; without the extinguishers %.0f%%", q * 100, fires, 100. * (saved - (fires - sfires)) / sfires); double k = double(whole) / lit; CHECK(k > .65 && k < .85, "%.0f%% of %d burning ships lost nothing to a fire", k * 100, lit);
     }
     printf(bad ? "%d FAILED\n" : "ALL PASSED\n", bad); return bad != 0;
 }

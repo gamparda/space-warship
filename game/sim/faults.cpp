@@ -55,7 +55,7 @@ void World::fault(Ship& s, V3 a, V3 b, int killed, double extra) {
         for (auto& m : D.modules) for (int k = 0; k < FCount; k++) if (m.type == AT[k]) look(k, m.center, D.cell * 1.6);
     }
     if (best < 0 || rng.uni() > std::min(.75, .25 + .05 * killed)) return;
-    s.faults.push_back({best, 1, 0}); s.faultT = REST; events.push_back({Event::Fault, tick, s.id, s.id, -1, best, {}, {}, 0});
+    s.faults.push_back({best, 1, 0, best == FFire ? 0. : -1.}); s.faultT = REST; events.push_back({Event::Fault, tick, s.id, s.id, -1, best, {}, {}, 0});
 }
 
 bool World::door(Ship& s, int kind, bool shut) {
@@ -152,17 +152,18 @@ void World::tend(Ship& s) {
         const uint16_t bit = uint16_t(1 << f.kind); f.age += DT; bool gone = false;
         if (f.out > 0) {
             if (f.out >= AIRLESS) { for (auto& c : s.crews) if (c.kind == 2 && c.room == f.kind) c.kind = 3, c.hurt = HURT; events.push_back({Event::Vented, tick, s.id, s.id, -1, f.kind, {}, {}, 0}); }
-            f.out -= DT; if (f.burn >= 0 && f.out <= AIRLESS - AIR) f.burn = -1, f.left = 1, s.shut &= ~bit;
+            f.out -= DT; if (f.burn >= 0 && f.out <= AIRLESS - AIR) f.burn = -1, f.left = 1, s.shut &= ~bit, s.byHand &= ~bit;
             gone = f.out <= 0 && f.kind == FFire && f.burn < 0;
         } else {
             f.left -= std::min(2, at[f.kind]) * DT / (f.burn >= 0 ? DOUSE : WORK); if (s.fixT > 0 && s.fix == f.kind) f.left -= DT / HAND;
         }
         if (f.burn >= 0) {
+            if (f.burn > SPREAD - 5 && !(s.byHand & bit)) for (auto& c : s.crews) if ((c.kind == 1 || c.kind == 2) && c.room == f.kind) s.shut |= bit;      // not out in time: whoever goes there shuts the door behind him
             double was = f.burn; f.burn += DT; s.heat += .003 * s.spec().heat_j * DT; bool rain = !s.doused[f.kind] && f.burn > SPRINKLER;
             if (rain) s.doused[f.kind] = 1, events.push_back({Event::Doused, tick, s.id, s.id, -1, f.kind, {}, {}, 0});
-            if (rain || f.left <= 0) { f.burn = -1; s.shut &= ~bit; gone = f.kind == FFire; f.left = 1; }      // the fire is out; what it did to the room is still to be mended
+            if (rain || f.left <= 0) { f.burn = -1; s.shut &= ~bit, s.byHand &= ~bit; gone = f.kind == FFire; f.left = 1; }      // the fire is out; what it did to the room is still to be mended
             else if (f.kind == FFire && f.burn > BURN) {
-                f.left = 0; s.shut &= ~bit; s.ammo = int(s.ammo * .85); s.missiles = int(s.missiles * .85); s.heat += .08 * s.spec().heat_j; events.push_back({Event::Burnt, tick, s.id, s.id, -1, f.kind, {}, {}, 0}); f.kind = -1;
+                f.left = 0; s.shut &= ~bit, s.byHand &= ~bit; s.ammo = int(s.ammo * .85); s.missiles = int(s.missiles * .85); s.heat += .08 * s.spec().heat_j; events.push_back({Event::Burnt, tick, s.id, s.id, -1, f.kind, {}, {}, 0}); f.kind = -1;
             } else if (f.out <= 0 && !(s.shut & bit) && int(f.burn / SPREAD) > int(was / SPREAD)) lit = f.kind;
         }
         if (f.kind >= 0 && (gone || f.left <= 0)) { f.left = 0; events.push_back({Event::Mended, tick, s.id, s.id, -1, f.kind, {}, {}, 0}); }
