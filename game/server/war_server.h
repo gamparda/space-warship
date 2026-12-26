@@ -124,6 +124,8 @@ void warStep(Player& p) {                                                       
         d.wait = there ? d.wait + DT : 0; if (d.wait < 6) return;                // a moment to look about
         d.on = true; start(p, *s); warTell(p); return;
     }
+    if (static const char* t = getenv("SHIP_SINK"); t && s->alive && v.battle && v.battle->t > atoi(t)) { s->lame = 0; s->hull.hp.assign(s->hull.hp.size(), 0); DamageResult r; s->hull.refresh(r); v.w.kill(*s, -1); }      // for tests
+    if (static const bool t = getenv("SHIP_WIN") != nullptr; t && (v.battle || v.task)) { v.battle.reset(); v.task.reset(); settle(p, d.act, d.place, d.op, true, false); return; }
     if (v.battle && v.battle->over) { bool won = v.battle->over == 2; v.battle.reset(); settle(p, d.act, d.place, d.op, won, false); }
     else if (v.task && v.task->over) { bool won = v.task->over == 2; v.task.reset(); settle(p, d.act, d.place, d.op, won, false); }
     else if (!v.battle && !v.task) d.on = false, d.wait = 0;                     // came back from a kept game: it begins again
@@ -145,7 +147,7 @@ void settle(Player& p, int act, int place, int op, bool won, bool staff) {
     if (op == CLAIM) { fetched(p, won); return; }
     War& W = p.war; const int turn = W.turn, no = W.no; std::string lost; Voyage& v = *p.v; Ship* s = v.w.find(p.ship);
     if (staff && !won) for (auto& [k, o] : p.own) if (k != kindOf(p.cls) && p.with(k) && !o.down && v.w.rng.uni() < .5) { o.down = true; lost += fmt("%s%d", lost.empty() ? "" : ",", k); }
-    if (!staff && s && !s->alive) { int k = kindOf(p.cls); lost += fmt("%s%d", lost.empty() ? "" : ",", k); lose(p, k, won, W.at[place].sys, W.at[place].site); }
+    if (!staff && s && !s->alive) { int k = kindOf(p.cls); if (k != 5) lost += fmt("%s%d", lost.empty() ? "" : ",", k); lose(p, k, won, W.at[place].sys, W.at[place].site); }
     dropMates(p); std::erase_if(p.mates, [&](auto& m) { auto it = p.own.find(m.kind); return it == p.own.end() || it->second.down; });
     warDone(W, act, place, won, op); W.prep = 0; p.staff.learn(act == War::Op ? Staff::Op : act == War::Skirmish ? Staff::Skirmish : act == War::Fleet ? Staff::Fleet : act == War::Last ? Staff::Last : Staff::Guard, won, p.base.step(Base::Quarters)); if (!staff && s) p.staff.hurtBy(s->alive ? s->hull.left() : 0, !s->alive, v.w.rng); passed(p); int fee = won ? feeOf(act, no) : feeOf(act, no) / 5; if (staff) fee /= 2;
     int was = rankOf(p.merit); p.merit += fee; earn(p, fee * FEE); if (rankOf(p.merit) > was) p.c.text(fmt("{\"t\":\"n\",\"k\":\"rank\",\"v\":%d}", rankOf(p.merit)));
@@ -262,10 +264,11 @@ std::string warLines(const Player& p) const {
 }
 bool warRead(Player& q, const std::string& k, std::istringstream& is) const {
     std::string l; if (k != "war" && k != "legacy" && k != "duty" && k != "wreck" && k != "staff" && k != "base" && k != "broke") return false;
-    std::getline(is, l); is.clear(); std::istringstream in(l);
+    std::getline(is, l); is.clear(); while (!l.empty() && l[0] == ' ') l.erase(0, 1);
+    std::istringstream in(l);
     if (k == "war") { War W; if (warLoad(*galaxy, l, W)) q.war = W; }
     else if (k == "legacy") { Legacy L; if (legacyLoad(l, L)) q.leg = L; }
-    else if (k == "staff") { while (!l.empty() && l[0] == ' ') l.erase(0, 1); staffLoad(l, q.staff); } else if (k == "base") { while (!l.empty() && l[0] == ' ') l.erase(0, 1); baseLoad(l, q.base, int(galaxy->sys.size())); } else if (k == "broke") q.name += l + " ";      // put right when the kits are known
+    else if (k == "staff") staffLoad(l, q.staff); else if (k == "base") baseLoad(l, q.base, int(galaxy->sys.size())); else if (k == "broke") q.name += l + " ";      // put right when the kits are known
     else if (k == "duty") { Duty d; if (in >> d.act >> d.place >> d.op && d.act >= 0 && d.act < 6) q.duty = d; }
     else { Wreck w; if (in >> w.kind >> w.sys >> w.site && w.kind >= 0 && w.kind < KINDS) q.wreck = w; }
     return true;

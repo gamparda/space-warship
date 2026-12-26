@@ -4,7 +4,7 @@
 #include <cstdlib>
 static double knob(const char* n, double d) { const char* e = getenv(n); return e ? atof(e) : d; }
 namespace {
-const double KR = knob("KR", 1.7), KW = knob("KW", 100), KF = knob("KF", .5), KT = knob("KT", 150), KG = knob("KG", 720), KM = knob("KM", .62);
+const double KR = knob("KR", 1.7), KW = knob("KW", 100), KF = knob("KF", .38), KT = knob("KT", 150), KG = knob("KG", 900), KM = knob("KM", .62), KL = knob("KL", 840);
 const double EDGE = knob("KE", 1.1e5); constexpr double SPARE = 0, LONGEST = 1500, LEAVE = 40, PATIENCE = 20;
 const int ROLE[30] = {0, 0, 1, 2, 2, 1, 0, 0, 0, 0, 1, 1, 0, 1, 2, 1, 2, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0};       // hulls as the client counts them: 0 line 1 fast 2 far
 const bool HEAVY[30] = {0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1};
@@ -117,7 +117,7 @@ void Battle::command(int team, bool captain) {                                  
         double close = 1e18; for (auto* e : foe) if (!e->convoy) close = std::min(close, len(e->mid - q.mid));
         if (q.broke && q.calm <= 0 && q.order != Squad::Back && close < 5e4) { q.order = Squad::Back; q.prey = -1; q.calm = 60; q.at = centre + V3{x * 1e5, q.mid.y - centre.y, q.mid.z - centre.z}; continue; }      // it catches its breath, then goes on
         if (near && &q != home && !q.broke && q.prey != near->id && taken[near->id] < 2) { if (q.prey >= 0) taken[q.prey]--; q.prey = near->id; taken[near->id]++; q.order = Squad::Attack; q.calm = 40; continue; }
-        if (double k = std::fmod(t / KW + q.beat, 1.); &q != near && (t < KT || (k > KF && close < 7e4 * KR))) {          // they take turns: while some are at it the others catch their breath out of reach
+        if (double k = std::fmod(t / KW + q.beat, 1.); &q != near && (t < KT || (k > KF + std::max(0., t - KL) / 600 && close < 7e4 * KR))) {          // they take turns: while some are at it the others catch their breath out of reach
             if (q.prey >= 0) taken[q.prey]--;
             q.order = Squad::Hold; q.prey = -1; q.calm = 0; q.at = centre + V3{x * (t < KT ? 8e4 - 2e4 * t / KT : 6.5e4) * std::max(1., KR * .7), q.mid.y - centre.y, q.mid.z - centre.z}; continue;
         }

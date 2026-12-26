@@ -165,6 +165,7 @@ struct Server {
         int sys = 0; V3 o; std::string hull; std::array<int, 4> n{2, 0, -1, -1}; bool old = !p.fresh && !file(p).empty() && wellKept(p, sys, o, hull, n);
         if (!old) { sys = p.home = p.homeSite = 0; o = berth(0, 0); p.been = {0}; p.done.clear(); p.jobs.clear(); p.tale = {}; p.merit = p.turn = 0; p.career = p.yard; p.cr = PURSE; p.own.clear(); p.mates.clear(); p.war = {}; p.leg = {}; p.duty = {}; p.wreck = {}; p.staff = {}; p.base = {}; p.cargo = p.spent = {}; if (p.career) p.cls = ofKind(5); p.kit = tree(p.cls).fresh(); if (p.career) p.own[kindOf(p.cls)] = {p.cls, p.kit}; }
         if (!old) p.alm = {}, p.ruins = {};
+        if (const char* t = getenv("SHIP_AT")) if (int a = 0, b = 0; sscanf(t, "%d %d", &a, &b) == 2 && a >= 0 && a < int(galaxy->sys.size()) && b >= 0 && b < int(galaxy->sys[a].sites.size())) sys = p.home = a, p.homeSite = b, o = berth(a, b);      // for tests
         p.v = open(sys, o); Voyage& v = *p.v; int hb = v.harbour(); V3 f = hb >= 0 ? cross(norm(galaxy->sys[sys].sites[hb].pos - v.origin), {0, 0, 1}) : -v.origin; p.ship = v.w.spawn(p.name, yours(p, p.cls), {}, norm(f, {1, 0, 0})); v.crew = {p.ship}; Ship* s = v.w.find(p.ship); s->cls = p.cls; s->team = 2;
         if (old) {
             s->parts = std::max(0, n[0]); s->kills = std::max(0, n[1]); if (n[2] >= 0) s->ammo = std::min(s->ammo, n[2]); if (n[3] >= 0) s->missiles = std::min(s->missiles, n[3]);
