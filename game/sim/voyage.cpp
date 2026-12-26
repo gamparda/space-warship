@@ -330,7 +330,7 @@ void Voyage::prizes() {                                                         
 void Voyage::bots() {                                                             // cripples run, by the same rules as we do
     prizes(); double dread = 0; for (int c : crew) if (Ship* m = w.find(c); m && m->alive) dread = std::max(dread, m->spec().dread);
     for (auto& up : w.ships) {
-        Ship& s = *up; if (!s.bot || !s.alive || !s.real() || s.team != 1) continue;
+        Ship& s = *up; if (!s.bot || !s.alive || !s.real() || s.team != 1 || (battle && s.squad >= 0)) continue;      // in a battle the staff says who leaves
         auto it = std::find_if(fleeing.begin(), fleeing.end(), [&](auto& f) { return f.first == s.id; });
         if (it == fleeing.end()) { if (w.tick % 30 == 0) { double hurt = 0; int n = 0; for (size_t i = 0; i < s.hull.hp.size(); i++) if (s.hull.d->type[i] != Mod::Empty) n++, hurt += s.hull.hp[i] <= 0; if (!s.truce && !s.wanted && (hurt > (.3 - .12 * dread) * n || s.hull.efficiency(Mod::Engine) < .45 || s.stuns > 1)) {
                 if (!quiet && w.rng.uni() < std::min(.95, (s.stuns ? .8 : .4) + .35 * dread)) { s.truce = true; s.team = 2; s.in.radar = s.in.weaponsFree = false; s.in.throttle = 0; given.push_back({s.id, 0}); notes.push_back({"yield", s.id}); continue; }      // enough of it
@@ -414,7 +414,7 @@ void Voyage::join(Voyage& o) {
 void Voyage::step() {
     bool quietHere = mode == Free && !foes(4e5);                                  // where nobody is fighting the drive helps the engines: about 30 g for every ship, less with damaged ones
     for (int c : fleet()) if (Ship* s = w.find(c)) { double e = s->hull.efficiency(Mod::Engine), a = s->thrustMax() / s->hull.mass; s->push = quietHere && a > 0 ? std::max(1., 300 * e / a) : 1; }
-    age += DT; piers(); w.step(); hazards(); fly(DT); talk(); bots(); beset(); repairs();
+    age += DT; piers(); w.step(); if (battle) battle->step(w); if (task) task->step(*this); hazards(); fly(DT); talk(); bots(); beset(); repairs();
     if (job >= 0) {
         bool near = false; for (auto& q : wrecks) if (q.site == job) if (Ship* o = w.find(q.ship)) for (int c : crew) if (Ship* m = w.find(c)) near |= m->alive && len(o->pos - m->pos) < WORK * 1.3;
         if (!near || foes() || mode != Free) { job = -1; notes.push_back({"workoff"}); }

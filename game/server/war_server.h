@@ -1,7 +1,9 @@
 // The campaign of a captain, tied to the voyage and to what is kept. This is a part of struct Server: main.cpp includes it inside the class.
 // Rules are in sim/war.cpp, the battle itself in sim/battle.cpp, what an operation physically is in sim/task.cpp.
 
-struct Duty { int act = -1, place = -1, op = -1; bool on = false; double wait = 0; int kind = -1; };            // what the captain has set out to do; on: it has begun; kind: the hull he came with
+using Duty = Player::Duty;
+using Wreck = Player::Wreck;
+static constexpr int CLAIM = 99;                                                 // as `op` of a skirmish: a ship of ours that lies out there is fetched
 
 static const char* actName(int a) { static const char* N[] = {"op", "job", "skirmish", "fleet", "last", "guard"}; return a >= 0 && a < 6 ? N[a] : ""; }
 static bool fleets(int act) { return act == War::Fleet || act == War::Last || act == War::Guard; }
@@ -53,6 +55,7 @@ Player* hostOf(Player& p) { if (!p.v) return &p; for (auto& q : ps) if (q->v == 
 
 // ---------------------------------------------------------------- setting out, and what comes of it
 bool warOrder(Player& p, Ship& s, const std::string& op, std::istringstream& in) {
+    if (op == "hire" || op == "talk" || op == "base" || op == "claim" || op == "relic") return crewOrder(p, s, op, in);
     if (op != "war" && op != "sq" && op != "hop") return false;
     Voyage& v = *p.v; auto no = [&](const char* w) { p.c.text(std::string("{\"t\":\"no\",\"k\":\"") + op + "\",\"w\":\"" + w + "\"}"); return true; };
     if (op == "hop") { hop(p, s); return true; }
@@ -108,12 +111,13 @@ uint64_t w_seed() { return w.rng.next() >> 1; }
 void warStep(Player& p) {                                                        // every step
     Duty& d = p.duty; if (d.act < 0 || !p.v) return;
     Voyage& v = *p.v; Ship* s = v.w.find(p.ship); if (!s) return;
-    if (p.war.no < 0 || p.war.end != War::Open || d.place < 0 || d.place >= int(p.war.at.size())) { d = {}; return; }
-    const auto& at = p.war.at[d.place];
+    const bool claim = d.op == CLAIM && p.wreck.kind >= 0;
+    if (!claim && (p.war.no < 0 || p.war.end != War::Open || d.place < 0 || d.place >= int(p.war.at.size()))) { d = {}; return; }
+    const Dest at{'n', claim ? p.wreck.site : p.war.at[d.place].site}; const int sys = claim ? p.wreck.sys : p.war.at[d.place].sys;
     if (!d.on) {
-        bool there = v.mode == Voyage::Free && v.sys == at.sys && v.harbour() == at.site && s->alive && !s->dk && !v.battle && !v.task && !v.foes();
+        bool there = v.mode == Voyage::Free && v.sys == sys && v.harbour() == at.i && s->alive && !s->dk && !v.battle && !v.task && !v.foes();
         d.wait = there ? d.wait + DT : 0; if (d.wait < 6) return;                // a moment to look about
-        d.on = true; d.kind = kindOf(p.cls); start(p, *s); warTell(p); return;
+        d.on = true; start(p, *s); warTell(p); return;
     }
     if (v.battle && v.battle->over) { bool won = v.battle->over == 2; v.battle.reset(); settle(p, d.act, d.place, d.op, won, false); }
     else if (v.task && v.task->over) { bool won = v.task->over == 2; v.task.reset(); settle(p, d.act, d.place, d.op, won, false); }
@@ -126,22 +130,86 @@ void start(Player& p, Ship& s) {
         v.battle->open(v.w, planFor(p, d.act, d.place), s.pos + s.bow() * 4.5e4, v.spawn);
     } else v.task = taskFor(p.war, d.act, d.op, v, p.ship);
 }
+// He leaves before it is decided: his side goes on alone, as well as it stands
+void sunk(Player& p) {
+    const Duty d = p.duty; Voyage& v = *p.v; double odds = .35; if (v.battle) odds = std::clamp(.5 + (v.battle->morale[2] - v.battle->morale[1]) * .8, .05, .95); else if (d.op == CLAIM) odds = 0;
+    settle(p, d.act, d.place, d.op, v.w.rng.uni() < odds, false);
+}
 // One turn of the war is over: the ground, the pay, the ships that did not come back.
 void settle(Player& p, int act, int place, int op, bool won, bool staff) {
+    if (op == CLAIM) { fetched(p, won); return; }
     War& W = p.war; const int turn = W.turn, no = W.no; std::string lost; Voyage& v = *p.v; Ship* s = v.w.find(p.ship);
     if (staff && !won) for (auto& [k, o] : p.own) if (k != kindOf(p.cls) && p.with(k) && !o.down && v.w.rng.uni() < .5) { o.down = true; lost += fmt("%s%d", lost.empty() ? "" : ",", k); }
-    if (!staff && s && !s->alive) { int k = kindOf(p.cls); lost += fmt("%s%d", lost.empty() ? "" : ",", k); if (!won) p.wreck = {k, W.at[place].sys, W.at[place].site}; }
+    if (!staff && s && !s->alive) { int k = kindOf(p.cls); lost += fmt("%s%d", lost.empty() ? "" : ",", k); lose(p, k, won, W.at[place].sys, W.at[place].site); }
     dropMates(p); std::erase_if(p.mates, [&](auto& m) { auto it = p.own.find(m.kind); return it == p.own.end() || it->second.down; });
-    warDone(W, act, place, won, op); W.prep = 0; int fee = won ? feeOf(act, no) : feeOf(act, no) / 5; if (staff) fee /= 2;
+    warDone(W, act, place, won, op); W.prep = 0; p.staff.learn(act == War::Op ? Staff::Op : act == War::Skirmish ? Staff::Skirmish : act == War::Fleet ? Staff::Fleet : act == War::Last ? Staff::Last : Staff::Guard, won, p.base.step(Base::Quarters)); if (!staff && s) p.staff.hurtBy(s->alive ? s->hull.left() : 0, !s->alive, v.w.rng); passed(p); int fee = won ? feeOf(act, no) : feeOf(act, no) / 5; if (staff) fee /= 2;
     int was = rankOf(p.merit); p.merit += fee; earn(p, fee * FEE); if (rankOf(p.merit) > was) p.c.text(fmt("{\"t\":\"n\",\"k\":\"rank\",\"v\":%d}", rankOf(p.merit)));
     for (auto& q : ps) if (q.get() != &p && q->v == p.v && q->career && !staff) { int most = 0; for (int i = 0; i < CAMPAIGNS; i++) if (q->leg.end[i] != War::Open || q->war.no == i) most = i; int f = std::min(fee, feeOf(act, most)); q->merit += f; earn(*q, f * FEE); duties(*q); }      // friends are paid by how far they have come themselves
     if (Ship* m = v.w.find(p.ship); m && m->alive) callMates(p);
-    p.duty = {}; p.c.text(fmt("{\"t\":\"warres\",\"act\":%d,\"place\":%d,\"op\":%d,\"won\":%d,\"staff\":%d,\"def\":%d,\"owner\":%d,\"pay\":%d,\"merit\":%d,\"turn\":%d,\"lostships\":[%s],\"wreck\":%d,\"price\":[%d,%d]}", act, place, op, int(won), int(staff), W.at[place].def, W.at[place].owner, fee * FEE, fee, turn, lost.c_str(), p.wreck.kind, p.wreck.kind >= 0 ? salvage(p.wreck.kind) : 0, p.wreck.kind >= 0 ? giveUp(p.wreck.kind) : 0));
+    p.duty = {}; p.c.text(fmt("{\"t\":\"warres\",\"act\":%d,\"place\":%d,\"op\":%d,\"won\":%d,\"staff\":%d,\"def\":%d,\"owner\":%d,\"pay\":%d,\"merit\":%d,\"turn\":%d,\"lostships\":[%s],\"wreck\":%d,\"price\":[%d,%d]}", act, place, op, int(won), int(staff), W.at[place].def, W.at[place].owner, fee * FEE, fee, turn, lost.c_str(), p.wreck.kind, p.wreck.kind >= 0 ? salvageCost(HULLS[p.wreck.kind].price, p.base.lostK()) : 0, p.wreck.kind >= 0 ? giveUpCost(HULLS[p.wreck.kind].price, p.base.lostK()) : 0));
     if (W.end != War::Open) warClose(W, p.leg);
     warTell(p); duties(p); yard(p); keep(p);
 }
-static int salvage(int k) { return std::clamp(HULLS[k].price / 10, 100, 4000); }
-static int giveUp(int k) { return std::clamp(HULLS[k].price * 3 / 10, 200, 12000); }
+// The ship we flew went down. Won: she is picked up after the battle and waits for repairs. Lost: she lies out there, and we go home in the boat every captain has.
+void lose(Player& p, int k, bool won, int sys, int site) {
+    if (k == 5) return;                                                          // the patrol boat is replaced for nothing
+    p.own[k] = {p.cls, p.kit}; p.own[k].down = true;
+    if (!won) { if (p.wreck.kind >= 0) giveUp(p); p.wreck = {k, sys, site}; }      // only one can lie out there: the older one is given up
+    p.cls = ofKind(5); if (!p.own.count(5)) p.own[5] = {p.cls, tree(p.cls).fresh()};
+    p.kit = p.own[5].kit; p.own[5].down = false; std::erase_if(p.mates, [](auto& m) { return m.kind == 5; });
+    if (Ship* s = p.v->w.find(p.ship)) { auto n = std::make_unique<Ship>(s->id, s->name, yours(p, p.cls)); n->pos = s->pos; n->team = 2; n->cls = p.cls; n->alias = s->alias; n->kills = s->kills; n->parts = s->parts; n->alive = false; n->deadFor = s->deadFor; n->hull.version = s->hull.version + 1; p.v->w.release(p.ship); p.v->w.adopt(std::move(n)); p.last.clear(); p.sent.clear(); if (p.knows.insert(p.cls).second) p.c.text(designMsg[p.cls]); p.c.text(fmt("{\"t\":\"refit\",\"c\":%d}", p.cls)); }
+}
+void giveUp(Player& p) {                                                         // written off: the yard builds her anew from what is left, the relics come back broken
+    const int k = p.wreck.kind; auto it = p.own.find(k); p.wreck = {}; if (it == p.own.end()) return;
+    p.cr -= std::min(p.cr, giveUpCost(HULLS[k].price, p.base.lostK())); it->second.down = false; auto& u = tree(it->second.cls);
+    for (size_t i = 0; i < u.nodes.size(); i++) if (u.nodes[i].relic && it->second.kit.lv[i]) it->second.kit.off[i] = 2;
+}
+void fetched(Player& p, bool won) {                                              // we went back for her
+    p.duty = {}; const int k = p.wreck.kind; if (won && p.own.count(k)) { p.cr -= std::min(p.cr, salvageCost(HULLS[k].price, p.base.lostK())); p.own[k].down = false; p.wreck = {}; }
+    p.c.text(fmt("{\"t\":\"fetched\",\"k\":%d,\"won\":%d}", k, int(won))); warTell(p); crewTell(p); yard(p); keep(p);
+}
+int broken(const Player& p) const { int n = 0; for (uint8_t o : p.kit.off) n += o > 1; for (auto& [k, o] : p.own) if (k != kindOf(p.cls)) for (uint8_t x : o.kit.off) n += x > 1; return n; }
+void mendOne(Player& p) { for (auto& o : p.kit.off) if (o > 1) { o = 0; return; } for (auto& [k, q] : p.own) for (auto& o : q.kit.off) if (o > 1) { o = 0; return; } }
+void passed(Player& p) {                                                         // a turn has gone by at home as well
+    p.staff.tick(p.war.turn, p.cr, p.base.step(Base::Quarters)); if (p.base.sys >= 0 && p.base.tick(broken(p))) mendOne(p);
+    if (int r = p.base.raid(p.war.turn, Base::raidDue(p.war.no, p.war.seed), true); r) p.c.text(fmt("{\"t\":\"n\",\"k\":\"%s\",\"v\":%d}", r == Base::Due ? "raid" : "raidsoon", Base::NOTICE));
+    crewTell(p);
+}
+
+// ---------------------------------------------------------------- the six officers, the base, a lost ship
+void crewTell(Player& p) {
+    if (!p.career) return;
+    std::string b = fmt("{\"t\":\"staff\",\"cr\":%d,\"wage\":%d,\"L\":[", p.cr, p.staff.wages());
+    for (int i = 0; i < Staff::Count; i++) { auto& o = p.staff.of[i]; b += fmt("%s[%d,%d,%d,%d,%d,%d,%d]", i ? "," : "", i, o.skill, o.hurt, o.tale, Staff::price(i, rankOf(p.merit)), int(p.staff.ripe(i)), Staff::need(o.skill) ? o.xp * 100 / Staff::need(o.skill) : 100); }
+    p.c.text(b + "]}"); b = fmt("{\"t\":\"base\",\"sys\":%d,\"can\":%d,\"L\":[", p.base.sys, int(mayBase(p)));
+    for (int i = 0; i < Base::Sections; i++) b += fmt("%s%d", i ? "," : "", p.base.at[i]);
+    b += "],\"price\":["; for (int i = 0; i < Base::Sections; i++) b += fmt("%s%d", i ? "," : "", p.base.next(i));
+    p.c.text(b + fmt("],\"broken\":%d,\"wreck\":[%d,%d,%d],\"cost\":[%d,%d,%d]}", broken(p), p.wreck.kind, p.wreck.sys, p.wreck.site, p.wreck.kind >= 0 ? salvageCost(HULLS[p.wreck.kind].price, p.base.lostK()) : 0, p.wreck.kind >= 0 ? giveUpCost(HULLS[p.wreck.kind].price, p.base.lostK()) : 0, relicCost(1)));
+}
+bool mayBase(const Player& p) const { int n = 0; for (int e : p.leg.end) n += e != War::Open; return p.base.sys < 0 && n >= 3; }
+bool crewOrder(Player& p, Ship& s, const std::string& op, std::istringstream& in) {
+    if (!p.career) return true;
+    Voyage& v = *p.v; int i = -1, on = 0; auto no = [&](const char* w) { p.c.text(std::string("{\"t\":\"no\",\"k\":\"") + op + "\",\"w\":\"" + w + "\"}"); return true; }; auto fine = [&] { crewTell(p); yard(p); keep(p); return true; };
+    if (op == "claim") {                                                         // claim wreck 0|1
+        std::string w; if (!(in >> w >> on) || p.wreck.kind < 0) return true;
+        if (!on) { if (p.duty.op == CLAIM) p.duty = {}; giveUp(p); warTell(p); return fine(); }
+        if (p.duty.on) return no("busy"); p.duty = {War::Skirmish, -1, CLAIM}; p.dest = Dest{'n', p.wreck.site}; if (v.sys == p.wreck.sys && v.mode == Voyage::Free) v.head(p.dest); warTell(p); return fine();
+    }
+    if (op == "talk") { if (in >> i && i >= 0 && i < Staff::Count && p.staff.tell(i)) { p.c.text(fmt("{\"t\":\"told\",\"i\":%d,\"s\":%d}", i, p.staff.of[i].tale)); return fine(); } return true; }
+    if (v.harbour() < 0 || v.foes()) return no("nowhere");
+    if (op == "hire") {
+        if (!(in >> i) || i < 0 || i >= Staff::Count || p.staff.of[i].skill) return true;
+        if (!p.staff.hire(i, rankOf(p.merit), p.cr)) return no("poor");
+        if (v.moored(p.ship)) s.hull.d = yours(p, p.cls);
+        return fine();
+    }
+    if (op == "relic") { if (!broken(p)) return true; if (p.cr < relicCost(1)) return no("poor"); p.cr -= relicCost(1); mendOne(p); return fine(); }
+    if (!(in >> i)) return true;
+    if (p.base.sys < 0) { if (!mayBase(p)) return no("later"); p.base.found(v.sys); return fine(); }      // where we lie when the word is given
+    if (i < 0 || i >= Base::Sections || p.base.next(i) < 0) return true;
+    if (p.cr < p.base.next(i)) return no("poor");
+    p.base.raise(i, p.cr); return fine();
+}
 
 // The captain's ship is gone but one of his own is still out there: he goes on from its bridge.
 bool hop(Player& p, Ship& s) {
@@ -180,13 +248,18 @@ std::string battleLine(const Player& p, const Voyage& v, const Ship& me) {
 
 // ---------------------------------------------------------------- kept
 std::string warLines(const Player& p) const {
-    std::string b; if (p.war.no >= 0) b += "\nwar " + warSave(p.war); b += "\nlegacy " + legacySave(p.leg); if (p.duty.act >= 0 && !fleets(p.duty.act)) b += fmt("\nduty %d %d %d", p.duty.act, p.duty.place, p.duty.op); if (p.wreck.kind >= 0) b += fmt("\nwreck %d %d %d", p.wreck.kind, p.wreck.sys, p.wreck.site); return b;
+    std::string b; if (p.war.no >= 0) b += "\nwar " + warSave(p.war); b += "\nlegacy " + legacySave(p.leg); if (p.duty.act >= 0 && !fleets(p.duty.act)) b += fmt("\nduty %d %d %d", p.duty.act, p.duty.place, p.duty.op); if (p.wreck.kind >= 0) b += fmt("\nwreck %d %d %d", p.wreck.kind, p.wreck.sys, p.wreck.site);
+    b += "\nstaff " + staffSave(p.staff); if (p.base.sys >= 0) b += "\nbase " + baseSave(p.base);
+    auto bad = [&](int k, int c, const Ups::Kit& t) { for (size_t i = 0; i < t.off.size(); i++) if (t.off[i] > 1) b += fmt("\nbroke %d ", k) + tree(c).nodes[i].key; };
+    bad(kindOf(p.cls), p.cls, p.kit); for (auto& [k, o] : p.own) if (k != kindOf(p.cls)) bad(k, o.cls, o.kit);
+    return b;
 }
 bool warRead(Player& q, const std::string& k, std::istringstream& is) const {
-    std::string l; if (k != "war" && k != "legacy" && k != "duty" && k != "wreck") return false;
+    std::string l; if (k != "war" && k != "legacy" && k != "duty" && k != "wreck" && k != "staff" && k != "base" && k != "broke") return false;
     std::getline(is, l); is.clear(); std::istringstream in(l);
     if (k == "war") { War W; if (warLoad(*galaxy, l, W)) q.war = W; }
     else if (k == "legacy") { Legacy L; if (legacyLoad(l, L)) q.leg = L; }
+    else if (k == "staff") { while (!l.empty() && l[0] == ' ') l.erase(0, 1); staffLoad(l, q.staff); } else if (k == "base") { while (!l.empty() && l[0] == ' ') l.erase(0, 1); baseLoad(l, q.base, int(galaxy->sys.size())); } else if (k == "broke") q.name += l + " ";      // put right when the kits are known
     else if (k == "duty") { Duty d; if (in >> d.act >> d.place >> d.op && d.act >= 0 && d.act < 6) q.duty = d; }
     else { Wreck w; if (in >> w.kind >> w.sys >> w.site && w.kind >= 0 && w.kind < KINDS) q.wreck = w; }
     return true;
