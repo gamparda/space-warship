@@ -323,6 +323,7 @@ void Voyage::prizes() {                                                         
     if (w.tick % 30) return; double dread = 0; for (int c : crew) if (Ship* m = w.find(c); m && m->alive) dread = std::max(dread, m->spec().dread);
     for (auto& up : w.ships) if (Ship& s = *up; s.prize) {
         if (!s.alive) { s.prize = false; notes.push_back({"sunk", s.id}); continue; }
+        if (s.lame > 0 && !s.hits.empty() && w.tick < s.hits.back().tick + 240) continue;      // nobody can strike while the shells still come in: hold fire and she will, go on and she is lost
         auto& H = s.hull; double left = H.left(); bool lame = left < .82 + .05 * dread || H.efficiency(Mod::Engine) < .6 || H.efficiency(Mod::Turret) < .5 || H.efficiency(Mod::Core) < .7 || s.stuns > 0 || (snared(s) && left < .97); static const bool soon = getenv("SHIP_STRIKES"); if (!soon && (!lame || quiet || w.rng.uni() > .2 + .15 * dread)) continue;
         s.prize = s.wanted = false; s.truce = s.stout = true; s.team = 2; s.in.radar = s.in.weaponsFree = false; s.in.throttle = 0; given.push_back({s.id, 0}); notes.push_back({"prize", s.id});
     }
