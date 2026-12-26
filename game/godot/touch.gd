@@ -47,6 +47,7 @@ func _buttons(s: Vector2, l: float, t: float, r: float, b: float, k: float) -> v
 			var at: int = main.inside.decks.lifts[main.inside.decks.place].goal; for i in 5: _add("lift%d" % (4 - i), Vector2(r - (40 + (i % 3) * 58) * k, b - (190 + (i / 3) * 58) * k), 25 * k, "%d층" % (i + 1), at == 4 - i)
 		_of("xo", Vector2(r - 40 * k, b - 122 * k), 28 * k); return
 	_of("brake", Vector2(bar_.end.x + 14 + 21 * k, bar_.position.y + 16 * k), 21 * k)
+	if not hud.docking.by_hand(): for i in 2: var o: String = ["rolll", "rollr"][i]; _add(o, Vector2(bar_.end.x + 14 + (67 + 46 * i) * k, bar_.position.y + 16 * k), 21 * k, ["좌로", "우로"][i], _held(o) > 0, 1, CY)
 	if hud.docking.by_hand() and hud.docking.visible:          # the nozzles under the right thumb: the stick pushes ahead and sideways, these up and down
 		var q := Vector2(r - 54 * k, b - 60 * k); _add("dkup", q - Vector2(0, 100 * k), 38 * k, "위로", _held("dkup") > 0, 1, CY); _add("dkdown", q, 38 * k, "아래로", _held("dkdown") > 0, 1, CY); _add("dkstop", q - Vector2(92 * k, 50 * k), 38 * k, "멈춤", hud.docking.stop, 1, OR); return
 	# guns, under the right thumb
@@ -128,7 +129,7 @@ func _press(id: String) -> void:
 	if OS.has_feature("mobile"): Input.vibrate_handheld(12)
 	match id:
 		"menu": release(); hud.pause(true)
-		"photo", "chase", "dkup", "dkdown", "dkstop": pass
+		"photo", "chase", "dkup", "dkdown", "dkstop", "rolll", "rollr": pass
 		"map": release(); (main.inside.map.open() if main.inside.on and not main.inside.seated else hud.nav.open("sys"))
 		"nav": hud.nav.press()
 		"roam": hud.nav.roam()

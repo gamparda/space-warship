@@ -23,7 +23,7 @@ func nav() -> Dictionary: return main.st.get("nav", {})
 func fin() -> void: print("FIRST DONE %s %s, %.0f s" % [what, "PASSED" if bad == 0 else "FAILED", total]); main.net.quit_server(); get_tree().quit(bad)
 func _ready() -> void:
 	var a := OS.get_cmdline_user_args(); var i := a.find("--first"); dir = a[i + 1]; what = a[i + 3] if a.size() > i + 3 else "look"; await wait(1.); main.net.unbound = false; var g: Guide = main.hud.guide; if what != "look": g.on = true; g.known = {}
-	main.play("127.0.0.1", "신참", true, 0, int(a[i + 2]), 5, "none", [0, 0, 0, 0], "new" if what in ["look", "walk", "moor", "shoot", "menu"] else "on"); check(await until(func(): return main.st.size() > 0 and main.ships.has(main.my_id), 30.), "in")
+	main.play("127.0.0.1", "신참", true, 0, int(a[i + 2]), 5, "none", [0, 0, 0, 0], "new" if what in ["look", "walk", "moor", "shoot", "menu", "roll", "far"] else "on"); check(await until(func(): return main.st.size() > 0 and main.ships.has(main.my_id), 30.), "in")
 	await wait(3.); await call(what); fin()
 func moor() -> void:                               ## made fast at once, seen from four sides
 	await key(KEY_H); await wait(1.); await key(KEY_H); check(await until(func(): return main.hud.docking.moored(), 40.), "made fast"); await wait(2.); main.hud.guide.put(false)
@@ -31,7 +31,25 @@ func moor() -> void:                               ## made fast at once, seen fr
 func shoot() -> void:                              ## the practice target, from the first card to the last shot
 	for k in ["look", "job", "yard"]: main.hud.guide.known[k] = true
 	main.hud.guide.paid = 1; await follow(float(OS.get_environment("SECS")), "fight"); check(main.hud.guide.known.has("fight"), "the target is gone"); await wait(3.); await snap("shoot_end")
-func menu() -> void: await key(KEY_F4); await wait(1.); await snap("war_empty"); await key(KEY_F4); await key(KEY_ESCAPE); await wait(.6); await snap("esc"); await press(main.hud.sheet, "안내 끄기"); await wait(.4); check(not main.hud.guide.on, "off"); await key(KEY_ESCAPE); await wait(.4); await press(main.hud.sheet, "처음부터"); await wait(.5); check(main.hud.guide.on and main.hud.guide.card.visible, "and from the beginning")
+func menu() -> void: await key(KEY_F4); await wait(1.); await snap("war_empty"); await key(KEY_F4); await key(KEY_ESCAPE); await wait(.6); await snap("esc"); main.hud.opts.open(); main.hud.opts.tab("화면"); await wait(.5); await snap("settings"); main.net.send("log 1"); await wait(1.); check(DirAccess.get_files_at(OS.get_environment("SHIP_SAVES").path_join("log")).size() == 1, "a record of the flight is written"); main.net.send("log 0"); main.hud.opts.close(); await press(main.hud.sheet, "안내 끄기"); await wait(.4); check(not main.hud.guide.on, "off"); await key(KEY_ESCAPE); await wait(.4); await press(main.hud.sheet, "처음부터"); await wait(.5); check(main.hud.guide.on and main.hud.guide.card.visible, "and from the beginning")
+func lean() -> float:                              ## degrees from upright, right side down is plus
+	var r: Basis = main.st.me.rot if main.st.me.rot is Basis else Basis(main.st.me.rot); var b: Vector3 = r * Vector3.RIGHT; var u: Vector3 = r * Vector3.UP; var z: Vector3 = Vector3.UP - b * b.y; return rad_to_deg(z.signed_angle_to(u, b))
+func hold(L: Array, t: float) -> void:             ## keys, or round buttons under fingers
+	for d in [true, false]:
+		for n in L.size():
+			if Gfx.touch and L[n] in [KEY_Q, KEY_E]: var q: Dictionary = main.hud.tui.B.filter(func(b): return b.id == ("rolll" if L[n] == KEY_Q else "rollr"))[0]; var e := InputEventScreenTouch.new(); e.index = n; e.position = q.p * get_window().content_scale_factor; e.pressed = d; Input.parse_input_event(e)
+			else: var e := InputEventKey.new(); e.keycode = L[n]; e.physical_keycode = L[n]; e.pressed = d; Input.parse_input_event(e)
+		await wait(t if d else .1)
+func far() -> void:                                ## off on the engines and back: when the harbour answers, and whether she arrives with the drive
+	main.hud.guide.put(false); var P: Array = Space.systems[int(nav().sy)].sites[0].p; var gap := func() -> float: return Space.gap(P, nav().at) / 1000.
+	check("정박" in main.hud.nav.said[2], "the harbour answers at %.0f km" % gap.call()); await hold([KEY_SHIFT], 2.5); check(await until(func(): return gap.call() > 64., 60.), "%.0f km" % gap.call()); await key(KEY_CTRL, 2.5); await wait(.5); check(not "정박" in main.hud.nav.said[2], "no answer from %.0f km" % gap.call()); await snap("far_off")
+	main.net.send("dest n 0"); await wait(.4); print("speed ", main.st.me.v); main.net.send("cruise 1"); check(await until(func(): return int(nav().md) == 2, 60.), "under way"); await wait(1.); print(main.hud.nav.said, " mark %.1f" % gap.call()); await snap("far_way"); check(await until(func(): return int(nav().md) == 0, 90.), "there"); await wait(3.); check(gap.call() < 21. and "정박" in main.hud.nav.said[2], "she lies %.1f km off" % gap.call()); await snap("far_back")
+	await key(KEY_H); await wait(1.); await key(KEY_H); check(await until(func(): return main.hud.docking.moored(), 60.), "made fast")
+func roll() -> void:
+	main.hud.guide.put(false); print("lean at the start %.0f" % lean()); await hold([KEY_E], 3.); await wait(2.); var a := lean(); check(a > 25., "E: right side down, %.0f" % a); await snap("roll_e"); await wait(3.); check(absf(lean() - a) < 6., "stays so, %.0f" % lean())
+	await hold([KEY_Q], 3.); await wait(1.5); check(lean() < a - 25., "Q: the other way, %.0f" % lean()); await hold([KEY_E], 2.5); await hold([KEY_Q, KEY_E], .3); check(await until(func(): return absf(lean()) < 3., 25.), "both: level, %.0f" % lean())
+	main.hud.nav.roam(); check(await until(func(): return int(nav().get("md", 0)) == 2, 40.), "on the way"); await hold([KEY_E], 3.); await wait(1.); a = lean(); check(a > 25., "E on the way: %.0f" % a); await wait(2.); check(absf(lean() - a) < 6., "stays so, %.0f" % lean()); await snap("roll_way")
+	await hold([KEY_Q, KEY_E], .3); check(await until(func(): return absf(lean()) < 3., 25.), "level again, %.0f" % lean()); await hold([KEY_W, KEY_D], 5.); await wait(.3); print("after a turn %.0f" % lean()); check(await until(func(): return absf(lean()) < 3., 25.), "level after a turn, %.0f" % lean()); await snap("roll_level")
 func paper() -> void:                              ## the campaign: a save that is allowed to choose a side (SHIP_KEY, SHIP_SAVES)
 	for k in ["look", "job", "yard", "drill", "fight"]: main.hud.guide.known[k] = true
 	await follow(float(OS.get_environment("SECS")), "warmap"); check(main.hud.guide.known.has("warmap"), "the first order of the war is given")

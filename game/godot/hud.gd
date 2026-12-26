@@ -1,9 +1,9 @@
 class_name Hud extends HudBase
 const LVL := ["", "1 탐지", "2 추적", "3 사격 해법", "4 부위 락온"]
 ## id, short word, key, what it does; one line a group
-const BTN := [[["target", "다음 표적", "T", ""], ["threat", "위협 지정", "Q", "나를 조준한 적을 표적으로"], ["look", "표적 보기", "C", ""], ["radar", "레이더", "R", "거리 측정 · 내 방향 노출"]],
+const BTN := [[["target", "다음 표적", "T", ""], ["threat", "위협 지정", "F1", "나를 조준한 적을 표적으로"], ["look", "표적 보기", "C", ""], ["radar", "레이더", "R", "거리 측정 · 내 방향 노출"]],
 	[["gun", "기수 추적", "B", "뱃머리를 표적에 고정"], ["aim", "시선으로", "F", "보는 쪽으로 선회"], ["match", "속도 맞춤", "V", "상대 속도 0"], ["full", "최대 추력", "X", ""], ["brake", "역추진", "Z", "뱃머리를 돌리지 않고 제동"]],
-	[["xo", "부함장", "P", "방어·사격 위임"], ["inside", "함선 안", "Tab", ""], ["chase", "탄 따라가기", "U", "발사한 탄을 카메라로 추적"], ["photo", "사진 모드", "O", ""], ["eject", "원자로 분리", "E", "폭주한 보조 원자로 투기"]],
+	[["xo", "부함장", "P", "방어·사격 위임"], ["inside", "함선 안", "Tab", ""], ["chase", "탄 따라가기", "U", "발사한 탄을 카메라로 추적"], ["photo", "사진 모드", "O", ""], ["eject", "원자로 분리", "Bksp", "폭주한 보조 원자로 투기"]],
 	[["spinal", "주포", "Enter", "정렬되면 발사"], ["missile", "미사일", "M", "락온한 표적에 분배"], ["torp", "어뢰", "N", "느림 · 고위력"], ["free", "포탑 사격", "G", "자동 사격"]],
 	[["field", "왜곡장", "1", "주포탄 굴절"], ["inertia", "관성 저장", "2", "급선회 · 부채만큼 열 발생"], ["nano", "나노 재건", "3", "손상부 복구"], ["phantom", "허상", "4", "적 조준 교란"], ["oracle", "예측핵", "5", "적 기동 예측"], ["warp", "워프", "6", "표적을 보면 그 옆으로, 아니면 보는 방향으로"], ["jam", "전파 방해", "7", "적 락온 지연"], ["dash", "돌진", "8", "6초간 추력 2.5배 · 발열"], ["wing", "함재기", "9", "공격 → 호위 → 반반 → 귀환"], ["word", "호위", "Y", "자유 교전 → 내 표적만 → 곁에"]]]
 const TOG := ["radar", "free", "gun", "match", "field", "inertia", "nano", "oracle", "jam", "xo", "brake"]
@@ -112,8 +112,8 @@ func _menu() -> void:
 	helpp.add_theme_stylebox_override("panel", _plate()); helpp.visible = false; add_child(helpp); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 22); g.add_theme_constant_override("v_separation", 5); helpp.add_child(g); helpp.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: help(false))
 	for q in (HELP_T if Gfx.touch else HELP): for i in 2: var l := Label.new(); l.text = q[i]; l.mouse_filter = MOUSE_FILTER_IGNORE; l.add_theme_font_size_override("font_size", 14); l.add_theme_color_override("font_color", CY if i == 0 else TX); g.add_child(l); l.set_meta("q", q[i])
 var col: VBoxContainer; var qg: Array = []
-const HELP := [["끌기, 휠", "시점, 거리"], ["휠클릭, T", "보는 쪽의 적 지정, 다음 표적"], ["R → T → G", "레이더, 표적, 포탑 사격"], ["Q", "나를 조준한 적 지정"], ["주포 키", "주포"], ["M, N", "미사일, 어뢰"], ["9, Y", "함재기 명령, 호위 명령"], ["0", "임무"], ["W A S D", "조타. B: 다시 표적 추적"], ["F, V", "보는 쪽으로 선회, 속도 맞춤"], ["Shift, Ctrl", "추력 올리기, 내리기. 0에서 Ctrl: 역추진. X: 최대"], ["Z", "역추진 제동"], ["I", "자유 항행"], ["1 ~ 8", "특수 장비"], ["F2", "장치별 전원"], ["P, Tab", "부함장, 함선 안"], ["E", "보조 원자로 투기"], ["L, K", "항성계 지도, 별 지도"], ["K → 1~5단계", "도약 강도. 셀수록 빠르고 반동이 큼"], ["J, H", "J: 출발, 정지, 접기 강화. H: 정박, 작업정, 건너뛰기"], ["W S A D R F", "수동 접안: 앞뒤, 좌우, 위아래. Z 정지"], ["U, O", "탄 추적, 사진 모드"], ["F11, Esc", "전체 화면, 메뉴와 설정"], ["Space, Alt", "함선 안: 점프, 마우스 꺼내기"]]
-const HELP_T := [["빈 곳 끌기", "시점"], ["두 손가락 벌리기", "거리"], ["적을 누르기", "표적으로 지정"], ["왼쪽 조종간", "조타, 걷기"], ["조종간 옆 막대", "속력"], ["제동", "역추진"], ["항행", "자유 항행"], ["기수 추적", "다시 표적 추적"], ["주포", "밝아지면 발사"], ["표적 화면", "눌러서 표적 보기"], ["아래 가운데", "특수 장비"], ["장치", "장치별 전원"], ["지도", "목적지, 접기 강도"]]
+const HELP := [["끌기, 휠", "시점, 거리"], ["휠클릭, T", "보는 쪽의 적 지정, 다음 표적"], ["R → T → G", "레이더, 표적, 포탑 사격"], ["F1", "나를 조준한 적 지정"], ["주포 키", "주포"], ["M, N", "미사일, 어뢰"], ["9, Y", "함재기 명령, 호위 명령"], ["0", "임무"], ["W A S D", "조타. B: 다시 표적 추적"], ["Q, E", "좌우로 기울이기. 같이 누르면 수평"], ["F, V", "보는 쪽으로 선회, 속도 맞춤"], ["Shift, Ctrl", "추력 올리기, 내리기. 0에서 Ctrl: 역추진. X: 최대"], ["Z", "역추진 제동"], ["I", "자유 항행"], ["1 ~ 8", "특수 장비"], ["F2", "장치별 전원"], ["P, Tab", "부함장, 함선 안"], ["Backspace", "보조 원자로 투기"], ["L, K", "항성계 지도, 별 지도"], ["K → 1~5단계", "도약 강도. 셀수록 빠르고 반동이 큼"], ["J, H", "J: 출발, 정지, 접기 강화. H: 정박, 작업정, 건너뛰기"], ["W S A D R F", "수동 접안: 앞뒤, 좌우, 위아래. Z 정지"], ["U, O", "탄 추적, 사진 모드"], ["F11, Esc", "전체 화면, 메뉴와 설정"], ["Space, Alt", "함선 안: 점프, 마우스 꺼내기"]]
+const HELP_T := [["빈 곳 끌기", "시점"], ["두 손가락 벌리기", "거리"], ["적을 누르기", "표적으로 지정"], ["왼쪽 조종간", "조타, 걷기"], ["조종간 옆 막대", "속력"], ["제동", "역추진"], ["좌로, 우로", "배 기울이기"], ["항행", "자유 항행"], ["기수 추적", "다시 표적 추적"], ["주포", "밝아지면 발사"], ["표적 화면", "눌러서 표적 보기"], ["아래 가운데", "특수 장비"], ["장치", "장치별 전원"], ["지도", "목적지, 접기 강도"]]
 func help(v: bool) -> void: helpp.visible = v; lift(); credit.visible = false; helpp.move_to_front(); helpp.reset_size(); helpp.position = ((size - helpp.size) / 2 if Gfx.touch or main.started else size - helpp.size - Vector2(24, 24)).max(Vector2.ZERO); if Gfx.touch and col: col.modulate.a = .12 if v else 1.; if page: pages[page].modulate.a = col.modulate.a
 static func face() -> Font: return letters(400)
 func _quality(v: Control) -> void:                   ## the same three choices on the start screen and in the menu of the game
@@ -378,7 +378,7 @@ func _own(st: Dictionary, m: Dictionary) -> void:
 			var age: float = Net.now() - l[2]; if age > 8: continue
 			var e := 1. - pow(1. - clampf(age * 5., 0, 1), 3.); draw_rect(Rect2(26, y - 12, 2, 15), Color(l[1], minf(1, 8 - age))); txt(Vector2(36 - 18 * (1. - e), y), l[0], Color(Color(l[1]).lerp(TX, .35), minf(1, 8 - age) * e * (.95 if age < 3 else .7)), 13); y += 20
 	var big := ""; var bc := RD
-	if m.alive and m.get("fuse", 0) > 0: big = "보조 원자로 폭발 %.1f초: E로 떼어 내세요" % m.fuse
+	if m.alive and m.get("fuse", 0) > 0: big = "보조 원자로 폭발 %.1f초: Backspace로 떼어 내세요" % m.fuse
 	elif not m.alive: big = "함선 상실. 아무 조작 키나 누르면 %s" % ("마지막 항구에서 재시작" if st.has("nav") else "재출격") if m.dead > 5 else "함선 상실"
 	elif m.get("wt", 0) > 0: big = "워프 충전 %.1f   %s" % [m.wt, "→ %s 곁" % main.net.names.get(int(m.wto), "표적") if m.wto >= 0 else "→ 시선 방향"]; bc = Color(.65, .72, 1)
 	elif m.hot: big = "과열 %d%%: 무기 정지" % (m.heat * 100)
@@ -423,12 +423,12 @@ func dangers(st: Dictionary, m: Dictionary) -> void:
 		var who: String = main.net.names.get(int(d.i), "미상 적"); var head_ := "%s 주포 충전" % who if d.k == 0 else "주포탄 접근" if d.k == 1 else "%s 돌격" % who if d.k == 3 else "어뢰 %d발 접근" % d.n; var tip := ""
 		if d.k == 0 and d.m >= 0: head_ += "   목표: " + main.part_name(main.net.design.mods[int(d.m)])
 		if d.k < 2:
-			if not tech or not main.net.has("field"): tip = "왜곡장 자동. X 최대 추력으로 회피" if main.net.has("field") and m.col <= 0 else "4 허상, X 최대 추력으로 회피" if main.net.has("phantom") and m.pcd <= 0 else "X 최대 추력으로 회피, 또는 Q로 지정해 선제 사격"
+			if not tech or not main.net.has("field"): tip = "왜곡장 자동. X 최대 추력으로 회피" if main.net.has("field") and m.col <= 0 else "4 허상, X 최대 추력으로 회피" if main.net.has("phantom") and m.pcd <= 0 else "X 최대 추력으로 회피, 또는 F1로 지정해 선제 사격"
 			elif m.fld > .85: tip = "왜곡장 준비. 한 발 방어"
 			elif m.field: tip = "왜곡장 올리는 중 %d%%" % (m.fld * 100)
 			elif m.col > 0: tip = "왜곡장 재가동 %d초   4 허상" % ceili(m.col)
 			elif d.t < 6.5: tip = "지금 1 왜곡장!"
-			else: tip = "Q 지정 후 사격   4 허상   1 왜곡장"
+			else: tip = "F1 지정 후 사격   4 허상   1 왜곡장"
 		elif d.k == 3: tip = "들이받으려 한다. X 최대 추력으로 옆으로 비켜라"
 		else: tip = "   ".join((["5 예측핵: 요격 거리 증가"] if main.net.has("oracle") else []) + (["4 허상: 유인"] if main.net.has("phantom") else []) + (["7 전파 방해"] if main.net.has("jam") else []) + (["왜곡장 자동 방어"] if main.net.has("field") else [])) if tech and (main.net.has("oracle") or main.net.has("phantom") or main.net.has("jam") or main.net.has("field")) else "M 요격은 자동. 어뢰 반대쪽으로 X 최대 추력"
 		var hot := .75 + .25 * sin(Net.now() * (16 if d.t < 4 else 7)); var r := Rect2(cx - cw / 2, y, cw, 58); var hc := RD if d.t < 8 else OR; shade(Rect2(r.position - Vector2(30, 6), r.size + Vector2(60, 12)), Vector2.UP, .9); Glyph.draw(self, "threat", r.position + Vector2(20, 26), 15 + 2 * hot, Color(hc, hot), 2.)

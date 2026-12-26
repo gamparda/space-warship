@@ -2,7 +2,7 @@ class_name NavUI extends HudBase
 ## Travelling: the strip that says where we are and what the drive does, names in the sky, the map of the system (L) and the map of the stars (K).
 const SITE := ["항구", "난파선", "구조 신호", "해적 소굴", "미확인 신호"]; const SRC := ["실제 측정값", "일부는 추정값", "가상의 행성"]; const AU := 1.496e11; const C := 2.998e8
 const CAT := ["가까운 별", "블랙홀", "펄서", "성운", "성단", "은하", "퀘이사"]; const HARD := ["잔잔하게", "보통", "세게", "무리하게", "한계까지"]; const HC := [Color(.55, .75, 1), Color(.56, .83, .91), Color(.78, .62, 1), Color(1, .62, .45), Color(1, .38, .34)]
-const NO := {"dead": "기동 불능", "hot": "과열. 냉각 중", "dark": "정전. 항행 장치 정지", "engine": "항행 장치 파손. 수리 필요", "there": "현재 위치", "nowhere": "근처에 항구 없음", "foes": "근처에 적", "nothing": "40 km 안에 난파선 없음", "busy": "지금은 불가", "full": "임무는 세 개까지", "gone": "마감된 임무", "berths": "접안구 만석", "docked": "출항 먼저", "loose": "정박 필요", "snared": "적 전투순양함이 공간을 붙잡고 있음"}
+const NO := {"dead": "기동 불능", "hot": "과열. 냉각 중", "dark": "정전. 항행 장치 정지", "engine": "항행 장치 파손. 수리 필요", "there": "현재 위치", "nowhere": "60 km 안에 항구 없음", "foes": "근처에 적", "nothing": "40 km 안에 난파선 없음", "busy": "지금은 불가", "full": "임무는 세 개까지", "gone": "마감된 임무", "berths": "접안구 만석", "docked": "출항 먼저", "loose": "정박 필요", "snared": "적 전투순양함이 공간을 붙잡고 있음"}
 var hud: Control; var mode := ""; var sel := ["", -1]; var star := -1; var route: Array = []; var been := {}; var done := {}; var home := [0, 0]; var asked := {}; var help_t := 0.
 var list := ItemList.new(); var find := LineEdit.new(); var go := Button.new(); var go2 := Button.new(); var swap := Button.new(); var shut := Button.new(); var quest := Button.new(); var box := VBoxContainer.new(); var side := GridContainer.new(); var area := Rect2()
 var zoom := 0.; var mid_at := [0., 0., 0.]; var focus := ["t", 0]; var yaw := .6; var pit := .5; var reach := 26.; var eye := Vector3.ZERO; var hits: Array = []; var tag: Array = []; var flow := Vector3.ZERO; var was_at: Array = []; var was_md := 0; var speed_dir := Vector3.RIGHT
@@ -198,6 +198,8 @@ func bound(v: Dictionary) -> bool:                   ## is there somewhere to go
 func left(d: Array) -> float:                        ## metres until the drive lets go
 	var s := sys(); var p := Space.here(s.id, d[0], d[1]); if p.is_empty(): return 0.
 	var r: float = s.bodies[d[1]].r + s.bodies[d[1]].stop if d[0] == "p" else s.stars[d[1]].r * s.stars[d[1]].stop if d[0] == "t" else 1.5e4; return maxf(0, Space.gap(p, nav().at) - r)
+func off(d: Array) -> float:                         ## metres to the thing itself, as the mark on it says
+	var p := Space.here(sys().id, d[0], d[1]); return maxf(0, Space.gap(p, nav().at) - (sys().bodies[d[1]].r if d[0] == "p" else sys().stars[d[1]].r if d[0] == "t" else 0.)) if p.size() else 0.
 func eta(d: Array) -> float:
 	var s := sys(); var m := left(d); var stop: float = 3e3 if d[0] == "n" else .012 * (s.bodies[d[1]].r + s.bodies[d[1]].stop if d[0] == "p" else s.stars[d[1]].r * s.stars[d[1]].stop) + 2e3; var a: float = maxf(1e5, nav().alt); if m <= stop: return 0.
 	var L := a + m; return 4.4 * log(maxf(1, m / stop)) if a / 2.2 > m / 4.4 else 2.2 * log(L / 3 / a) + 4.4 * log(maxf(1, L * 2 / 3 / stop)) + 1.
@@ -253,7 +255,7 @@ func _strip(v: Dictionary) -> void:
 			a = "%s   %s" % [s.name, at if at else "%s 상공 %s" % [near, far(alt)] if v.b >= 0 and alt < B[int(v.b)].r * 60 else "%s까지 %s" % [near, far(alt)] if near else "%s까지 %s" % [sort(s.stars[0]), far(Space.gap(s.stars[0].p, v.at) - s.stars[0].r)]]
 			if v.job >= 0: b = "작업정 %d초" % ceili(15 - v.jt); bar = v.jt / 15.
 			elif hud.quests.running() >= 0: b = "촬영 %d초" % ceili(20 - hud.quests.running()); bar = hud.quests.running() / 20.
-			elif bound(v): b = "목적지 %s   %s   약 %s" % [brief(name_of(d)), far(left(d)), clock(eta(d) + 10)]; hint = "J 출발"
+			elif bound(v): b = "목적지 %s   %s   약 %s" % [brief(name_of(d)), far(off(d)), clock(eta(d) + 10)]; hint = "J 출발"
 			elif route.size(): b = "다음 목적지 %s   %s" % [Space.systems[route[0]].name, ly(s.at.distance_to(Space.systems[route[0]].at))]; hint = "J 접기"
 			else: b = "I 자유 항행   L 항성계 지도   K 별 지도" if not Gfx.touch else "지도에서 목적지 선택"
 			if v.has("dk"): hint = "" if main.inside.away() else "H 안으로" if hud.docking.moored() else "H 건너뛰기" if hud.docking.ph() < DockUI.HELD or hud.docking.by_hand() or hud.docking.flying() or hud.docking.going() else ""
@@ -261,7 +263,7 @@ func _strip(v: Dictionary) -> void:
 			elif v.foe == 0 and v.has("rn"): hint = "H 안으로"
 			elif v.foe == 0 and v.job < 0 and _wreck(v) >= 0: hint = "H 안으로" if v.get("hk", -1) >= 0 else "H 작업정"
 		1: a = "항행 준비" + (": %s" % brief(name_of(d)) if v.d != "-" else ""); b = "적 조준 중: 준비 2배" if v.pin else "선회 중" if v.mt >= v.mf - .02 else "%d초" % ceili(v.mf - v.mt); bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
-		2: a = "항행   " + pace(v.sp); b = "%s까지 %s   %s" % [brief(name_of(d)), far(left(d)), clock(eta(d))] if v.d != "-" else "자유 항행   %s까지 %s" % [near if near else sort(s.stars[0]), far(alt)]; hint = "J 멈춤"
+		2: a = "항행   " + pace(v.sp); b = "%s까지 %s   %s" % [brief(name_of(d)), far(off(d)), clock(eta(d))] if v.d != "-" else "자유 항행   %s까지 %s" % [near if near else sort(s.stars[0]), far(alt)]; hint = "J 멈춤"
 		3: a = "도약 준비: %s" % Space.systems[int(v.gl)].name; b = "적 조준 중: 준비 2배" if v.pin else "선회 중" if v.mt >= v.mf - .02 else "%d초   %s   %d단계" % [ceili(v.mf - v.mt), ly(s.at.distance_to(Space.systems[int(v.gl)].at)), int(v.get("fo", 2))]; bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
 		4: var g: Dictionary = Space.systems[int(v.gl)]; var fo := int(v.get("fo", 2)); a = "도약 중   %d단계 %s" % [fo, HARD[fo - 1]]; b = "%s까지 %s   %s" % [g.name, ly(Space.along(v.mt / v.mf, s.at.distance_to(g.at))[1]), clock(v.mf - v.mt)]; col = HC[fo - 1]; hint = "J 더 세게" if fo < 5 else ""; bar = v.mt / v.mf
 	said = [a, b, hint, "%s 함장이 출발합니다.  Y 함께 가기" % asked.n if asked.size() else ""]; if main.inside.on: return

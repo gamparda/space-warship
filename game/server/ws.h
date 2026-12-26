@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 // Minimal HTTP + WebSocket transport (RFC 6455), non-blocking, single thread. Windows and POSIX.
 #ifdef _WIN32
 #define NOMINMAX
@@ -61,7 +62,7 @@ inline std::string base64(const uint8_t* p, size_t n) {
 }
 
 struct Conn {
-    Sock s; std::string in, out; bool ws = false, closing = false, dead = false;
+    Sock s; std::string in, out; bool ws = false, closing = false, dead = false, bye = false; std::chrono::steady_clock::time_point till;
     static constexpr size_t MAX_MSG = 4096, MAX_OUT = 4u << 20;
     void frame(int op, const std::string& p) {
         if (dead || closing) return;
@@ -77,6 +78,7 @@ struct Conn {
         char b[8192];
         for (;;) {
             int n = recv(s, b, sizeof b, 0);
+            if (n > 0 && closing) continue;                                      // whatever still comes is not read any more
             if (n > 0) { in.append(b, n); if (in.size() > 65536) { dead = true; return; } if (n < int(sizeof b)) return; }
             else { if (n == 0 || !wouldBlock()) dead = true; return; }
         }
@@ -92,7 +94,8 @@ struct Conn {
             if (n > 0) o += n; else { if (!wouldBlock()) dead = true; break; }
         }
         out.erase(0, o);
-        if (closing && out.empty()) dead = true;
+        if (!closing || !out.empty()) return;                                    // a socket closed with something unread in it takes our last words along: say that we are done, let them hang up, wait half a second at most
+        auto now = std::chrono::steady_clock::now(); if (!bye) bye = true, till = now + std::chrono::milliseconds(500), shutdown(s, 1); else if (now > till) dead = true;
     }
     // Pops complete text messages.
     std::vector<std::string> messages() {

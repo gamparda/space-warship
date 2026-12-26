@@ -144,7 +144,7 @@ std::string Voyage::cruise(int ship, bool on) {
     }
     if (s->dk && s->dk->phase != Dock::Far && s->dk->phase != Dock::Fly) return "docked";
     s->dk.reset(); if (auto e = fit(*s, Mod::Engine); e.size() || mode != Free) return mode != Free ? "busy" : e;
-    if (dest.kind && distance() < std::max(3e4, .05 * (radius(dest)))) return "there"; if (snared(*s)) return "snared";
+    if (dest.kind && left(origin + s->pos) < std::max(3e4, .05 * (radius(dest)))) return "there"; if (snared(*s)) return "snared";
     lead = ship; party.clear(); along(ship); mode = Charge; t = 0; gear = dest.kind ? 1 : .5; s->in.brake = false; full = (dest.kind || foes(4e5) ? CHARGE : 4) * s->spec().slip; trip = distance(); job = -1; notes.push_back({"charge", 0, -1}); return "";
 }
 Voyage::Toll Voyage::toll(double ly, int level) {
@@ -169,7 +169,7 @@ void Voyage::fly(double dt) {
     Ship* s = leader(); if (mode == Free) return;
     if (!s || !s->able()) { if (mode != Jump) { leaveCharge("dead"); settle(); return; } }
     V3 want = !s ? V3{1, 0, 0} : s->bow();
-    if (mode == JumpCharge || mode == Jump) want = norm(G.sys[goal].at - G.sys[sys].at, want); else if (dest.kind && !hand) want = heading(origin);
+    if (mode == JumpCharge || mode == Jump) want = norm(G.sys[goal].at - G.sys[sys].at, want); else if (dest.kind && !hand) want = heading(origin + (whole() ? s->pos : V3{}));
     else if (mode == Charge && !hand && s) { int b; altitude(origin, b); if (b >= 0) { const Body& B = here().bodies[b]; V3 r = origin - B.pos, u = norm(r), f = want - u * dot(want, u); if (len(r) < B.r * 9 + B.stop) want = len(f) > .05 ? norm(f) : anyPerp(u); } }      // off round the planet: level with the horizon first
     for (int c : party) if (Ship* m = w.find(c); m && m->alive) {
         w.recall(*m); m->busy = true; m->in.throttle = 0; m->in.match = m->in.gun = false; if (m != s || mode != Cruise) m->in.brake = false;
@@ -178,6 +178,7 @@ void Voyage::fly(double dt) {
             hand = true; dest = {}; V3 r = helmRate(m->in, m->bow(), rot(m->q, V3{0, -1, 0})); double a = len(r);
             if (a > 1e-9) m->q = normq(axisAngle(r * (1 / a), a * TURN / m->spec().slip * dt) * m->q); want = m->bow();
         } else m->q = normq(swing(m->bow(), want, TURN / m->spec().slip * dt) * m->q);
+        if (double a = lean(m->q), k = m->in.roll ? m->in.roll * TURN * 2 : m->in.tilt ? 0 : std::clamp(a / 1.2, -TURN, TURN); k) m->q = normq(axisAngle(m->bow(), k / m->spec().slip * dt) * m->q);      // turning the bow alone would leave her on her back for good
         m->w = {}; m->in.aim = m->lastAim = m->bow(); if (!m->in.up && !m->in.right) m->in.manual = false;
     }
     if (mode == Charge || mode == JumpCharge) {
@@ -191,7 +192,8 @@ void Voyage::fly(double dt) {
         }
         return;
     }
-    for (int c : party) if (Ship* m = w.find(c)) m->vel = s ? s->vel : V3{};
+    for (int c : party) if (Ship* m = w.find(c)) m->vel = {};                      // the drive carries her: what the engines gave her before would take her away from where we steer
+    if (mode == Cruise && s && len(s->pos) > 1 && whole() && !foes(1e6)) centre(s->pos);      // and what we steer is the ship, not the place she left
     if (mode == Jump) {
         t += dt; if (t < full) return;
         Toll cost = toll(G.ly(sys, goal), level); V3 back = norm(G.sys[sys].at - G.sys[goal].at); sys = goal; goal = -1; done.assign(here().sites.size(), 0); wrecks.clear(); friendId = fight = -1; dest = {};
@@ -354,6 +356,10 @@ void Voyage::bots() {                                                           
     if (chase > 0 && mode == Free && (chaseT -= DT) <= 0) { int n = chase; chase = 0; notes.push_back({ripple ? "ripple" : "chase", n}); ripple = false; Ship* m = leader(); raiders(n, 6e4, m ? -m->bow() : V3{1, 0, 0}); }
     if (chase > 0 && mode == Cruise && t++ > 70 * 60) chase = 0;                     // outran them
     bool now = foes(1e6) > 0; if (now) calm = 0; else calm += DT;
+    if (mode == Free && w.tick % 10 == 0 && !now && !battle && !task && harbour() < 0 && w.slugs.empty() && w.missiles.empty() && w.crafts.empty()) {      // flown to a harbour on the engines alone: the place comes along, or nobody there would hear us
+        Ship* m = nullptr; bool near = true; for (int c : crew) if (Ship* q = w.find(c); q && q->alive) { if (!m) m = q; near &= !q->dk && len(q->pos - m->pos) < DOCK; }      // and nobody is left behind
+        if (m && near) for (auto& n : here().sites) if (n.kind == Site::Harbour && len(n.pos - origin - m->pos) < DOCK * .9) { centre(m->pos); settle(); break; }
+    }
     for (auto& q : w.ships) if (q->dummy && q->alive && q->hull.left() < .97) { w.kill(*q, crew.empty() ? -1 : crew[0], true); break; }      // the practice target is filled with old charges: a minute of gunnery is lesson enough
     if (wasFoes && !now && calm > 1.5) {
         wasFoes = false; int got = fight >= 0 && fight < int(done.size()) ? (here().sites[fight].kind == Site::Den ? 4 : here().sites[fight].kind == Site::Distress ? 3 : 1) : 1; Ship* fr = w.find(friendId);

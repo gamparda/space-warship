@@ -16,6 +16,7 @@ func setup(m: Node3D, h: Control) -> void:
 		_pick(P, "안티에일리어싱", "aa", [[0, "자동"], [1, "끔"], [2, "약하게"], [3, "보통"], [4, "강하게"]], _draw_); _slide(P, "선명하게, 함선 안", "sharp", 0., 1., .05, _part, Opt.sharpen)
 		_switch(P, "전체 화면", "full", Opt.window, "F11로도 바꿉니다"); _switch(P, "수직 동기화", "vsync", Opt.window); _pick(P, "프레임 제한", "cap", [[0, "없음"], [60, "60"], [120, "120"], [144, "144"]], _draw_)
 	var sp := _box("프레임 표시"); sp.button_pressed = Gfx.show_speed; P.add_child(sp); sp.toggled.connect(func(on): Gfx.speedo(on); Gfx.apply(main))
+	if not Gfx.touch: _switch(P, "비행 상세 기록", "log", func(): main.net.log_(), "배의 움직임과 자동조종의 판단을 파일로 남깁니다. 혼자 하는 게임에서만 됩니다.\n저장 폴더의 log 폴더. 최근 10개만 남습니다")
 	P = tabs["소리"]; for q in [["전체", "vol"], ["효과음", "fx"], ["함선 안 소음", "hum"]]: _slide(P, q[0], q[1], 0., 1., .05, _part, Opt.sound)
 	var low := HBoxContainer.new(); low.add_theme_constant_override("separation", 6); all.add_child(low)
 	for q in [["처음 값으로", _reset], ["닫기", close]]: var b := Button.new(); b.text = q[0]; b.focus_mode = FOCUS_NONE; b.size_flags_horizontal = SIZE_EXPAND_FILL; low.add_child(b); b.pressed.connect(q[1])

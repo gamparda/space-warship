@@ -16,6 +16,8 @@ struct Input {
     bool hold = true;           // steer towards aim
     double up = 0, right = 0;   // hand on the helm, -1..1; takes over from every autopilot, and the ship holds where it stops
     bool manual = false;
+    double roll = 0;            // about the bow, -1..1, right side down is plus
+    bool tilt = false;          // the captain wants her as she lies; without it she comes level by herself
     V3 eye, head;               // how the captain looks at the ship: ahead and up. The helm turns the bow across that picture; without it, about the galactic plane
     bool brake = false;         // retro thrust until we stand still in this place; any order to the engines ends it
     bool match = false;         // autopilot: cancel velocity relative to the target (flip and burn)
@@ -28,6 +30,7 @@ struct Input {
     bool field = false, inertia = false, nano = false, oracle = false, jam = false, eject = false, torpedo = false;     // the last two are one-off orders     // end-tier systems
 };
 
+double lean(const Q4& q);                           // rad to roll until she stands upright
 V3 helmRate(const Input& in, V3 bow, V3 side);      // turn axis times share of the full rate, world; side: what counts as right when the bow points straight up
 
 struct Track {                  // what one ship knows about another

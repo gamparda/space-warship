@@ -15,7 +15,7 @@ struct Note { std::string k; int v = 0; int ship = -1; };                       
 class Voyage {
 public:
     enum Mode { Free, Charge, Cruise, JumpCharge, Jump };
-    static constexpr double CHARGE = 10, JUMP_CHARGE = 20, DOCK = 1.2e5, WORK = 4e4;
+    static constexpr double CHARGE = 10, JUMP_CHARGE = 20, DOCK = 1.2e5, CALL = 6e4, WORK = 4e4;
     // Folding space: any distance, at a strength of 1..5. The harder the fold the shorter the way, and the more it costs when space lets go again
     struct Toll { double time, dark, heat, tear, miss, wake; };                 // s on the way, s without power, heat, share of the hull, times the usual distance off, how likely hunters feel it
     static Toll toll(double ly, int level);
@@ -26,6 +26,7 @@ public:
     // orders. The ship that gives them flies; everyone in `crew` that is still here when the drive starts goes along
     std::vector<int> fleet() const;                                            // the captains' ships and those that go along with them
     void along(int ship);                                                       // this one is of the party, with its escort
+    int call(const Ship& s) const { int h = harbour(); return h < 0 || (!s.dk && len(here().sites[h].pos - origin - s.pos) > CALL) ? -1 : h; }      // the harbour that answers this ship
     bool whole() const;                                                         // nobody stays behind
     std::string cruise(int ship, bool on);                                       // empty, or why not
     std::string jump(int ship, int system, int level = 2);

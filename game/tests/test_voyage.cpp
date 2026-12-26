@@ -42,6 +42,17 @@ int main() {
     { std::map<int, int> n; for (auto& s : g.sys) n[s.cat]++; CHECK(n[1] > 40 && n[2] > 20 && n[3] > 25 && n[4] > 12 && n[5] > 12 && n[6] > 40, "%d holes, %d pulsars, %d nebulae, %d clusters, %d galaxies, %d quasars", n[1], n[2], n[3], n[4], n[5], n[6]); }
 
     puts("trips from Earth"); int E = body(0, "지구"); V3 home = g.sys[0].sites[0].pos + V3{2e4, 0, 0};
+    { Trip t = at(0, g.sys[0].sites[0].pos + V3{4e5, 0, 0}); Voyage& v = *t.v; Ship* s = v.w.find(t.me); s->vel = {-5200, 0, 0}; CHECK(v.harbour() < 0 && v.berth(t.me, false) == "nowhere", "too far off to call");      // no drive, only what the engines gave her
+      int n = 0; for (; n < 60 * 90 && v.harbour() < 0; n++) v.step();
+      s = v.w.find(t.me); double d = len(v.origin + s->pos - g.sys[0].sites[0].pos); CHECK(v.harbour() == 0 && d > 5e4, "flown there by hand: heard after %.0f s, %.0f km off", n * DT, d / 1000); CHECK(v.berth(t.me, false).empty());
+      for (n = 0; n < 60 * 400 && !v.moored(t.me); n++) v.step(); CHECK(v.moored(t.me), "and made fast %.0f s later", n * DT); }
+    for (double D : {5.44e5, 1.697e6}) for (int ag : {0, 4}) {                      // as a captain's screens showed it: hundreds of km off, 9 and 15 km/s, mostly sideways, and the pilot never got her back
+      Trip t = at(0, g.sys[0].sites[0].pos + V3{2e4, 0, 0}, 5); Voyage& v = *t.v; v.berth(t.me, false); for (int i = 0; i < 60; i++) v.step();
+      Ship* s = v.w.find(t.me); V3 out = norm({-.6, .3, .74}), lat = norm(cross(out, {.2, 1, .1})); s->pos = v.here().sites[0].pos - v.origin + out * D; s->vel = (out * .4 + lat * .9165) * (D > 1e6 ? 15140 : 8680); s->dk->again = ag;
+      int n = 0; for (; n < 60 * 500 && !v.moored(t.me); n++) v.step(); CHECK(v.moored(t.me), "%.0f km off, %d ways tried before: fast after %.0f s", D / 1000, ag, n * DT); }
+    { Trip t = at(0, g.sys[0].sites[0].pos + V3{9e6, 0, 0}); Voyage& v = *t.v; v.w.find(t.me)->vel = {0, 4000, 0}; double T = go(v, t.me, {'n', 0}); Ship* s = v.w.find(t.me); double d = len(v.origin + s->pos - g.sys[0].sites[0].pos);
+      CHECK(T > 0 && d < 2e4 && len(s->vel) < 50, "under way with 4 km/s to the side: she herself arrives, %.1f km off, %.0f m/s", d / 1000, len(s->vel)); CHECK(v.call(*s) == 0); s->pos += V3{0, 7e4, 0}; CHECK(v.call(*s) < 0, "nobody answers from 70 km");
+      s->vel = {0, 3000, 0}; double U = go(v, t.me, {'n', 0}); d = len(v.origin + v.w.find(t.me)->pos - g.sys[0].sites[0].pos); CHECK(U > 0 && d < 2e4, "and from there the drive brings her back, %.1f km off", d / 1000); }
     std::map<std::string, std::array<double, 2>> plan{{"달", {25, 85}}, {"화성", {60, 120}}, {"목성", {60, 125}}, {"토성", {60, 125}}, {"해왕성", {60, 140}}, {"수성", {60, 125}}, {"포보스", {60, 130}}};
     { std::vector<std::pair<std::string, std::future<double>>> f; for (auto& [n, r] : plan) f.push_back({n, std::async(std::launch::async, [n = n, home] { Trip t = at(0, home, n == "토성"); return go(*t.v, t.me, {'p', body(0, n)}); })}); for (auto& [n, q] : f) { double T = q.get(); auto r = plan[n]; CHECK(T >= r[0] && T <= r[1], "%s %.0f s", n.c_str(), T); } }
     { Trip t = at(0, home); double a = go(*t.v, t.me, {'p', body(0, "달")}), b = go(*t.v, t.me, {'p', E}), c = go(*t.v, t.me, {'n', 0}), d = go(*t.v, t.me, {'n', 1}); CHECK(a > 0 && b > 0 && c > 0 && d > 0, "there %.0f, back %.0f, harbour %.0f, Mars harbour %.0f", a, b, c, d); CHECK(t.v->harbour() == 1); }

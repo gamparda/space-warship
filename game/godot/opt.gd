@@ -1,7 +1,7 @@
 class_name Opt extends RefCounted
 ## What the player may set besides the picture level (Gfx). Kept in the same file; tests neither read nor write it.
 const FIRE := [["enter", "Enter", KEY_ENTER], ["back", "` (1 왼쪽)", KEY_QUOTELEFT], ["nine", "9", KEY_9], ["space", "Space", KEY_SPACE]]
-const START := {look_in = 1., look_out = 1., invert = false, hold = true, fire = "enter", fov = 68., scale = 0., aa = 0, sharp = .35, full = false, vsync = true, cap = 0, vol = 1., fx = 1., hum = 1.}
+const START := {look_in = 1., look_out = 1., invert = false, hold = true, fire = "enter", fov = 68., scale = 0., aa = 0, sharp = .35, full = false, vsync = true, cap = 0, vol = 1., fx = 1., hum = 1., log = false}
 static var v := START.duplicate(); static var pic: ShaderMaterial; static var sheet: ShaderMaterial
 
 static func quiet() -> bool: return OS.get_cmdline_user_args().size() > 0

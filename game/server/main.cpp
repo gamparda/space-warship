@@ -23,6 +23,8 @@
 #include "task.h"
 #include "staff.h"
 #include "almanac.h"
+#include <ctime>
+#include "flight_log.h"
 
 using Clock = std::chrono::steady_clock;
 static volatile std::sig_atomic_t stopping = 0;
@@ -53,6 +55,7 @@ struct Player { Conn c; bool in = false, shown = false; std::string from; Clock:
     Almanac alm; Watch watch; std::array<int, RUINS> ruins{}; int ruin = -1, foldFrom = -1, foldHard = 2; double almT = 0, ruinT = 0; };      // what has been seen; ruins: what was found in each, a bit for each thing; ruin: the one the captain is in      // duty: what the captain has set out to do in the war, on: it has begun; wreck: a ship of his that lies out there      // own: the other hulls, by kind      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
 
 struct Server {
+    FlightLog flog;
     World w; World* cur = &w; std::unique_ptr<Galaxy> galaxy; std::vector<std::unique_ptr<Voyage>> voyages; std::string saves, pass; int serial = 0; std::vector<std::shared_ptr<const Design>> designs; std::vector<std::string> designMsg; std::string web; int foe = 0; double fate = 1; bool solo = false; Refit refit; BigRefit big; Ups ups, common;
     static constexpr int REFIT = 4;                                              // classes: 0 cruiser as delivered, 1 titan, 2 destroyer, 3 sniper, then 4 + refit code
     static constexpr int BIG = REFIT + Refit::COUNT, ALL = BIG + BigRefit::COUNT, KINDS = 30, PRIZE = 28, MOST = ALL + KINDS - 4;    // and the refits of the 8 km ship after those
@@ -388,7 +391,7 @@ struct Server {
         }
         if (op == "drop") { Mission m; if (!(in >> m.kind >> m.sys >> m.at)) return true; bool old = !(in >> m.who >> m.alt); if (old) m.who = m.alt = 0; if (std::erase_if(p.jobs, [&](auto& o) { return o.same(m) || (old && o.kind == m.kind && o.sys == m.sys && o.at == m.at); })) { if (m.kind == Mission::Siege && v.besieged == 1) v.besieged = 0, v.waves = 0; duties(p); if (int h = v.harbour(); h >= 0) board(p, h); keep(p); } return true; }
         if (op == "save") { keep(p); return true; }                            // the window is about to close
-        if (op == "dock") { int h = v.harbour(); if (h < 0) return no("nowhere"); if (v.foes()) return no("foes"); if (s.busy) return no("busy"); int now = 0; in >> now; return no(v.berth(p.ship, now != 0)); }      // the pilot brings us in; 1: skip the way there
+        if (op == "dock") { int h = v.call(s); if (h < 0) return no("nowhere"); if (v.foes()) return no("foes"); if (s.busy) return no("busy"); int now = 0; in >> now; return no(v.berth(p.ship, now != 0)); }      // the pilot brings us in; 1: skip the way there
         if (op == "undock") { int now = 0; in >> now; v.unberth(p.ship, now != 0); return true; }          // 1: skip the way out
         if (op == "dkhand") { if (in >> i; s.dk) s.dk->take(s, i != 0); return true; }
         if (op == "dkpush") { double x, y, z; if (in >> x >> y >> z >> i && finite(V3{x, y, z}) && s.dk) { auto c = [](double q) { return std::clamp(q, -1., 1.); }; s.dk->push = {c(x), c(y), c(z)}; s.dk->stop = i != 0; } return true; }
@@ -417,13 +420,14 @@ struct Server {
     std::string talks(const Voyage& v) const { return v.asked ? fmt(",\"tl\":[%d,%.0f]", v.asked, v.talkT) : ""; }
     std::string nav(const Player& p, const Voyage& v, const Ship& s) const {
         int b, hk = v.hulk(s.id); Dest d = v.mode == Voyage::Free || std::find(v.party.begin(), v.party.end(), s.id) == v.party.end() ? p.dest : v.dest; double alt = v.altitude(v.origin + s.pos, b); std::string j = fmt(",\"nav\":{\"z\":%llu,\"sy\":%d,\"o\":[%.2f,%.2f,%.2f],\"dv\":[%.1f,%.1f,%.1f],\"md\":%d,\"mt\":%.2f,\"mf\":%.2f,\"sp\":%.0f,\"d\":\"%c\",\"di\":%d,\"gl\":%d", (unsigned long long)(reinterpret_cast<uintptr_t>(&v) >> 4 & 0xffffffff), v.sys, v.origin.x, v.origin.y, v.origin.z, v.drift.x, v.drift.y, v.drift.z, int(v.mode), v.t, v.full, v.speed, d.kind ? d.kind : '-', d.i, v.goal);
-        return j + fmt(",\"ld\":%d,\"ge\":%.2f,\"alt\":%.0f,\"b\":%d,\"pin\":%d,\"hb\":%d,\"foe\":%d,\"pa\":%d,\"job\":%d,\"jt\":%.1f,\"cr\":%d,\"fo\":%d,\"hk\":%d,\"hn\":%d", int(v.lead == s.id), v.gear, alt, b, int((v.mode == Voyage::Charge || v.mode == Voyage::JumpCharge) && v.pinned()), v.harbour(), v.foes(), s.parts, v.job, v.jobT, int(v.crew.size()), v.level, hk >= 0 ? const_cast<World&>(v.w).find(hk)->alias : -1, hk >= 0 ? v.finds(hk) : 0) + ruinNav(p, v, s) + wing(p, v) + talks(v) + pier(v, s) + "}";
+        return j + fmt(",\"ld\":%d,\"ge\":%.2f,\"alt\":%.0f,\"b\":%d,\"pin\":%d,\"hb\":%d,\"foe\":%d,\"pa\":%d,\"job\":%d,\"jt\":%.1f,\"cr\":%d,\"fo\":%d,\"hk\":%d,\"hn\":%d", int(v.lead == s.id), v.gear, alt, b, int((v.mode == Voyage::Charge || v.mode == Voyage::JumpCharge) && v.pinned()), v.call(s), v.foes(), s.parts, v.job, v.jobT, int(v.crew.size()), v.level, hk >= 0 ? const_cast<World&>(v.w).find(hk)->alias : -1, hk >= 0 ? v.finds(hk) : 0) + ruinNav(p, v, s) + wing(p, v) + talks(v) + pier(v, s) + "}";
     }
     void sail(int n) {                                                           // one step of every place somebody is in
         for (size_t k = 0; k < voyages.size(); k++) {
             Voyage& v = *voyages[k]; v.step(); sendEvents(v.w);
             for (auto& p : ps) if (p->v == &v) { missions(*p); warStep(*p); almStep(*p); watchMates(*p); if (p->aboard >= 0 && !v.within(p->ship, p->aboard)) { p->aboard = -1; p->c.text("{\"t\":\"n\",\"k\":\"thrown\",\"v\":0}"); } }
             for (auto& e : std::vector<Note>(v.notes)) if (e.k == "dkhard") for (auto& p : ps) if (p->v == &v && p->ship == e.ship) made(*p, v);
+            if (flog.on()) { flog.t = n * DT; for (auto& e : v.notes) flog.line(flog.head('n', e.ship) + " " + e.k + " " + std::to_string(e.v)); for (auto& p : ps) if (p->v == &v) if (Ship* s = v.w.find(p->ship)) flog.ship(v, *s, p->dest, n % (s->dk ? 12 : 30) == 0); }
             for (auto& e : v.notes) {
                 if (e.k == "hand" || e.k == "arrive") for (auto& p : ps) if (p->v == &v) p->dest = {};
                 if (e.k == "arrive") for (auto& p : ps) if (p->v == &v) { p->been.insert(v.sys); for (int x : p->done) if (x / 100 == v.sys && x % 100 < int(v.done.size())) v.done[x % 100] = 1; }
@@ -621,6 +625,8 @@ struct Server {
             if (c >= 0) { bool had = designs[c] != nullptr; if (c >= BIG) bigClass(c - BIG); else refitClass(c - REFIT); p.c.text(designMsg[c]); if (!had) { designs[c].reset(); designMsg[c].clear(); } }       // only looked at: do not keep it
             return;                                                              // they hang up when they have it all: closing from here cut long answers short
         }
+        if (op == "log") { int i = 0; in >> i; if (solo && !saves.empty()) { if (i) flog.start(saves + "/log"); else flog.stop(); } return; }      // only for the one whose computer this is
+        flog.order(p.ship, op, m);
         if (op == "join" && p.ship < 0) {
             std::string n; std::getline(in, n); if (!n.empty()) n.erase(0, 1);
             p.name = clean(n); if (p.travel) { embark(p); return; }
@@ -639,6 +645,7 @@ struct Server {
             if (op == "target") s->xoPick = -1;
         }
         if (op == "aim" && in >> a >> b >> c) { V3 v{a, b, c}; if (finite(v) && len(v) > 1e-6 && len(v) < 1e6) { s->in.aim = norm(v); s->in.match = s->in.gun = s->in.manual = false; } }
+        else if (op == "roll" && in >> a >> i && std::isfinite(a)) { s->in.roll = std::clamp(a, -1., 1.); if (i) s->in.tilt = false; else if (a != 0) s->in.tilt = true; else if (std::abs(lean(s->q)) < .2) s->in.tilt = false; }      // let go near enough to upright: the rest of the way by herself
         else if (op == "turn" && in >> a >> b && std::isfinite(a) && std::isfinite(b)) { s->in.up = std::clamp(a, -1., 1.); s->in.right = std::clamp(b, -1., 1.); V3 f, u; if (in >> f.x >> f.y >> f.z >> u.x >> u.y >> u.z && finite(f) && finite(u) && len(f) > .5 && len(f) < 2 && len(cross(norm(f), u)) > .05 && len(u) < 2) s->in.eye = f, s->in.head = u; else if (a != 0 || b != 0) s->in.eye = {}; if (a != 0 || b != 0) { s->in.manual = true; s->in.gun = s->in.match = false; } }
         else if (op == "thr" && in >> a && std::isfinite(a)) { s->in.throttle = std::clamp(a, 0., 1.); s->in.match = false; if (a > 0) s->in.brake = false; }
         else if (op == "brake" && in >> i) { s->in.brake = i != 0; if (i) { s->in.throttle = 0; s->in.match = false; } }

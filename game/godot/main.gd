@@ -296,8 +296,13 @@ func near_dist() -> float: return 150 * U * (.35 if U > 4 else 1.)
 func turn_view(d: Vector2) -> void: d *= .004 * Opt.v.look_out; yaw -= d.x; pitch = clampf(pitch - d.y * (-1. if Opt.v.invert else 1.), -1.5, 1.5)
 func quit_battle() -> void: net.quit_server(); get_tree().reload_current_scene()
 func key(k: int) -> bool: return not menu_open() and Input.is_physical_key_pressed(k)
-var helm_t := 0.; var helm_eye := Vector3.ZERO; var helm_head := Vector3.UP
+var rolled := 0; var helm_t := 0.; var helm_eye := Vector3.ZERO; var helm_head := Vector3.UP
+func _roll(m: Dictionary) -> void:                    ## Q and E roll the ship, both at once set her level; in the bridge E is for standing up
+	var q := 0; if m.alive and not inside.on and not hud.nav.typing() and not hud.docking.by_hand(): var l: bool = key(KEY_Q) or hud.tui != null and hud.tui._held("rolll") > 0; var r: bool = key(KEY_E) or hud.tui != null and hud.tui._held("rollr") > 0; q = 2 if l and r else int(r) - int(l)
+	if q == rolled: return
+	rolled = q; net.send("roll %d %d" % [q % 2, int(q == 2)])
 func _helm(dt: float, m: Dictionary) -> void:
+	_roll(m)
 	if hud.docking.steer(): return
 	## held keys: WASD turn the ship, Shift and Ctrl move the throttle, which stays where it is left
 	var h := Vector2(float(key(KEY_D)) - float(key(KEY_A)), float(key(KEY_W)) - float(key(KEY_S))) + pad if m.alive and (not inside.on or inside.seated) and not hud.nav.typing() else Vector2.ZERO
@@ -494,7 +499,7 @@ func _event(e: Dictionary) -> void:
 		"fault": if mine: say("%s   승무원 수리 1분 · Tab 직접 수리" % Decks.FAULT[e.n][1], bad); sfx.play("klaxon" if e.n == 3 else "down", -4)
 		"mended": if mine: say("%s: 수리 완료" % Decks.FAULT[e.n][1], good); sfx.play("lock", -8)
 		"burnt": if mine: say("탄약고 화재. 탄약 -15%", bad); sfx.play("boom", -2)
-		"fuse": say("보조 원자로 폭주! E로 떼어 내세요" if mine else "%s 보조 원자로 폭주" % who, c); if mine: sfx.play("klaxon", 3)
+		"fuse": say("보조 원자로 폭주! Backspace로 떼어 내세요" if mine else "%s 보조 원자로 폭주" % who, c); if mine: sfx.play("klaxon", 3)
 		"eject": say("%s 보조 원자로 투기" % who, good if mine else c); if v: var p := Net.g(v.D.mods[e.m].c); fx.sparks(v, p, Vector3.UP, 120, 90, 1.2, 1., Color(1, .7, .35), 40); if mine: sfx.play("groan")
 		"blast":
 			say("%s 보조 원자로 폭발" % who, c); sfx.play("boom", 5 if mine else -6); if mine: shake = 1.6
@@ -629,7 +634,7 @@ func _overlook(b: Vector3) -> void:                   ## off round a planet: loo
 
 func _thr() -> void: thr_sent = want; net.send("thr %.3f" % want)
 
-const KEYS := {KEY_T: "target", KEY_C: "look", KEY_Q: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_X: "full", KEY_Z: "brake", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_8: "dash", KEY_9: "wing", KEY_Y: "word", KEY_N: "torp", KEY_E: "eject", KEY_P: "xo", KEY_O: "photo", KEY_U: "chase"}
+const KEYS := {KEY_T: "target", KEY_C: "look", KEY_F1: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_X: "full", KEY_Z: "brake", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_8: "dash", KEY_9: "wing", KEY_Y: "word", KEY_N: "torp", KEY_BACKSPACE: "eject", KEY_P: "xo", KEY_O: "photo", KEY_U: "chase"}
 var spawned := -1.
 func _unhandled_input(e: InputEvent) -> void:
 	if started and hud.fleet.input(e): get_viewport().set_input_as_handled(); return

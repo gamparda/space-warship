@@ -194,8 +194,9 @@ func _process(dt: float) -> void:
 	if not main.started or main.st.is_empty(): card.visible = false; ring.visible = false; return
 	if hud.quests.rank != rank: rank = hud.quests.rank; if hud.yard.ours(): main.net.send("war look")          # another rank may open a campaign
 	tick += 1; if tick % 6 == 1 or now.is_empty(): now = _look() if on else {}
-	card.visible = now.size() > 0; ring.visible = card.visible; if not card.visible: return
-	var brief: bool = known.has(now.id) and not (now.id == "job" and hud.quests.visible); var s := hud.size; var wide := minf(330., s.x * .36) if not Gfx.touch else minf(340., s.x * .42)
+	var brief: bool = now.size() > 0 and known.has(now.id) and not (now.id == "job" and hud.quests.visible)
+	card.visible = now.size() > 0 and (not brief or now.has("call")); ring.visible = card.visible; if not card.visible: return          # what one knows already is worth a card only for its button
+	var s := hud.size; var wide := minf(330., s.x * .36) if not Gfx.touch else minf(340., s.x * .42)
 	if now.h + now.t != said: said = now.h + now.t; if fold <= 0. or not brief: main.sfx.play("click", -14., 1.5); fold = 1.
 	head.text = UiKit.words(now.h); text.text = UiKit.words(now.t); text.visible = not brief; head.add_theme_font_size_override("font_size", 15 if brief else 18); call_.visible = now.has("call"); call_.text = now.get("call", ""); skip.visible = not brief; hide_.visible = not brief; foot.visible = call_.visible or not brief
 	for l in [head, text]: l.custom_minimum_size.x = wide - 38.

@@ -172,6 +172,9 @@ void World::sense(Ship& s) {
 }
 
 // ------------------------------------------------------------------------- flight
+double lean(const Q4& q) {                                                      // how far she must roll to stand upright on the screen, rad; 0 with the bow straight up or down, where there is no upright
+    V3 b = rot(q, {1, 0, 0}), u = rot(q, {0, 0, 1}), z = V3{0, 0, 1} - b * b.z; return len(z) < .2 ? 0 : std::atan2(dot(cross(u, z), b), dot(u, z));
+}
 V3 helmRate(const Input& in, V3 b, V3 side) {
     V3 z{0, 0, 1};
     if (len(in.eye) < .5) { V3 r = cross(b, z); bool ok = len(r) > .05; return (ok ? norm(r) : side) * in.up + (ok ? z : norm(cross(side, b))) * -in.right; }
@@ -264,6 +267,11 @@ void World::fly(Ship& s) {
     if (helm) {                                                                  // too much for the thrusters: turn slower, not somewhere else (each axis has its own limit, and the ship may be rolled)
         V3 rest = gyro - Teng; double k = 1; for (int i = 0; i < 3; i++) if (std::abs(ask[i]) > 1e-9) k = std::min(k, ((ask[i] > 0 ? cap[i] : -cap[i]) - rest[i]) / ask[i]);
         T = ask * std::max(k, .1 * std::min(1., len(cap) / (len(ask) + 1e-9))) + rest;
+    }
+    if (able && s.blackout <= 0 && !brake && !s.busy && (s.in.roll || (!s.bot && !s.in.tilt))) {      // the roll has its own share of the thrusters and never slows the turn
+        double ix = h.inertia.m[0][0], own = cap.x / boost, al = .6 * own / ix, most = std::min(.9, std::sqrt(1.2 * al)), a = lean(s.q);
+        double wr = s.in.roll ? s.in.roll * most : std::copysign(std::min({std::sqrt(2 * al * std::abs(a)), std::abs(a) / 1.5, most}), a);
+        T.x = std::clamp(ix * (wr - s.w.x) * 2.5 + gyro.x - Teng.x, -own, own);
     }
     for (int k = 0; k < 3; k++) T[k] = std::clamp(T[k], -cap[k], cap[k]);
     if (flywheel || brake) {                                                     // whatever the thrusters could not have done is borrowed

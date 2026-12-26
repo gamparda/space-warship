@@ -53,6 +53,7 @@ static func _may_run(exe: String) -> void:              ## some unpackers on Lin
 	if OS.has_feature("windows") or not FileAccess.file_exists(exe): return
 	var m := FileAccess.get_unix_permissions(exe); if not m & FileAccess.UNIX_EXECUTE_OWNER: FileAccess.set_unix_permissions(exe, m | FileAccess.UNIX_EXECUTE_OWNER)
 static func root_dir() -> String: return OS.get_environment("SHIP_ROOT") if OS.get_environment("SHIP_ROOT") else OS.get_executable_path().get_base_dir().path_join("server") if OS.has_feature("template") else ProjectSettings.globalize_path("res://").path_join("..").simplify_path()
+func log_() -> void: send("log %d" % int(Opt.v.log))    ## a detailed record of the flight, written by our own server
 static func server_exe() -> String: return OS.get_environment("SHIP_SERVER") if OS.get_environment("SHIP_SERVER") else root_dir().path_join(("" if OS.has_feature("template") else "build/") + ("server.exe" if OS.has_feature("windows") else "server"))          # the DEBUG launcher picks its own build
 static var _refits := {}
 static func refit_design(opt: Array) -> Dictionary:      ## a refitted cruiser with its numbers, worked out by the combat server itself
@@ -169,7 +170,7 @@ func _take(m) -> void:
 		"design":
 			designs[int(m.c)] = m; ShipView.prepare(m)
 			if design.is_empty(): design = m                    # the first one is always our own
-		"hello": me = int(m.i)
+		"hello": me = int(m.i); if Opt.v.log or OS.get_environment("SHIP_LOG") == "1": send("log 1")
 		"n": note.emit(m.k, int(m.v))
 		"no":
 			if m.w == "pass": open = false; _on = false; ws.close(); lost.emit("서버 암호 불일치")

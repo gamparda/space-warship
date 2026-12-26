@@ -293,6 +293,14 @@ void Dock::step(Ship& s, World& w) {
                 bool open = true; const V3 halt = c + v * 6; for (int i = 0; i <= 30; i++) open &= fits(c + (halt - c) * (i / 30.), &q, std::min(100., edge(c, q) - 3)) && fits(halt + (to - halt) * (i / 30.), nullptr, 60);
                 if (open) { way.clear(); go(Line); leg = 0; burning = false; oddLine(s, c, v, q, face, plain); wantAt = to; break; }
             }
+            if (!haul.on && l > 30000) {                                         // far out only the long haul will do: the short ways below would swing past for ever
+                way.clear(); if (w.tick % 20 == 0 && plan(c, v, bow, to, Af, Ab, al)) again = 0;
+                if (!haul.on && len(v) > 300) {                                  // no way from here at this speed: stop first, then look again
+                    if (std::abs(dot(bow, v)) > .2 * len(v)) still = dot(bow, v) > 0 ? 3 : 2; if (Af > 2 * Ab) still = 2; else if (Ab > 2 * Af) still = 3;
+                    burnt = v * (-(still == 2 ? Af : Ab) / len(v)); V3 nose = norm(burnt) * (still == 2 ? 1. : -1.), x = cross(bow, nose); const double sn = len(x), an = std::atan2(sn, dot(bow, nose));
+                    face = an > 1e-6 ? normq(axisAngle(sn > 1e-9 ? x : rot(q, {0, 0, 1}), an) * q) : q; vw = an < (rig->big ? .45 : 1.05) ? v + burnt * (1 / 1.5) : v; break;
+                }
+            }
             if (!haul.on && way.empty() && l > 14000 && again < 3 && plan(c, v, bow, to, Af, Ab, al)) {
                 again = 0; { const double T = left + (rig->big ? 0 : 15); chart(c, v, q, to, A, al, weak); double all = safe / 110; for (auto& g : way) all += g.T; if (all < T) haul.on = false, again = 1; else way.clear(); }      // near by, or turning slowly, one gentle burn may be there sooner
             }
