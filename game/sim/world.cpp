@@ -122,9 +122,9 @@ void World::sense(Ship& s) {
             t.unseen = 0; t.rangeQ = 1; t.sol = .5; t.partQ = t.sigma = 0; t.err = t.errV = {}; t.level = s.alive && o.real() ? 3 : 0; t.pos = o.pos; t.vel = o.vel; t.bearing = rel * (1 / dist); t.estA = o.acc; continue;
         }
         double sig = o.spec().sig * (o.alive ? 1 + 24 * std::max(o.throttle, o.retro) + 4 * o.h() : .3) * (o.purgeT > 0 ? 6 : 1);                       // engine plume is a beacon
-        bool radar = radarOn && dist < RADAR_R * eff * s.spec().radar_k;
-        bool ir = eff > 0 && dist < IR_R * std::sqrt(sig) * s.spec().radar_k;
-        bool esm = eff > 0 && o.alive && o.in.radar && o.blackout <= 0 && o.hull.efficiency(Mod::Sensor) > 0 && dist < ESM_R;
+        bool radar = radarOn && dist < RADAR_R * eff * s.spec().radar_k * fog;
+        bool ir = eff > 0 && dist < IR_R * std::sqrt(sig * fog) * s.spec().radar_k;
+        bool esm = eff > 0 && o.alive && o.in.radar && o.blackout <= 0 && o.hull.efficiency(Mod::Sensor) > 0 && dist < ESM_R * fog;
         bool noise = o.in.jam && o.real();                                       // a jammer tells everybody where it is, and nobody what it is doing
         double jam = noise && dist < o.spec().jam_r && dist > .16 * o.spec().jam_r ? o.hull.efficiency(Mod::Jammer) : 0; for (auto* q : veils) if (q != &o && q->team == o.team && len(q->pos - o.pos) < q->spec().veil && dist > .16 * q->spec().veil) jam = std::max(jam, q->hull.efficiency(Mod::Jammer)); if (jam > 0 && s.in.oracle) jam *= .4;
         esm |= noise && eff > 0;
@@ -281,6 +281,7 @@ void World::fly(Ship& s) {
     if (s.alive && s.in.gun && !s.busy && D.spec.swerve > 0 && s.blackout <= 0 && !s.hot) if (auto it = s.tracks.find(s.in.target); it != s.tracks.end() && it->second.level >= 2) {      // side nozzles, for the last stretch
         V3 k; collision(s, it->second, &k); double m = len(k), most = D.spec.swerve * h.efficiency(Mod::Rcs); if (m > 1) { double g = std::min(m, most); s.acc += k * (g / m); s.heat += D.spec.eng_heat * .5 * (g / D.spec.swerve) * DT; }
     }
+    if (pull.mu > 0) s.vel += fall(s.pos) * DT;
     s.vel += s.acc * DT;
     c0 += s.vel * DT;
     double wl = len(s.w);
@@ -379,7 +380,7 @@ void World::gunnery(Ship& s) {
 // -------------------------------------------------------- projectiles and damage
 void World::moveSlugs(const std::vector<std::pair<V3, Q4>>& before) {
     std::erase_if(slugs, [&](Slug& g) {
-        bend(g);
+        bend(g); if (pull.mu > 0) g.vel += fall(g.pos) * DT;
         V3 p0 = g.pos; g.pos += g.vel * DT; g.age += DT;
         int best = -1; double bt = 2;
         for (size_t i = 0; i < ships.size(); i++) {
@@ -545,6 +546,38 @@ void World::leash(Ship& s) {                                                    
     s.in.match = s.in.gun = s.in.brake = false; s.in.aim = norm(dv); s.in.throttle = dot(s.bow(), s.in.aim) > .9 ? 1 : 0;
 }
 
+// ---------------------------------------------------------------------- a ship in a squad
+int World::marked(const Ship& s) const {                                       // the squad's mark, or whoever is near enough to be shot at meanwhile
+    auto sees = [&](int i) { auto t = s.tracks.find(i); return t != s.tracks.end() && t->second.level >= 1 && !t->second.fake ? &t->second : nullptr; };
+    const Ship *now = nullptr, *mark = nullptr; for (auto& o : ships) { if (o->id == s.in.target && o->alive) now = o.get(); if (o->id == s.sPrey && o->alive) mark = o.get(); }
+    if (now && now->phantomOf >= 0 && now->phantomOf == s.sPrey && sees(now->id)) return now->id;          // it cannot tell it from the real one
+    if (mark && sees(mark->id) && len(mark->pos - s.pos) < 1.4e5) return mark->id;
+    double best = 7e4; int id = -1;
+    for (auto& o : ships) if (o->alive && o->team && o->team != s.team && !o->truce && sees(o->id)) { double d = len(o->pos - s.pos) * (o->id == s.in.target ? .7 : 1); if (d < best) best = d, id = o->id; }
+    return id >= 0 || !mark || !sees(mark->id) ? id : mark->id;
+}
+void World::keep(Ship& s) {                                                     // to its place in the squad, and there it weaves
+    s.in.match = s.in.gun = s.in.brake = s.in.manual = false; double a = std::max(.5, s.thrustMax() / s.hull.mass);
+    V3 d = s.sAt - s.pos, want; double far = len(d); if (far > 400) want = d * (std::min({std::sqrt(.7 * a * far), far * .07, 1300.}) / far);
+    if (s.in.target >= 0) { if (!s.big() && (tick + s.id * 97) % 600 == 0) { V3 r = rng.gauss3(); s.botJink = norm(r); } want += s.botJink * std::min(120., 5 * a); }
+    for (auto& o : ships) if (o->id != s.id && o->real() && o->alive) { V3 q = s.pos - o->pos; double r = len(q), R = (s.spec().radius + o->spec().radius) * 2 + 500; if (r < R && r > 1) want += q * (150 * (1 - r / R) / r); }
+    if (pull.mu > 0) {                                                           // never through the middle: round it, and hold against the pull
+        V3 q = s.pos - pull.at; double r = std::max(1., len(q)), R = 5e4; V3 out = q * (1 / r); if (r < R * 1.4) { double in = -dot(want, out); if (in > 0) { V3 side = d - out * dot(d, out); want += out * in + norm(side, cross(out, V3{0, 0, 1})) * std::min(in, 500.); } }
+        if (r < R) want += out * (900 * (1 - r / R) + 120); want += fall(s.pos) * -6;
+    }
+    V3 dv = want - s.vel; double need = len(dv), slack = 25;
+    if (need < slack) { auto t = s.tracks.find(s.in.target); if (t != s.tracks.end() && t->second.level >= 1) s.in.aim = t->second.bearing; s.in.throttle = 0; return; }
+    s.in.aim = norm(dv); s.in.throttle = dot(s.bow(), s.in.aim) > .9 ? std::clamp(need / (a * 2), .05, 1.) : 0;
+}
+void World::drill(Ship& s, const Track& t) {                                    // the special ones fight as they always do, but only near their squad
+    int role = s.spec().role > 0 ? int(s.spec().role) : 0; double d = t.level >= 2 ? len(t.pos - s.pos) : 1e9; bool go = s.sOrder == 0 || s.sOrder == 2;
+    if (t.level < 2) return keep(s);
+    if (role == 1) { if (go && d < 7e4) return raid(s, t); keep(s); if (d < 1.5e4 + 5e3 && s.tReload <= 0) fireTorpedoes(s.id); return; }
+    if (role == 4) return go && d < 5e4 ? charge(s, t) : keep(s);
+    if (role == 2) { snipe(s, t); if (!s.in.gun) keep(s); return; }
+    herd(s, t); keep(s);
+}
+
 // ---------------------------------------------------------------------- simple opponent
 void World::think(Ship& s) {
     if (!s.alive) return;
@@ -569,11 +602,14 @@ void World::think(Ship& s) {
         if (id < 0) return follow(s);
         if (near) { follow(s); s.in.target = id; const Track& t = s.tracks[id]; if (t.level >= 3 && t.sol > .7 && s.missiles > 0 && s.mReload <= 0) fireMissiles(s.id); return; }
     }
+    if (s.squad >= 0) id = marked(s);
     s.in.target = id;
+    if (id < 0 && s.squad >= 0) return keep(s);
     if (id < 0) { s.in.throttle = 0; s.in.match = false; return; }
     const Track& t = s.tracks[id];
     s.botCd = std::max(0., s.botCd - DT);
     if (s.spinalReq && s.spec().role == 2 && (id != s.botShot || t.level < 3)) { s.spinalReq = false; s.spool = 0; s.botCd = 14; }      // lost what it was aiming at: abort the charge
+    if (s.squad >= 0 && (t.level < 2 || s.spec().role)) return drill(s, t);
     if (t.level < 2) { s.in.aim = t.bearing; s.in.throttle = s.spec().role == 2 ? 0 : .3; return; }
     if (s.spec().role == 1) return raid(s, t);
     if (s.spec().role == 2) return snipe(s, t);
@@ -606,7 +642,7 @@ void World::think(Ship& s) {
         if (shot && s.gunErr >= 0 && s.gunErr < 12 / dist) fireSpinal(s.id);
         return;
     }
-    s.in.gun = false;
+    s.in.gun = false; if (s.squad >= 0) return keep(s);
     if (s.spec().threat < 1) {                                          // the small ones have to get close: their guns do nothing from afar. A burn spoils the aim of whoever shoots at us, but nobody burns for ever
         double hi = s.spec().best_hi, lo = s.spec().best_lo, closing = -dot(rel, dv) / std::max(1., dist), want = (dist - .5 * (lo + hi)) * .04; bool in = dist < 1.3 * hi;
         s.in.match = in && len(dv) > 900; s.in.aim = norm(to * (closing < want ? 1.5 : -.8) + s.botJink * (in ? 1. : .4));

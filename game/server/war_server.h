@@ -25,6 +25,7 @@ Battle::Plan planFor(const Player& p, int act, int place) {
     const int no = std::max(0, W.no), last = act == War::Last, n = std::min(16, 7 + no * 3 / 2 + (last ? 3 : 0)), late = std::min(20 - n, 2 + no / 2 + last);
     b.seed = r.next(); b.rule = W.no; b.heavy = no >= 2 ? 1 + last : last; b.manner = {0, W.foe, W.side};
     b.line[1] = lineOf(W.foe, n, b.heavy, r); b.line[2] = lineOf(W.side, n - 1 - int(p.mates.size()), b.heavy, r); b.reserve[1] = lineOf(W.foe, late, 0, r); b.reserve[2] = lineOf(W.side, late, 0, r);
+    if (W.aid > 0) for (int k : lineOf(2 + int(r.uni() * 2), 4, 0, r)) b.reserve[2].push_back(k);      // a squadron somebody lent us
     if (W.prep & 4) for (int k : lineOf(W.side, 2, 0, r)) b.reserve[2].push_back(k);
     if (act == War::Guard) b.reserve[1].clear();                                 // a raid, not their whole fleet
     b.size = double(b.line[1].size() + b.line[2].size()) / 20; return b;
@@ -36,16 +37,17 @@ void warTell(Player& p) {
     const War& W = p.war; std::string b = fmt("{\"t\":\"war\",\"no\":%d,\"can\":%d,\"side\":%d,\"foe\":%d,\"turn\":%d,\"cap\":%d,\"end\":%d,\"prep\":%d,\"P\":[", W.no, warNext(p), W.side, W.foe, W.turn, W.cap, W.end, W.prep), odds = "[", may = "[";
     for (size_t i = 0; i < W.at.size(); i++) {
         const auto& a = W.at[i]; std::string nx; for (int k : a.next) nx += (nx.empty() ? "" : ",") + std::to_string(k);
-        b += fmt("%s[%d,%d,%d,%d,%d,%d,[%s]]", i ? "," : "", a.sys, a.site, a.kind, a.owner, a.def, a.owner == 2 && !(W.prep & 1) && a.threat > 1 ? 0 : a.threat, nx.c_str());      // unscouted: only seen when they are at the door
+        b += fmt("%s[%d,%d,%d,%d,%d,%d,[%s]]", i ? "," : "", a.sys, a.site, a.kind, a.owner, a.def, a.owner == 2 && !warSees(W) && a.threat > 1 ? 0 : a.threat, nx.c_str());      // unscouted: only seen when they are at the door
         int m = 0; for (int k = 0; k < 6; k++) if (warCan(W, k, int(i))) m |= 1 << k;
         odds += fmt("%s%.2f", i ? "," : "", warOdds(W, int(i))); may += fmt("%s%d", i ? "," : "", m);
     }
     b += "],\"O\":["; for (size_t i = 0; i < W.ops.size(); i++) b += fmt("%s%d", i ? "," : "", W.ops[i]);
-    b += "],\"odds\":" + odds + "],\"may\":" + may + fmt("],\"J\":[%d,%d,%d,%d],\"mode\":%d,\"sq\":%d,\"pc\":[%d,%d,%d],\"leg\":{\"end\":[", p.duty.place, p.duty.act, p.duty.op, int(p.duty.on), int(hostOf(p) != &p), squadsOf(rankOf(p.merit)), prepCost(1, std::max(0, W.no)), prepCost(2, std::max(0, W.no)), prepCost(4, std::max(0, W.no)));
+    b += "],\"odds\":" + odds + "],\"may\":" + may + fmt("],\"J\":[%d,%d,%d,%d],\"mode\":%d,\"aid\":%d,\"pact\":%d,\"offer\":%d,\"sq\":%d,\"pc\":[%d,%d,%d],\"leg\":{\"end\":[", p.duty.place, p.duty.act, p.duty.op, int(p.duty.on), int(hostOf(p) != &p), W.aid, pactsOf(W), int(p.leg.offer()), squadsOf(rankOf(p.merit)), prepCost(1, std::max(0, W.no)), prepCost(2, std::max(0, W.no)), prepCost(4, std::max(0, W.no)));
     for (int i = 0; i < CAMPAIGNS; i++) b += fmt("%s%d", i ? "," : "", p.leg.end[i]);
     b += "],\"side\":["; for (int i = 0; i < CAMPAIGNS; i++) b += fmt("%s%d", i ? "," : "", p.leg.side[i]);
     p.c.text(b + fmt("],\"losses\":%d,\"debt\":%d,\"own\":%d}}", p.leg.losses, p.leg.debt, int(p.leg.own)));
 }
+static int pactsOf(const War& W) { int b = 0; if (W.no >= 0) for (int i = 0; i < POWERS; i++) if (warMayPact(W, i)) b |= 1 << i; return b; }      // who would listen just now
 int warNext(const Player& p) const {                                             // the campaign that can be taken on now, or -1
     if (p.war.no >= 0 && p.war.end == War::Open) return -1;
     static const int RANK[CAMPAIGNS] = {1, 1, 2, 3, 4, 4}; for (int i = 0; i < CAMPAIGNS; i++) if (p.leg.end[i] == War::Open) return rankOf(p.merit) >= RANK[i] ? i : -1;
@@ -89,7 +91,8 @@ bool warOrder(Player& p, Ship& s, const std::string& op, std::istringstream& in)
         p.cr -= cost; W.prep |= a; yard(p); warTell(p); keep(p); return true;
     }
     if (w == "drop") { if (!p.duty.on) p.duty = {}, warTell(p), keep(p); return true; }
-    if (w == "pact") { if (in >> a >> b) { warPact(W, a, b != 0); warTell(p); keep(p); } return true; }
+    if (w == "pact") { if (in >> a >> b) { if (!warPact(W, a, b != 0)) return no("later"); warTell(p); keep(p); } return true; }
+    if (w == "help") { if (warHelp(W, p.leg)) warTell(p), keep(p); return true; }
     if (w == "staff") {
         if (!(in >> b) || p.duty.on) return true;
         for (a = War::Fleet; a <= War::Guard && !warCan(W, a, b); a++) {}
@@ -194,7 +197,8 @@ bool crewOrder(Player& p, Ship& s, const std::string& op, std::istringstream& in
     if (op == "claim") {                                                         // claim wreck 0|1
         std::string w; if (!(in >> w >> on) || p.wreck.kind < 0) return true;
         if (!on) { if (p.duty.op == CLAIM) p.duty = {}; giveUp(p); warTell(p); return fine(); }
-        if (p.duty.on) return no("busy"); p.duty = {War::Skirmish, -1, CLAIM}; p.dest = Dest{'n', p.wreck.site}; if (v.sys == p.wreck.sys && v.mode == Voyage::Free) v.head(p.dest); warTell(p); return fine();
+        if (p.duty.on) return no("busy");
+        p.duty = {War::Skirmish, -1, CLAIM}; p.dest = Dest{'n', p.wreck.site}; if (v.sys == p.wreck.sys && v.mode == Voyage::Free) v.head(p.dest); warTell(p); return fine();
     }
     if (op == "talk") { if (in >> i && i >= 0 && i < Staff::Count && p.staff.tell(i)) { p.c.text(fmt("{\"t\":\"told\",\"i\":%d,\"s\":%d}", i, p.staff.of[i].tale)); return fine(); } return true; }
     if (v.harbour() < 0 || v.foes()) return no("nowhere");
