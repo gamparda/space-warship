@@ -24,7 +24,9 @@ struct Region { std::vector<int> sys; int prev = 0; std::vector<int> next; };   
 static std::vector<Region> regions(const Galaxy& G) {
     std::vector<int> H; for (auto& s : G.sys) if (s.cat == 0 && len(s.at) <= REACH && std::any_of(s.sites.begin(), s.sites.end(), [](auto& n) { return n.kind == Site::Harbour; })) H.push_back(s.id);
     std::vector<Region> R(CAMPAIGNS); std::vector<char> used(G.sys.size());
-    auto middle = [](int k) { double a = (k - 1) * 6.283185307 / (CAMPAIGNS - 1); return k ? V3{std::cos(a), std::sin(a), 0} * 18 : V3{}; };
+    const double TURN = 2.13, LEAN = .46, ROUND = 5.30, OUT = 15.0; const V3 HOME{6, -7, 1};      // how the flower stands and where its heart is, ly: found by trying many, for ground on which all six can be laid out
+    const V3 up{std::sin(LEAN) * std::cos(ROUND), std::sin(LEAN) * std::sin(ROUND), std::cos(LEAN)}, p = norm(cross(up, {0, 0, 1})), q = cross(up, p);
+    auto middle = [&](int k) { double a = TURN + (k - 1) * 6.283185307 / (CAMPAIGNS - 1); return k ? (p * std::cos(a) + q * std::sin(a)) * OUT : HOME; };
     auto near = [&](std::vector<int> L, int k) { V3 m = middle(k); std::sort(L.begin(), L.end(), [&](int a, int b) { double x = len(G.sys[a].at - m), y = len(G.sys[b].at - m); return x != y ? x < y : a < b; }); return L; };
     for (int k = 0; k < CAMPAIGNS; k++) {
         if (k) { auto& P = R[k - 1]; auto own = near({P.sys.begin() + P.prev, P.sys.end()}, k); own.resize(std::min<size_t>(own.size(), k == 1 ? 2 : 3));
@@ -40,17 +42,14 @@ static std::vector<int> hops(const Links& L, std::vector<int> Q, int shut = -1) 
     for (size_t i = 0; i < Q.size(); i++) for (int a = Q[i]; int b : L[a]) if (b != shut && d[b] == 99) { d[b] = d[a] + 1; Q.push_back(b); }
     return d;
 }
-static Links links(const Galaxy& G, const std::vector<int>& S, int each) {      // everybody with its nearest few, then the shortest bridges until all hang together
-    int n = int(S.size()); Links L(n); auto tie = [&](int a, int b) { if (std::find(L[a].begin(), L[a].end(), b) == L[a].end()) { L[a].push_back(b); L[b].push_back(a); } };
-    for (int a = 0; a < n; a++) { std::vector<std::pair<double, int>> D; for (int b = 0; b < n; b++) if (b != a) D.push_back({G.ly(S[a], S[b]), b}); std::sort(D.begin(), D.end()); for (int i = 0; i < each && i < int(D.size()); i++) tie(a, D[i].second); }
+static Links links(const Galaxy& G, const std::vector<int>& S) {                  // the shortest net that holds all together
+    int n = int(S.size()); Links L(n); if (!n) return L;
     for (;;) {
         auto d = hops(L, {0}); double best = 1e30; int x = -1, y = -1;
         for (int a = 0; a < n; a++) for (int b = 0; b < n; b++) if (d[a] < 99 && d[b] == 99 && G.ly(S[a], S[b]) < best) { best = G.ly(S[a], S[b]); x = a; y = b; }
-        if (x < 0) break;
-        tie(x, y);
+        if (x < 0) return L;
+        L[x].push_back(y); L[y].push_back(x);
     }
-    for (auto& l : L) std::sort(l.begin(), l.end());
-    return L;
 }
 struct Lay { int a = -1, b = -1, ga = -1, gb = -1, far = 0; std::vector<char> ours; };      // capitals, gates, links between the capitals
 static bool lay(const Galaxy& G, const Region& R, const Links& L, int n, int a, int b, Lay& out) {
@@ -67,6 +66,15 @@ static bool lay(const Galaxy& G, const Region& R, const Links& L, int n, int a, 
     if (out.ga < 0 || out.gb < 0) return false;
     auto W = hops(L, us, b); for (int i = 0; i < N; i++) if (i != b && W[i] == 99) return false;      // nothing may lie behind their capital, or it could never be reached
     return true;
+}
+static void more(const Galaxy& G, const Region& R, const Lay& y, Links& L) {      // and the next shortest ways besides, as long as they are no short cut to a capital
+    int N = int(R.sys.size()); std::vector<std::pair<double, std::pair<int, int>>> D; for (int a = 0; a < N; a++) for (int b = 0; b < a; b++) if (std::find(L[a].begin(), L[a].end(), b) == L[a].end()) D.push_back({G.ly(R.sys[a], R.sys[b]), {a, b}});
+    std::sort(D.begin(), D.end()); int left = N / 2;
+    for (auto& [d, e] : D) { auto [a, b] = e; if (!left) break;
+        if (L[a].size() >= 3 || L[b].size() >= 3 || ((a == y.a || b == y.a) && y.ours[a] != y.ours[b])) continue;
+        Links T = L; T[a].push_back(b); T[b].push_back(a); auto B = hops(T, {y.b}); bool good = B[y.a] >= y.far - 1 && B[y.a] > CLEAR; for (int i = 0; i < N; i++) good &= !(y.ours[i] || i < R.prev) || B[i] >= CLEAR;
+        if (good) { L = T; left--; } }
+    for (auto& l : L) std::sort(l.begin(), l.end());
 }
 std::array<int, 2> warSides(int no, const Legacy& l) {
     static const int S[CAMPAIGNS - 1][2] = {{0, 3}, {1, 3}, {0, 2}, {1, 0}, {2, 1}};
@@ -85,11 +93,10 @@ static int foeOf(int no, int side, const Legacy& l) {
 War warOpen(const Galaxy& G, int no, int side, const Legacy& l, uint64_t seed) {
     War w; if (no < 0 || no >= CAMPAIGNS) return w;
     auto all = regions(G); const Region& R = all[no]; int N = int(R.sys.size()); if (N < SIZE[no]) return w;
-    std::vector<Lay> C; Links L; for (int each = 2; each >= 1 && C.empty(); each--) {      // fewer links make a longer way
-        L = links(G, R.sys, each); int far = 0; Lay y; for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) if (lay(G, R, L, OURS[no], a, b, y)) { far = std::max(far, y.far); C.push_back(y); }
-        std::erase_if(C, [&](auto& c) { return c.far < far - 1; }); }
+    std::vector<Lay> C; Links L = links(G, R.sys); int far = 0; Lay y; for (int a = 0; a < N; a++) for (int b = 0; b < N; b++) if (lay(G, R, L, OURS[no], a, b, y)) { far = std::max(far, y.far); C.push_back(y); }
+    std::erase_if(C, [&](auto& c) { return c.far < far - 1; });
     if (C.empty()) return w;
-    Rng r = dice(seed, 0, uint64_t(no) + 100); Lay y = C[pick(r, C.size())]; auto S = warSides(no, l);
+    Rng r = dice(seed, 0, uint64_t(no) + 100); y = C[pick(r, C.size())]; more(G, R, y, L); auto S = warSides(no, l);
     w.no = no; w.side = side == S[1] ? S[1] : S[0]; w.foe = foeOf(no, w.side, l); w.cap = tune::CAP; w.seed = seed; w.at.resize(N);
     static const int SHARED[3] = {War::Works, War::Plain, War::Yard}; static const std::array<int, 6> MANY[3] = {{2, 1, 1, 2, 1, 1}, {2, 2, 3, 2, 1, 2}, {2, 2, 4, 2, 1, 3}};
     std::vector<int> K(N, -1), rest; for (int i = 0; i < R.prev; i++) K[i] = SHARED[i];
