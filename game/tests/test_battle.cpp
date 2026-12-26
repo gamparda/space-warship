@@ -23,11 +23,11 @@ enum Mode { Staff, Hand, Strong, Idle };
 static Out run(uint64_t seed, int rule, int us, int them, int mode, double size, int heavy) {
     World w(seed * 7919 + 13); Battle b; Battle::Plan p; p.seed = seed; p.rule = rule; p.size = std::abs(size); p.heavy = heavy; p.manner = {0, them, us}; Battle::muster(p); bool loud = size < 0;
     auto spawn = [&](int c, V3 at, V3 face, int team, const std::string& n) { int id = w.spawn(n, design(c), at, face, true); Ship* s = w.find(id); s->cls = c; s->team = team; return id; };
-    b.open(w, p, {}, spawn); Out o; int me = -1; std::vector<double> cost; std::map<int, V3> last; std::map<int, int> still;
+    b.open(w, p, {}, spawn); Out o; int me = -1; std::vector<double> cost; std::map<int, V3> last; std::map<int, int> still; double by[6] = {};
     if (mode == Strong) { me = spawn(29, {-1.05e5, 0, 0}, {1, 0, 0}, 2, "me"); w.find(me)->squad = 1000; }
     if (mode == Idle) { me = w.spawn("me", design(17), {-1.6e5, 0, 0}, {1, 0, 0}, false); w.find(me)->team = 2; }
     while (!b.over && b.t < 1800) {
-        auto a = std::chrono::steady_clock::now(); w.step(); b.step(w); if (w.tick % 8 == 0) cost.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
+        auto a = std::chrono::steady_clock::now(); w.step(); b.step(w); if (loud) for (auto& e : w.events) if (e.type == Event::Hit) by[std::clamp(e.spinal, 0, 5)] += e.count; if (w.tick % 8 == 0) cost.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count());
         if (mode == Strong && w.tick % 60 == 0) if (Ship* s = w.find(me); s && s->alive) {           // one determined ship that only wants the enemy flag
             Ship* f = w.find(b.flag[1]); s->sOrder = 0; s->sPrey = f && f->alive ? f->id : -1; V3 to; if (f && f->alive) to = f->pos; else { double r = 1e18; for (auto& q : b.squads) if (q.team == 1 && !q.ships.empty() && len(q.mid - s->pos) < r) r = len(q.mid - s->pos), to = q.mid; }
             s->sAt = to + norm(s->pos - to) * 2.4e4;
@@ -40,7 +40,7 @@ static Out run(uint64_t seed, int rule, int us, int them, int mode, double size,
         if (w.tick % 3600 == 0) {
             int n = 0; for (auto& s : w.ships) if (s->alive && s->real()) { n++; if (s->bot && s->thrustMax() > .5 * s->spec().engine_n && len(s->vel) < 1 && last.count(s->id) && len(last[s->id] - s->pos) < 50 && len(s->sAt - s->pos) > 5e3) still[s->id]++; last[s->id] = s->pos; }
             o.most = std::max(o.most, n);
-            if (loud) { printf("%2.0f min  morale %.2f %.2f  lost %.1f/%.1f %.1f/%.1f odds %.2f ships %d\n", b.t / 60, b.morale[2], b.morale[1], b.lost[2], b.total[2], b.lost[1], b.total[1], b.odds(2), n); for (auto& q : b.squads) if (!q.ships.empty()) printf("     %d t%d %-10s n%zu/%d f%.1f o%d p%d (%.0f %.0f %.0f)\n", q.id, q.team, q.name.c_str(), q.ships.size(), q.was, q.force, q.order, q.prey, q.mid.x / 1e3, q.mid.y / 1e3, q.mid.z / 1e3); }
+            if (loud) { printf("%2.0f min  morale %.2f %.2f  lost %.1f/%.1f %.1f/%.1f odds %.2f ships %d\n", b.t / 60, b.morale[2], b.morale[1], b.lost[2], b.total[2], b.lost[1], b.total[1], b.odds(2), n); printf("     cells by light %.0f spinal %.0f missile %.0f heavy %.0f torpedo %.0f ram %.0f\n", by[0], by[1], by[2], by[3], by[4], by[5]); for (auto& q : b.squads) if (!q.ships.empty()) printf("     %d t%d %-10s n%zu/%d f%.1f o%d p%d (%.0f %.0f %.0f)\n", q.id, q.team, q.name.c_str(), q.ships.size(), q.was, q.force, q.order, q.prey, q.mid.x / 1e3, q.mid.y / 1e3, q.mid.z / 1e3); }
         }
         if (rule == 4 && w.tick % 60 == 0) for (auto& s : w.ships) if (s->alive && s->real() && s->thrustMax() > .5 * s->spec().engine_n && len(s->pos) < 1e4) o.fell++;
     }
