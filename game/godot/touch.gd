@@ -143,7 +143,8 @@ func _press(id: String) -> void:
 # ------------------------------------------------------------------ drawing
 func _process(_dt: float) -> void:
 	visible = active() and main.net.last().size() > 0
-	if visible: if f.size() or Engine.get_process_frames() % 3 == 0: queue_redraw()          # nothing here follows a moving thing; under a finger it answers at once
+	if visible:
+		if f.size() or Engine.get_process_frames() % 3 == 0: queue_redraw()          # nothing here follows a moving thing; under a finger it answers at once
 	elif main.pad != Vector2.ZERO: release()
 func _draw() -> void:
 	if main.st.is_empty(): return

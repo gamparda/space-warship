@@ -28,7 +28,7 @@ func _ready() -> void:
 	if Gfx.touch: th.default_font_size = 16
 	nav.main = main; nav.hud = self; add_child(nav); docking.main = main; docking.hud = self; docking.font = font; add_child(docking); offb.text = "출항"; offb.focus_mode = FOCUS_NONE; offb.add_theme_font_size_override("font_size", 17); offb.pressed.connect(docking.off); offb.visible = false; add_child(offb); _menu(); dock.main = main; add_child(dock); dock.back.connect(func(): dock.visible = false; if not main.started: menu.visible = true; note = ""; _fit())
 	dock.launch.connect(func(): dock.visible = false; if main.started: main.net.send("refit " + (str(dock.kind) if dock.now().is_empty() and dock.kind > 0 else " ".join(dock.now().map(func(x): return str(int(x)))))) else: _go.call()); berthb.text = "개조"; berthb.focus_mode = FOCUS_NONE; berthb.add_theme_font_size_override("font_size", 17); berthb.pressed.connect(func(): if yard.ours(): yard.open() else: berth(false); dock.open(ShipView.kind_of(main.net.design))); add_child(berthb); toll.setup(main, self, _plate()); add_child(toll); letter.setup(main, self, _plate()); add_child(letter); yard.setup(main, self); add_child(yard); berthb.visible = false; questb.text = "임무"; questb.focus_mode = FOCUS_NONE; questb.add_theme_font_size_override("font_size", 17); questb.pressed.connect(quests.open); questb.visible = false; add_child(questb); hulkb.focus_mode = FOCUS_NONE; hulkb.add_theme_font_size_override("font_size", 17); hulkb.pressed.connect(func(): if berthb.visible: main.board_port() else: main.net.send("enter")); hulkb.visible = false; add_child(hulkb); quests.setup(main, self, _plate()); sw.setup(main, self, _plate()); add_child(sw); add_child(quests); _fit(); _sheet(); opts.setup(main, self); add_child(opts); keys(); show_game(false)
-	fleet.main = main; add_child(fleet); warui.main = main; add_child(warui); main.net.war.connect(_war)
+	fleet.main = main; add_child(fleet); warui.main = main; add_child(warui); main.net.war.connect(_war); add_child(almanac); almanac.setup(main, self); main.net.ruin.connect(func(m): Ruin.hear(main, m))
 	warb.focus_mode = FOCUS_NONE; warb.visible = false; warb.add_theme_font_size_override("font_size", 17); warb.pressed.connect(warui.open); add_child(warb)
 	if Gfx.touch: var tl := CanvasLayer.new(); tl.layer = 3; main.add_child(tl); tui = TouchUI.new(); tui.main = main; tui.hud = self; tui.font = font; tl.add_child(tui)
 var groups: Array = []; var tl_ := Label.new(); var toasts := 0
@@ -38,7 +38,7 @@ const SERVER := "gampa.xyz/warship"
 var hulkb := Button.new(); var offb := Button.new(); var docking := DockUI.new(); var questb := Button.new(); var quests := MissionUI.new(); var sw := SwitchUI.new(); var berthb := Button.new(); var credit := Label.new()
 func _plate() -> StyleBox: return UiKit.box("panel", Vector4(40, 36, 40, 36) if not Gfx.touch else Vector4(34, 30, 34, 30))
 const CREDITS := "별 28,901개와 항성계 876개의 위치, 밝기, 색\nHYG v4.4, David Nash (astronexus)   CC BY-SA 4.0\n거리와 이름을 정리하고 한글 이름을 붙여 고쳤습니다. 이 게임의 별 자료도 같은 조건으로 씁니다\n\n실제로 발견된 외계 행성 226개\nNASA Exoplanet Archive, Planetary Systems Composite Parameters, 2026-12-23\n측정되지 않은 값은 추정했고, 가상의 행성은 별 지도에 따로 표시했습니다\n\n태양계 천체의 2026년 12월 23일 위치\nNASA/JPL 자료\n\n행성과 은하수 그림\nSolar System Scope   CC BY 4.0   크기와 밝기를 고쳤습니다\n지구 땅과 바다: NASA Blue Marble Next Generation\n지구의 밤: NASA Black Marble 자료를 쓴 Solar System Scope 그림\n달의 높낮이: NASA SVS CGI Moon Kit (LOLA)\n\n태블릿 화면의 글꼴\nNoto Sans KR, Google   SIL OFL 1.1\n\n먼 천체 191곳: 성운·성단·은하 OpenNGC, Mattia Verga   CC BY-SA 4.0\n블랙홀 BlackCAT, Corral-Santana 외 2016     펄서 ATNF Pulsar Catalogue v2.9.0 (CSIRO), Manchester 외 2005\n퀘이사 Milliquas v8, Flesch 2023. 모르는 질량과 원반, 하늘의 모습은 계산과 상상으로 채웠습니다"
-var warui := WarUI.new(); var fleet := BattleUI.new(); var warb := Button.new()          # the campaign (F4), the battle of fleets (F3)
+var almanac := AlmanacUI.new(); var warui := WarUI.new(); var fleet := BattleUI.new(); var warb := Button.new()          # the campaign (F4), the battle of fleets (F3)
 var yard := YardUI.new(); var toll := TollUI.new(); var letter := LetterUI.new()
 func _war(m: Dictionary) -> void:                    ## what the war has to say; the end of a battle opens the map by itself
 	warui.feed(m)
@@ -90,7 +90,7 @@ func _menu() -> void:
 	var go := func(host: String, spawn: bool, bots: int): note = "접속 중"; main.play(host, who.call(), spawn, bots, 8080, kind(), ["strike", "strike", "strike", "spine", "spine", "titan", "carrier"][pick[1]], gear())
 	var tr := func(how: String, host := "127.0.0.1", spawn := true): note = "접속 중"; main.play(host, who.call(), spawn, 0, 8080, kind(), "spine", gear(), how)
 	_go = func(): go.call("127.0.0.1", true, [4, 6, 24, 6, 1, 1, 4][pick[1]])
-	Space.load_all(); var cf := ConfigFile.new(); cf.load("user://captain.cfg"); var home := str(cf.get_value("server", "host", SERVER)); Net.yard = OS.get_environment("SHIP_YARD") if OS.get_environment("SHIP_YARD") else home          # everybody meets on this server
+	Space.load_all(); Ruin.mark(); var cf := ConfigFile.new(); cf.load("user://captain.cfg"); var home := str(cf.get_value("server", "host", SERVER)); Net.yard = OS.get_environment("SHIP_YARD") if OS.get_environment("SHIP_YARD") else home          # everybody meets on this server
 	var P := _page("여행", "항성계 876개")
 	var mode := HBoxContainer.new(); mode.add_theme_constant_override("separation", 0); P.add_child(mode); var mg := ButtonGroup.new(); var ml := Label.new(); ml.add_theme_font_size_override("font_size", 13); ml.add_theme_color_override("font_color", DIM.lightened(.25)); P.add_child(ml); main.net.unbound = bool(cf.get_value("captain", "free", false)) if not OS.has_environment("SHIP_KEY") else not "career" in OS.get_cmdline_user_args(); var kl := Label.new(); kl.add_theme_font_size_override("font_size", 13); kl.add_theme_color_override("font_color", CY)
 	if not Gfx.touch:                                 # a computer runs its own server; a tablet always meets the others on ours
@@ -122,7 +122,7 @@ func _quality(v: Control) -> void:                   ## the same three choices o
 func _sheet() -> void:                               ## the menu while the game goes on
 	sheet.add_theme_stylebox_override("panel", _plate()); sheet.visible = false; add_child(sheet); var v := VBoxContainer.new(); v.custom_minimum_size.x = 300; v.add_theme_constant_override("separation", 8); sheet.add_child(v)
 	var a := _big(Button.new(), "계속하기"); a.focus_mode = FOCUS_NONE; v.add_child(a); a.pressed.connect(func(): pause(false)); if Gfx.touch: _quality(v)
-	for x in [["장치" + ("" if Gfx.touch else "   F2"), func(): pause(false); sw.open()], ["설정", func(): opts.open()], ["조작법", func(): pause(false); help(true)]]: var b := Button.new(); b.text = x[0]; b.focus_mode = FOCUS_NONE; v.add_child(b); b.pressed.connect(x[1])
+	for x in [["장치" + ("" if Gfx.touch else "   F2"), func(): pause(false); sw.open()], ["탐사 기록" + ("" if Gfx.touch else "   F6"), func(): pause(false); almanac.open()], ["설정", func(): opts.open()], ["조작법", func(): pause(false); help(true)]]: var b := Button.new(); b.text = x[0]; b.focus_mode = FOCUS_NONE; v.add_child(b); b.pressed.connect(x[1])
 	for x in [["메인 메뉴로", func(): main.quit_battle()], ["게임 종료", func(): get_tree().quit()]]: if x[0] != "게임 종료" or not Gfx.touch: v.add_child(_sure(x[0], x[1]))
 var opts := SettingsUI.new(); var sure: Array[Button] = []
 func _sure(t: String, f: Callable) -> Button:        ## leaving takes two presses on the button itself, never a key
@@ -140,6 +140,7 @@ func lift() -> void:                                 ## menus lie over the rooms
 func esc() -> bool:                                  ## one step back; true if there was something to close
 	if letter.visible: letter.close()
 	elif warui.shown: warui.close()
+	elif almanac.visible: almanac.close()
 	elif fleet.shown: fleet.close()
 	elif quests.visible: quests.close()
 	elif sw.visible: sw.close()
@@ -201,8 +202,8 @@ func _process(dt: float) -> void:
 	tex.size = Vector2(w, w); var bw := bar.get_combined_minimum_size(); bar.size = bw; bar.position = Vector2(maxf(372, (s.x - bw.x) / 2), s.y - bw.y - 14); parts.size = Vector2(w, 0); parts.position = Vector2(s.x - w - 26, w + 112)
 	if tui: parts.position = tui.parts_at(w)
 	var N: Dictionary = {} if main.st.is_empty() else main.st.get("nav", {}); var free: bool = N.size() > 0 and int(N.md) == 0 and not ins and nav.mode == "" and not quests.visible and not at_yard() and not main.ferry; var tied: bool = free and docking.moored()
-	berthb.visible = tied; questb.visible = tied; warb.visible = free and N.hb >= 0 and yard.ours() and (int(warui.war.no) >= 0 or int(warui.war.get("can", -1)) >= 0); warb.text = "전역" + ("" if Gfx.touch else "   F4"); offb.visible = tied; hulkb.visible = tied or free and N.get("hk", -1) >= 0 and N.hb < 0
-	berthb.text = "정비창" if yard.ours() else "개조"; hulkb.text = ("정거장 안으로" if tied else "난파선 안으로" if N.get("hn", 0) else "난파선 안으로 (비었음)") + ("" if Gfx.touch else "   H")
+	berthb.visible = tied; questb.visible = tied; warb.visible = free and N.hb >= 0 and yard.ours() and (int(warui.war.no) >= 0 or int(warui.war.get("can", -1)) >= 0); warb.text = "전역" + ("" if Gfx.touch else "   F4"); offb.visible = tied; hulkb.visible = tied or free and (N.get("hk", -1) >= 0 or N.has("rn")) and N.hb < 0
+	berthb.text = "정비창" if yard.ours() else "개조"; hulkb.text = ("정거장 안으로" if tied else "%s 안으로" % Ruin.PLACE[int(N.rn[0])][1] if N.has("rn") else "난파선 안으로" if N.get("hn", 0) else "난파선 안으로 (비었음)") + ("" if Gfx.touch else "   H")
 	var row: Array = [berthb, questb, warb, hulkb, offb].filter(func(q): return q.visible); var rx := 8. * (row.size() - 1); for q in row: q.reset_size(); rx += q.size.x
 	rx = cx - rx / 2; for q in row: q.position = Vector2(rx, 84); rx += q.size.x + 8
 	side.visible = main.st.size() > 0 and not ins and not at_yard() and nav.mode == "" and not Gfx.touch; bar.visible = side.visible; side.size = s

@@ -25,7 +25,7 @@ const ICON := {
 	flag = "M5 22V3M5 4h13l-3 4 3 4H5", skull = "M12 3a8 8 0 0 0-5 14v3h10v-3a8 8 0 0 0-5-14M9 11v1M15 11v1M10 20v-3M14 20v-3", lock = "M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4", yes = "M4 13l5 5L20 6"}
 const KIND := [["본거지", "빼앗으면 전역이 끝난다"], ["조선소", "턴마다 함대가 더 빨리 채워진다"], ["공장", "수리비와 탄약값이 내려간다"], ["관문", "뒤쪽으로 가는 길이 열린다"], ["관측소", "적 함대가 어디 있는지 보인다"], ["정거장", "돈과 의뢰가 들어온다"]]
 enum {OP, JOB, SKIRMISH, FLEET, LAST, GUARD}
-const ACT := [["작전", 25, "방어 -30"], ["의뢰", 12, "방어 -10"], ["소규모 전투", 12, "방어 -20"], ["함대전", 40, "이기면 우리 땅"], ["결전", 60, "이기면 전역 승리"], ["방어 함대전", 40, "이기면 지킨다"]]
+const ACT := [["작전", 10, "방어 -30"], ["의뢰", 10, "방어 -10"], ["소규모 전투", 6, "방어 -20"], ["함대전", 20, "이기면 우리 땅"], ["결전", 25, "이기면 전역 승리"], ["방어 함대전", 20, "이기면 지킨다"]]
 const PREP := [[1, "정찰", "적 배치가 처음부터 보인다"], [2, "보급", "탄약을 채우고 들어간다"], [4, "증원", "분대 하나가 더 온다"]]
 const POWER := [{name = "지구 함대", short = "지구"}, {name = "타이탄 광업조합", short = "타이탄"}, {name = "켄타우루스 연구회", short = "켄타우루스"}, {name = "변방 연합", short = "변방"}, {name = "내 깃발", short = "우리"}]
 const TINT := [Color(.36, .62, .95), Color(.93, .60, .22), Color(.66, .54, .96), Color(.88, .34, .28), Color(.50, .86, .60)]
@@ -165,7 +165,8 @@ func key(k: int, echo := false) -> void:
 	elif k == KEY_TAB and page in L and no() >= 0: turn(L[(L.find(page) + (3 if Input.is_key_pressed(KEY_SHIFT) else 1)) % 4])
 	elif page == "map" and places().size():
 		if step != Vector2i.ZERO: _walk(Vector2(step))
-		elif k >= KEY_1 and k <= KEY_6: var A := acts(sel); if k - KEY_1 < A.size(): choose(A[k - KEY_1])
+		elif k >= KEY_1 and k <= KEY_6:
+			var A := acts(sel); if k - KEY_1 < A.size(): choose(A[k - KEY_1])
 		elif k in [KEY_ENTER, KEY_KP_ENTER]: go()
 		elif k == KEY_G: hand_over()
 		elif k in [KEY_Z, KEY_X, KEY_C]: prepare([KEY_Z, KEY_X, KEY_C].find(k))
@@ -272,12 +273,12 @@ static func crest(on: CanvasItem, p: Vector2, r: float, k: int) -> void:
 	var c: Color = TINT[clampi(k, 0, 4)]; var F := []; var pt := func(a: float, q: float) -> Vector2: return Vector2.from_angle(a - PI / 2) * q
 	match k:
 		0: F.append([[-.44, -.40], [0, -.56], [.44, -.40], [.42, .10], [0, .56], [-.42, .10]])
-		1: var g := []; for i in 32: g.append(pt.call(i * TAU / 32. + .1, .56 if i % 4 < 2 else .43)); F.append(g)
-		2: var g := []; for i in 8: g.append(pt.call(i * TAU / 8., .60 if i % 2 == 0 else .17)); F.append(g)
+		1: F.append(range(32).map(func(i): return pt.call(i * TAU / 32. + .1, .56 if i % 4 < 2 else .43)))
+		2: F.append(range(8).map(func(i): return pt.call(i * TAU / 8., .60 if i % 2 == 0 else .17)))
 		3: F.append([[-.05, -.58], [.18, -.16], [.50, -.30], [.34, .46], [-.30, .46], [-.48, -.12], [-.20, .02]])
 		_: F.append([[-.34, -.50], [.50, -.30], [-.20, -.02], [-.20, .54], [-.34, .54]])
 	for f in F:
-		for s in [[Vector2(0, .05), Color(0, 0, 0, .7)], [Vector2(0, -.025), c.lightened(.45)], [Vector2.ZERO, c.darkened(.08)]]: var g := PackedVector2Array(); for q in f: g.append(p + ((q if q is Vector2 else Vector2(q[0], q[1])) + s[0]) * r); on.draw_colored_polygon(g, s[1]); g.append(g[0]); on.draw_polyline(g, s[1], 1., true)
+		for s in [[Vector2(0, .05), Color(0, 0, 0, .7)], [Vector2(0, -.025), c.lightened(.45)], [Vector2.ZERO, c.darkened(.08)]]: var g := PackedVector2Array(f.map(func(q): return p + ((q if q is Vector2 else Vector2(q[0], q[1])) + s[0]) * r)); on.draw_colored_polygon(g, s[1]); g.append(g[0]); on.draw_polyline(g, s[1], 1., true)
 	var d := c.darkened(.72); var w := maxf(1.4, r * .07)
 	match k:
 		0: on.draw_arc(p + Vector2(0, -.06) * r, r * .22, 0, TAU, 28, d, w, true); on.draw_line(p + Vector2(-.22, -.06) * r, p + Vector2(.22, -.06) * r, d, w, true); on.draw_line(p + Vector2(0, -.28) * r, p + Vector2(0, .16) * r, d, w, true)
@@ -452,7 +453,7 @@ func _column(p: PanelContainer) -> void:             ## with a mouse: everything
 func _preps(tiles: bool) -> Control:
 	var h := H_(6); var have := int(war.get("prep", 0))
 	for i in 3:
-		var on := bool(have & PREP[i][0]); var b := Button.new(); press_(b, "", on); wide(b); b.tooltip_text = PREP[i][2]; b.custom_minimum_size.y = maxf(z(62), 60 if Gfx.touch else 0.); b.disabled = on or int(war.get("mode", 0)) > 0; b.pressed.connect(prepare.bind(i)); h.add_child(b); var q := H_(8); inside(b, q, 10, 4); q.add_child(icon_("yes" if on else "p%d" % PREP[i][0], 24, OURS if on else HudBase.TX)); var v := V_(0); v.alignment = BoxContainer.ALIGNMENT_CENTER; wide(v); q.add_child(v); v.add_child(L_(PREP[i][1], 16, HudBase.TX, 600)); v.add_child(L_(PREP[i][2] if tiles else "마침" if on else "승산 +8%" + ("" if not war.has("pc") else "  %s" % comma(war.pc[i])), 14, OURS if on else SOFT.lightened(.1), 400, tiles))
+		var on := bool(have & PREP[i][0]); var b := Button.new(); press_(b, "", on); wide(b); b.tooltip_text = PREP[i][2]; b.custom_minimum_size.y = maxf(z(62), 60 if Gfx.touch else 0.); b.disabled = on or int(war.get("mode", 0)) > 0; b.pressed.connect(prepare.bind(i)); h.add_child(b); var q := H_(8); inside(b, q, 10, 4); q.add_child(icon_("yes" if on else "p%d" % PREP[i][0], 24, OURS if on else HudBase.TX)); var v := V_(0); v.alignment = BoxContainer.ALIGNMENT_CENTER; wide(v); q.add_child(v); v.add_child(L_(PREP[i][1], 16, HudBase.TX, 600)); v.add_child(L_(PREP[i][2] if tiles else "마침" if on else "승산 +8%" if not war.has("pc") else "%s cr" % comma(war.pc[i]), 14, OURS if on else SOFT.lightened(.1), 400, tiles))
 	return h
 func _buttons(now: int) -> Control:
 	var h := H_(8); var w := why(now, sel) if now >= 0 else ""; var J := int(war.get("J", -1))
@@ -577,7 +578,7 @@ func _oplist() -> void:
 			v.add_child(L_("%s  %d" % [["지금 할 수 있다", "끝냈다", "아직 갈 수 없다"][was], L.filter(func(x): return x[2] == was).size()], 15, [EDGE, GN, SOFT][was], 600))
 		var b := Button.new(); press_(b, "_mine" if o[2] == 0 else "", i == pick); b.custom_minimum_size.y = maxf(z(60), 60. if Gfx.touch else 0.); b.pressed.connect(func(): pick = i; sig = ""; _sfx("click", -8.)); v.add_child(b); var q := H_(14); inside(b, q, 16, 4); q.add_child(icon_(["a0", "yes", "lock"][o[2]], 26, [Color(1, .9, .7), GN, Color(.5, .56, .6)][o[2]])); q.add_child(wide(L_(_opname(o[0]) if o[2] != 2 else "아직 모르는 일", 18, HudBase.TX if o[2] != 2 else SOFT, 600))); q.add_child(L_(short(o[1]) if o[2] == 0 and o[1] >= 0 and o[1] < places().size() else "", 15, SOFT.lightened(.1)))
 	var c := box_("box", 28); wide(c); h.add_child(c); if L.is_empty(): return
-	var o: Array = L[pick]; var w := V_(10); c.add_child(w); var hd := H_(14); w.add_child(hd); hd.add_child(badge("a0", 64, ["_on", "_can", "_off"][o[2]])); var ht := V_(0); wide(ht); hd.add_child(ht); ht.add_child(L_(_opname(o[0]) if o[2] != 2 else "아직 모르는 일", 25, HudBase.TX, 700, true)); var kd := _opword(o[0], "kind") if o[2] != 2 else ""; ht.add_child(L_(("%s · " % kd if kd else "") + "25분", 15, SOFT, 400, true)); var place: int = o[1] if o[1] < places().size() and o[2] == 0 else -1
+	var o: Array = L[pick]; var w := V_(10); c.add_child(w); var hd := H_(14); w.add_child(hd); hd.add_child(badge("a0", 64, ["_on", "_can", "_off"][o[2]])); var ht := V_(0); wide(ht); hd.add_child(ht); ht.add_child(L_(_opname(o[0]) if o[2] != 2 else "아직 모르는 일", 25, HudBase.TX, 700, true)); var kd := _opword(o[0], "kind") if o[2] != 2 else ""; ht.add_child(L_(("%s · " % kd if kd else "") + "10분", 15, SOFT, 400, true)); var place: int = o[1] if o[1] < places().size() and o[2] == 0 else -1
 	var tx: Control = scroll_() if phone else V_(); tall(tx); w.add_child(tx); var tv: Node = tx if tx is VBoxContainer else V_(); if tv != tx: wide(tv); tx.add_child(tv)
 	if o[2] < 2 and not phone: var fc := face_("power%d" % mine(), DEPT[clampi(mine(), 0, 4)], ["salute", "idle", "tablet", "look", "wave"][clampi(mine(), 0, 4)], Vector2(z(170), z(170))); var fr := box_("box", 8); fr.size_flags_horizontal = SIZE_SHRINK_BEGIN; fr.add_child(fc); tv.add_child(fr)
 	tv.add_child(L_("앞의 일을 더 끝내면 말해 줄 사람이 있다." if o[2] == 2 else _opword(o[0], "done" if o[2] == 1 else "ask") if _opword(o[0], "ask") else "브리핑은 현장에서 듣는다.", 18, Color(.94, .92, .84), 400, true)); tv.add_child(gap_(8))
@@ -625,7 +626,10 @@ func _staff() -> void:
 		var sk := int(o[1]) if o.size() > 1 else 0; var hurt := int(o[2]) if o.size() > 2 else 0; var tale := int(o[3]) if o.size() > 3 else 0; var fee := int(o[4]) if o.size() > 4 else int(staff.cost[i]) if staff.has("cost") else 0; var b := Button.new(); press_(b, "_mine" if sk else "", i == pick and not Gfx.touch); wide(b); tall(b); b.custom_minimum_size.y = z(236) if phone else 0.; b.pressed.connect(func(): pick = i; sig = ""); g.add_child(b); var h := H_(16); inside(b, h, 20, 16)
 		var fr := box_("box", 8); fr.custom_minimum_size.x = z(170 if not phone else 120); h.add_child(fr); var fc := face_("officer%d" % i, DUTY[i], ["idle", "look", "idle", "tablet", "idle", "wave"][i], Vector2(0, z(120))); fr.add_child(fc); if sk == 0: fc.self_modulate = Color(.42, .48, .54)
 		var v := V_(4); wide(v); h.add_child(v); var hd := H_(8); v.add_child(hd); hd.add_child(icon_("s%d" % i, 22, EDGE if sk else SOFT)); hd.add_child(L_(str(say("STAFF", i, "post", POST[i][0])), 15, EDGE.lightened(.15) if sk else SOFT, 600)); v.add_child(L_(str(say("STAFF", i, "name", POST[i][0])), 21, HudBase.TX, 700, true))
-		if sk: var d := H_(4); v.add_child(d); for q in 5: d.add_child(_lamp(q < sk, 20)); d.add_child(gap_(2)); d.add_child(L_("솜씨 %d%s" % [sk, "  %d%%" % int(o[6]) if o.size() > 6 and sk < 5 else ""], 14, SOFT))
+		if sk:
+			var d := H_(4); v.add_child(d)
+			for q in 5: d.add_child(_lamp(q < sk, 20))
+			d.add_child(gap_(2)); d.add_child(L_("솜씨 %d%s" % [sk, "  %d%%" % int(o[6]) if o.size() > 6 and sk < 5 else ""], 14, SOFT))
 		var key_ := "hurt" if sk and hurt else "hello" if sk else "line"; var J := voice(say("STAFF", i, key_, ""), 0); var tx := str(J[int(war.get("turn", 0)) % J.size()]) if J.size() else ""; v.add_child(L_(POST[i][1], 14, SOFT.lightened(.1), 400, true)); var q := L_(tx, 15, Color(.94, .92, .84), 400, true); tall(q); q.clip_text = true; q.text_overrun_behavior = TextServer.OVERRUN_TRIM_WORD_ELLIPSIS; q.max_lines_visible = 4; v.add_child(q)
 		if sk and hurt: v.add_child(L_("다쳤다. %d턴 쉰다" % hurt, 15, HudBase.RD.lightened(.28), 600))
 		if sk == 0: var c := fee; var poor := c > 0 and purse() >= 0 and purse() < c; var n := B_("%s cr 부족" % comma(c - purse()) if poor else "데려오기" + ("  %s" % comma(c) if c else ""), func(): send("hire %d" % i), not poor, 16); n.name = "Hire%d" % i; n.disabled = poor; v.add_child(n)
@@ -661,7 +665,7 @@ func _end() -> void:
 	cr.add_child(a); cr.add_child(icon_("a2" if e != 2 else "a5", 44, SOFT)); cr.add_child(b); var hd := L_(["전역 진행 중", "승리", "휴전", "패배"][e], 52 if not phone else 32, [HudBase.TX, GN, Color(.95, .88, .70), HudBase.RD.lightened(.25)][e], 700); hd.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(hd)
 	var own := places().filter(func(p): return int(p[3]) == 2).size(); var sub := L_("%d턴 · 우리 땅 %d곳 · 적의 땅 %d곳" % [int(war.get("turn", 0)), own, places().size() - own], 16, SOFT); sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(sub)
 	var tx := "\n".join(voice(say("WAR", n, ["open", "won", "truce", "lost"][e], ["", "적의 본거지가 떨어졌다. 남은 배들은 밤사이에 떠났다.", "서른여섯 턴이 지났다. 양쪽 다 줄을 긋고 물러섰다.", "우리 땅 셋이 넘어갔다. 돌아갈 자리가 남지 않았다."][e]), me)); var wh := _who(me); if wh and not phone: var wl := L_(wh, 15, TINT[clampi(me, 0, 4)].lightened(.35), 600); wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(wl)
-	 var tl := L_(tx, 18, Color(.94, .92, .84), 400, true); tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(tl)
+	var tl := L_(tx, 18, Color(.94, .92, .84), 400, true); tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(tl)
 	var c := box_("box", 28); wide(c); h.add_child(c); var w := V_(8); c.add_child(w); w.add_child(L_("다음으로 가져가는 것", 16, EDGE, 600)); var s := scroll_(); w.add_child(s); var r := V_(6); wide(r); s.add_child(r)
 	for i in places().size():
 		if P(i, 3) != 2: continue

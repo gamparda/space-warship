@@ -265,7 +265,7 @@ var pad := Vector2.ZERO                               # the stick on a touch scr
 var grip := false                                     # the pointer turns the head
 var tame := OS.get_cmdline_user_args().size() > 0    # a test run: it only pretends to hold the pointer, somebody is working at this computer
 var loose := false                                    # the window lost the keyboard: the pointer stays free until the picture is clicked again
-func menu_open() -> bool: return hud.letter.visible or hud.quests.visible or hud.sw.visible or hud.sheet.visible or hud.helpp.visible or hud.opts.visible or hud.yard.visible or hud.warui.shown or hud.fleet.shown
+func menu_open() -> bool: return hud.letter.visible or hud.quests.visible or hud.sw.visible or hud.sheet.visible or hud.helpp.visible or hud.opts.visible or hud.yard.visible or hud.warui.shown or hud.fleet.shown or hud.almanac.visible
 func mouse() -> void:                                 ## the one place that decides whether the pointer is held: only while walking or sitting inside with nothing open
 	var v: bool = inside.on and Opt.v.hold and not Gfx.touch and not loose and not menu_open() and not hud.dock.visible and hud.nav.mode == "" and not inside.map.on and not Input.is_physical_key_pressed(KEY_ALT)
 	grip = v; if tame: return
@@ -612,6 +612,8 @@ func _unhandled_input(e: InputEvent) -> void:
 	if started and menu_open() and e is InputEventKey:          # a menu is open: Esc goes one step back, nothing else reaches the ship
 		if hud.letter.visible:
 			if e.pressed and not e.echo: hud.letter.input(e.keycode)
+		elif hud.almanac.visible:
+			if e.pressed and not e.echo: hud.almanac.input(KEY_ESCAPE if e.keycode == KEY_F6 else e.keycode)
 		elif e.pressed and not e.echo and e.keycode == KEY_ESCAPE: hud.esc()
 		elif e.pressed and not e.echo and e.physical_keycode == KEY_0: hud.quests.close()
 		elif e.pressed and not e.echo and e.keycode == KEY_F2: hud.sw.close()
@@ -628,6 +630,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.keycode == KEY_ESCAPE and not e.echo: hud.pause(true); return
 		if e.keycode == KEY_F2 and not e.echo and not hud.at_yard(): hud.nav.close(); hud.sw.open(); return
 		if e.keycode == KEY_F4 and not e.echo and not e.alt_pressed and hud.yard.ours() and not hud.at_yard(): hud.nav.close(); hud.warui.open(); return
+		if e.keycode == KEY_F6 and not e.echo and not hud.at_yard(): hud.nav.close(); hud.almanac.open(); return
 		if e.keycode == KEY_F11 and not e.echo: Opt.put("full", not Opt.v.full); Opt.window()
 		var k: String = KEYS.get(e.physical_keycode, "")
 		if Opt.fires(e.physical_keycode): k = "spinal"
@@ -653,6 +656,7 @@ func back() -> void:                                 ## the back gesture of a ph
 	elif hud.yard.visible: hud.yard.close()
 	elif hud.dock.visible: hud.dock.back.emit()
 	elif hud.warui.shown: hud.warui.close()
+	elif hud.almanac.visible: hud.almanac.close()
 	elif hud.fleet.shown: hud.fleet.close()
 	elif hud.nav.mode: hud.nav.close()
 	elif inside.on: inside.leave()
@@ -662,5 +666,6 @@ func _exit_tree() -> void:                           ## the packaged Windows eng
 	if OS.has_feature("template") and OS.has_feature("windows"): net.quit_server(); OS.kill(OS.get_process_id())
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_WM_GO_BACK_REQUEST: back()
-	elif w == NOTIFICATION_WM_WINDOW_FOCUS_OUT: if inside and inside.on and not Opt.quiet(): loose = true
+	elif w == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if inside and inside.on and not Opt.quiet(): loose = true
 	elif w == NOTIFICATION_WM_CLOSE_REQUEST or w == NOTIFICATION_PREDELETE: if is_instance_valid(net): net.quit_server()

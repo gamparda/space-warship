@@ -85,7 +85,7 @@ func work() -> void:
 	if main.hud.docking.busy(): if main.hud.docking.ph() < DockUI.HELD or main.hud.docking.by_hand() or main.hud.docking.flying() or main.hud.docking.going(): main.hud.docking.skip()
 	if v.has("dk"): return
 	if v.hb >= 0: main.net.send("dock"); return
-	if v.get("hk", -1) >= 0: main.net.send("enter"); return
+	if v.get("hk", -1) >= 0 or v.has("rn"): main.net.send("enter"); return
 	main.net.send("work")
 func _pick(d) -> void:
 	if mode == "sys": sel = d
@@ -255,6 +255,7 @@ func _strip(v: Dictionary) -> void:
 			else: b = "I 자유 항행   L 항성계 지도   K 별 지도" if not Gfx.touch else "지도에서 목적지 선택"
 			if v.has("dk"): hint = "" if main.inside.away() else "H 안으로" if hud.docking.moored() else "H 건너뛰기" if hud.docking.ph() < DockUI.HELD or hud.docking.by_hand() or hud.docking.flying() or hud.docking.going() else ""
 			elif v.hb >= 0 and v.foe == 0: hint = "H 정박"
+			elif v.foe == 0 and v.has("rn"): hint = "H 안으로"
 			elif v.foe == 0 and v.job < 0 and _wreck(v) >= 0: hint = "H 안으로" if v.get("hk", -1) >= 0 else "H 작업정"
 		1: a = "항행 준비" + (": %s" % brief(name_of(d)) if v.d != "-" else ""); b = "적 조준 중: 준비 2배" if v.pin else "선회 중" if v.mt >= v.mf - .02 else "%d초" % ceili(v.mf - v.mt); bar = v.mt / v.mf; col = OR if v.pin else CY; hint = "J 취소"
 		2: a = "항행   " + pace(v.sp); b = "%s까지 %s   %s" % [brief(name_of(d)), far(left(d)), clock(eta(d))] if v.d != "-" else "자유 항행   %s까지 %s" % [near if near else sort(s.stars[0]), far(alt)]; hint = "J 멈춤"

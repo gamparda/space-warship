@@ -55,7 +55,7 @@ void almStep(Player& p) {                                                       
 std::string almLines(const Player& p) const { std::string b = "\nalm " + p.alm.save() + "\nruins"; for (int m : p.ruins) b += " " + std::to_string(m); return b; }
 bool almRead(Player& q, const std::string& k, std::istringstream& is) const {
     if (k == "alm") { std::string l; is >> l; q.alm.load(*galaxy, l); }
-    else if (k == "ruins") { for (int& m : q.ruins) { int x = 0; if (!(is >> x)) break; m = x & RUIN_ALL; } is.clear(); }
+    else if (k == "ruins") { for (int& m : q.ruins) { int x = 0; if (!(is >> x)) break; m = x >= 0 && x <= RUIN_ALL ? x : 0; } is.clear(); }
     else return false;
     return true;
 }

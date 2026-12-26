@@ -2,8 +2,7 @@
 #include <cstring>
 
 #include <cstdlib>
-static double knob(const char* n, double d) { const char* e = getenv(n); return e ? atof(e) : d; }
-static const double KJ = knob("KJ", 300), KP = knob("KP", 10);
+constexpr double KJ = 300, KP = 10;                                              // a fighting ship jinks: at most so many m/s, another way every so many s
 namespace {
 constexpr double EYE_R = 3e4, RADAR_R = 1e7, IR_R = 1.5e5, ESM_R = 3e7;             // a radar is heard three times as far as it sees; a silent cold ship stays hard to find
 double lerp(double a, double b, double t) { return a + (b - a) * std::clamp(t, 0., 1.); }

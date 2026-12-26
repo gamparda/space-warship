@@ -2,10 +2,10 @@
 #include "battle.h"
 
 #include <cstdlib>
-static double knob(const char* n, double d) { const char* e = getenv(n); return e ? atof(e) : d; }
 namespace {
-const double KR = knob("KR", 1.7), KW = knob("KW", 100), KF = knob("KF", .38), KT = knob("KT", 150), KG = knob("KG", 900), KM = knob("KM", .62), KL = knob("KL", 840);
-const double EDGE = knob("KE", 1.1e5); constexpr double SPARE = 0, LONGEST = 1500, LEAVE = 40, PATIENCE = 20;
+constexpr double KR = 1.7, KW = 100, KF = .38, KT = 150;                       // how far off they fight, times the reach of the guns; a squad's round of going in and out, s; the part of it spent at the enemy; s until the lines meet
+constexpr double KG = 900, KM = .62, KL = 840;                                  // s before anybody gives up; what a lost ship costs in morale; from then on they stay in longer and longer
+constexpr double EDGE = 1.1e5, LONGEST = 1500, LEAVE = 40, PATIENCE = 20;
 const int ROLE[30] = {0, 0, 1, 2, 2, 1, 0, 0, 0, 0, 1, 1, 0, 1, 2, 1, 2, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0};       // hulls as the client counts them: 0 line 1 fast 2 far
 const bool HEAVY[30] = {0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1};
 V3 flat(V3 v, V3 n) { return v - n * dot(v, n); }

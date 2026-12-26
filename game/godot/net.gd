@@ -14,7 +14,8 @@ signal market(m: Dictionary); signal shipyard(m: Dictionary)
 signal peek(m: Dictionary)
 signal aboard(m: Dictionary)          # over to a dead ship
 signal refitted(c: int)
-signal war(m: Dictionary)              # the campaign, its results, the officers, the base, the log of what was seen
+signal war(m: Dictionary)              # the campaign, its results, the officers, the base
+signal almanac(m: Dictionary); signal ruin(m: Dictionary)      # what was seen on the way; the six ruins
 const DELAY := .1
 var ws := WebSocketPeer.new()
 var design: Dictionary                     # our own ship
@@ -183,7 +184,9 @@ func _take(m) -> void:
 		"peek": peek.emit(m)
 		"aboard": aboard.emit(m)
 		"refit": swap = int(m.c)
-		"war", "warres", "staff", "base", "told", "fetched", "alm": war.emit(m)
+		"war", "warres", "staff", "base", "told", "fetched": war.emit(m)
+		"alm": almanac.emit(m); ruin.emit(m)
+		"ruin": ruin.emit(m)
 		"xo": report.emit(int(m.k), int(m.v))
 		"e": m.f = int(m.f); m.o = int(m.o); m.m = int(m.m); _q.append(m)
 
