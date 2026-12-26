@@ -43,7 +43,7 @@ void World::crash(Ship& s) {
     for (int i = 0; i < D.count(); i++) if (D.type[i] == Mod::Core && s.hull.alive(i)) s.hull.damageCell(i, 1e9, r);
     s.hull.refresh(r); kill(s, s.id);
 }
-double World::mortar(int owner, const Ship& s) { Ship* o = find(owner); double k = o ? o->spec().siege : 1; return k <= 1 ? 1 : s.spec().radius > 240 ? k : .8; }      // made for walls: a small ship lets most of it through
+double World::mortar(int owner, const Ship& s) { Ship* o = find(owner); if (!o) return 1; double k = o->spec().siege, r = o->spec().runup; return (k <= 1 ? 1 : s.spec().radius > 240 ? k : .8) * (r <= 0 ? 1 : 1 + r * std::clamp(dot(o->vel - s.vel, norm(s.pos - o->pos)) / RUSH, 0., 1.)); }      // a fast ship adds its own way to the shell; made for walls: a small ship lets most of it through
 void World::jury(Ship& s) {                                                      // patched together from the start: every few seconds one dead system is hooked up to something else
     if (s.spec().jury <= 0 || !s.alive || (s.juryT -= DT) > 0) return;
     s.juryT = 6; Hull& h = s.hull; const Design& D = *h.d; std::vector<size_t> dead; for (size_t m = 0; m < D.modules.size(); m++) if (Mod t = D.modules[m].type; !h.mods[m].working() && t != Mod::Core && t != Mod::Armor && t != Mod::Magazine) dead.push_back(m);

@@ -56,6 +56,8 @@ public:
     static constexpr double PARLEY = 45;
     int demand = 0, asked = 0; double talkT = 0;                                 // asked: what they want now, 0 = no talks; talkT: seconds left to answer
     void answer(bool pay);                                                       // the money itself is the caller's business
+    double passT = 0;                                                            // pirates that have looked at a ship with nothing on it: s until they leave
+    bool prize = false;                                                          // and it is the one that somebody wants whole
     int bounty = -1;                                                             // site where somebody's wanted ship is
     int waves = 0, besieged = 0; double siegeT = 0;                              // waves still to come; 0 no siege, 1 under way, 2 beaten off, 3 given up
     void arrive();                                                               // what is waiting here
@@ -70,8 +72,9 @@ public:
     struct Wreck { int ship, site; }; std::vector<Wreck> wrecks; int friendId = -1, fight = -1;       // fight: site whose raiders we are dealing with
     double ambushAt = -1, fate = 1; bool quiet = false;                                    // share of the trip left when the trap closes; fate: how likely surprises are; quiet: none (tests)
 private:
+    void letPass();                                           // they have seen enough
     void talk(); std::vector<std::pair<int, double>> given;                       // ships that have struck their colours, and how long ago
-    void centre(V3 at); void share(int n); void fly(double dt); void hazards(); void leaveCharge(const char* why); void raiders(int n, double far, V3 from); void bots(); void beset(); void repairs();
+    void centre(V3 at); void share(int n); void fly(double dt); void hazards(); void leaveCharge(const char* why); void raiders(int n, double far, V3 from); void bots(); void prizes(); void beset(); void repairs();
     V3 heading(V3 p) const; double limit(V3 p, V3 dir) const; double clear(const Body& b) const; double left(V3 p) const; Ship* leader() { return w.find(lead); }
     std::vector<std::pair<int, double>> fleeing; double warnT = 0, tideT = 0, mendT = 0, calm = 0; bool wasFoes = false, still = false; V3 axis{0, 0, 1};
 };

@@ -62,6 +62,11 @@ std::vector<Mission> taleBoard(const Galaxy& G, int sys, int site, const Tale& t
     }
     return out;
 }
+bool prizeJob(const Galaxy& G, int sys, int site, int turn, Mission& m) {
+    std::vector<std::pair<double, std::pair<int, int>>> C; for (auto& S : G.sys) if (S.cat == 0 && S.danger >= 3) for (size_t n = 0; n < S.sites.size(); n++) if (S.sites[n].kind == Site::Den) C.push_back({G.ly(sys, S.id), {S.id, int(n)}});
+    if (C.empty()) return false; std::sort(C.begin(), C.end()); if (C.size() > 6) C.resize(6); auto [d, at] = C[size_t(turn / 3) % C.size()];      // she moves on now and then
+    m = {}; m.kind = Mission::Bounty; m.sys = at.first; m.at = at.second; m.fromSys = sys; m.fromSite = site; m.alt = 1; m.parts = 6; m.pay = int(std::lround((140 + std::min(d, 40.) * 1.5) / 5) * 5); return true;
+}
 bool sound(const Galaxy& G, const Mission& m) {
     if (m.who < 0 || m.who > TALES || m.step < 0 || m.step >= CHAPTERS || m.alt < 0 || m.alt > 1 || (m.who && taleKind(m.who, m.step, m.alt) != m.kind)) return false;
     if (m.kind < 0 || m.kind >= Mission::Count || m.sys < 0 || m.sys >= int(G.sys.size()) || m.at < 0 || m.pay < 0 || m.pay > 1000 || m.parts < 0 || m.parts > 20) return false;

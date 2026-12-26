@@ -25,4 +25,6 @@ std::vector<Mission> taleBoard(const Galaxy& G, int sys, int site, const Tale& t
 bool sound(const Galaxy& G, const Mission& m);                                   // makes sense in this galaxy (kept games)
 struct Boss { int kind; const char* name; };                                      // a wanted ship: 0..10 as the client counts hulls
 Boss bossOf(const Galaxy& G, int sys, int site);
+inline Boss prizeShip() { return {28, "까마귀밥"}; }                                // the one no yard sells
+bool prizeJob(const Galaxy& G, int sys, int site, int turn, Mission& m);         // where she is now; a bounty with nobody's name on it and alt 1
 int rankOf(int merit);                                                           // 0 .. 6

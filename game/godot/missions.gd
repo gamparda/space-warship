@@ -14,6 +14,7 @@ const SAYS := [
 	["전 동업자: 내 배를 몰고 다녀.", "식당 주인 레오: 외상이 8년치야.", "상선조합: 산 채로는 필요 없습니다.", "익명: 이름 듣고 웃지 마. 사람 많이 죽였어.", "빚쟁이 조합: 저희한테 빌린 돈으로 포탑을 샀더라고요."]]
 static func says(m: Array) -> String:
 	if LetterUI.of(m): return LetterUI.ask(m)
+	if prize(m): return "늙은 도선사: 산 채로 데려오면 배는 자네가 가져. 난 그 배 종만 있으면 돼."
 	var L: Array = SAYS[int(m[0])]; return L[absi(hash([int(m[0]), int(m[1]), int(m[2])])) % L.size()]
 var main: Node3D; var hud: HudBase; var offers: Array = []; var jobs: Array = []; var merit := 0; var rank := 0; var body := VBoxContainer.new(); var top := Label.new(); var sub := Label.new(); var scroll := ScrollContainer.new()
 
@@ -37,6 +38,7 @@ func _label(t: String, sz: int, c: Color, bold := false) -> Label:
 	var l := Label.new(); l.text = UiKit.words(t); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.size_flags_horizontal = SIZE_EXPAND_FILL; l.add_theme_font_size_override("font_size", sz); l.add_theme_color_override("font_color", c); l.mouse_filter = MOUSE_FILTER_PASS
 	if bold: l.add_theme_font_override("font", HudBase.letters(600))
 	return l
+static func prize(m: Array) -> bool: return m.size() > 11 and int(m[9]) == 0 and int(m[11]) == 1      ## a ship somebody wants whole
 static func place(m: Array) -> String: var s: Dictionary = Space.systems[int(m[1])]; var n: String = s.bodies[int(m[2])].name if int(m[0]) == SURVEY else s.sites[int(m[2])].name; return n if n.begins_with(s.name) or int(m[1]) == 0 else s.name + " " + n
 static func what(m: Array) -> String:                ## one line: what is asked
 	var p := place(m)
@@ -46,7 +48,7 @@ static func what(m: Array) -> String:                ## one line: what is asked
 		SALVAGE: return "%s 수색" % p
 		RESCUE: return "%s 응답" % p
 		HUNT: return "%s 토벌" % p
-		BOUNTY: return "현상수배 「%s」 · %s" % [m[8], p]
+		BOUNTY: return ("나포 「%s」 · %s" if prize(m) else "현상수배 「%s」 · %s") % [m[8], p]
 	return "%s 방어" % p
 static func how(m: Array) -> String:
 	match int(m[0]):
@@ -54,7 +56,7 @@ static func how(m: Array) -> String:
 		SURVEY: return "가까운 궤도에서 20초"
 		SALVAGE: return "40 km 안에서 난파선으로 건너가 부품 찾기"
 		RESCUE, HUNT: return "적 전멸"
-		BOUNTY: return "%s · 부하들과 같이 다님" % Fleet.NAME[int(m[7])]
+		BOUNTY: return "%s. 부수지 말고 항복을 받을 것. 정전탄, 엔진 파괴, 도주 차단이 잘 듣는다" % Fleet.NAME[int(m[7])] if prize(m) else "%s · 부하들과 같이 다님" % Fleet.NAME[int(m[7])]
 	return "맡으면 바로 습격. 자리를 뜨면 실패"
 func wanted(sy: int, k: String, i: int) -> bool: return jobs.any(func(m): return int(m[1]) == sy and int(m[2]) == i and not int(m[5]) and (k == "p") == (int(m[0]) == SURVEY) and k != "t")
 func running() -> float:                             ## how long we have been looking at a world, s; -1: not at all
@@ -72,11 +74,11 @@ func _fill() -> void:
 	else: for m in offers: _row(m, false)
 func _row(m: Array, mine: bool) -> void:
 	var done := mine and int(m[5]) == 1; var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel", UiKit.row("_mine" if done else "_on" if mine else "")); pc.mouse_filter = MOUSE_FILTER_PASS; body.add_child(pc)
-	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); pc.add_child(h); if main.hud.size.x > 760: h.add_child(UiKit.picture(UiKit.pic(ART[int(m[0])]), Vector2(104, 62)))
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 10); pc.add_child(h); if main.hud.size.x > 760: h.add_child(UiKit.picture(UiKit.pic("ship_reaver" if prize(m) else ART[int(m[0])]), Vector2(104, 62)))
 	var v := VBoxContainer.new(); v.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 1); h.add_child(v); var s: Dictionary = Space.systems[int(m[1])]; var d: float = main.hud.nav.sys().at.distance_to(s.at)
 	if LetterUI.of(m): v.add_child(_label(LetterUI.head(m), 13, HudBase.OR, true))
 	v.add_child(_label(what(m), 16, HudBase.TX, true)); v.add_child(_label("완료. 아무 항구에서나 보수 수령" if done else says(m), 13, HudBase.GR if done else HudBase.DIM.lightened(.35))); if not done: v.add_child(_label(how(m), 13, HudBase.TX))
-	v.add_child(_label("%s%s   공훈 %d   예비 부품 %d%s" % ["%s cr   " % NavUI.comma(m[3] * 14) if hud.yard.ours() else "", "이 항성계" if d < .001 else "%s, %s" % [s.name, NavUI.ly(d)], m[3], m[4], "   위험 %d" % s.danger if int(m[0]) in [RESCUE, HUNT, SIEGE, BOUNTY] else ""], 13, HudBase.CY)); var id := "%d %d %d" % [m[0], m[1], m[2]]; if LetterUI.of(m): id += " %d %d" % [m[9], m[11]]
+	v.add_child(_label("%s%s   공훈 %d   예비 부품 %d%s" % ["%s cr   " % NavUI.comma(m[3] * 14) if hud.yard.ours() else "", "이 항성계" if d < .001 else "%s, %s" % [s.name, NavUI.ly(d)], m[3], m[4], "   위험 %d" % s.danger if int(m[0]) in [RESCUE, HUNT, SIEGE, BOUNTY] else ""], 13, HudBase.CY)); var id := "%d %d %d" % [m[0], m[1], m[2]]; if LetterUI.of(m) or prize(m): id += " %d %d" % [m[9], m[11]]
 	if mine:
 		if int(m[0]) != SIEGE or done: var g := _button("가는 길"); g.pressed.connect(func(): way(m)); h.add_child(g)
 		if not done: var q := _button("포기"); q.pressed.connect(func(): main.net.send("drop " + id); main.sfx.play("click")); h.add_child(q)

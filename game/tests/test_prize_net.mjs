@@ -1,0 +1,20 @@
+// The pirate flagship: no yard sells her, a captain of some rank is asked to bring her in, and she is ours once she strikes.   server --bots 0 --fate 0 --saves EMPTYDIR ; node tests/test_prize_net.mjs PORT EMPTYDIR
+import fs from 'node:fs';
+const url = `ws://127.0.0.1:${process.argv[2]}/ws`, dir = process.argv[3]; let fails = 0;
+const ok = (c, t) => { console.log(c ? '  ok  ' : '  FAIL', t); fails += !c; }, wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await wait(20); } return false; };
+const K = 'prizetest' + Date.now(), file = dir + '/' + K + '.sav';
+const enter = how => new Promise((res, rej) => { const w = new WebSocket(url), c = { w, n: [], no: [], send: m => w.send(m) }; w.onerror = rej; w.onopen = async () => { for (const m of ['key ' + K, 'yard 1', 'voyage ' + how, 'join P']) w.send(m); await until(() => c.s && c.yard, 5000); await wait(150); res(c); };
+  w.onmessage = e => { const m = JSON.parse(e.data); if (m.t === 's') c.s = m; else if (m.t === 'yard') c.yard = m; else if (m.t === 'board') c.board = m; else if (m.t === 'jobs') c.jobs = m; else if (m.t === 'n') c.n.push(m.k); else if (m.t === 'no') c.no.push(m.k + ' ' + m.w); }; });
+const edit = f => fs.writeFileSync(file, f(fs.readFileSync(file, 'latin1')), 'latin1'), leave = async c => { c.send('save'); await wait(200); c.w.close(); await wait(300); }, dock = async c => { c.n = []; c.send('dock 1'); return until(() => c.n.includes('docked'), 4000); }, prize = m => m[0] === 6 && m[9] === 0 && m[11] === 1;
+let c = await enter('new'); await leave(c); edit(s => s.replace(/purse \d+/, 'purse 90000').replace(/merit \d+/, 'merit 100')); c = await enter('on'); await dock(c); c.send('board'); await until(() => c.board, 2000); ok(!c.board.L.some(prize), 'nobody asks a young captain'); await leave(c);
+edit(s => s.replace(/merit \d+/, 'merit 1700')); c = await enter('on'); await dock(c); c.send('hull 28'); ok(await until(() => c.no.includes('hull prize'), 2000), 'no yard sells her'); c.send('board'); await until(() => c.board, 2000);
+const m = c.board.L.find(prize); ok(m && m[7] === 28, `an old one is asked for: system ${m?.[1]}, place ${m?.[2]}, ${m?.[8]}`); c.send(`take ${m[0]} ${m[1]} ${m[2]} 0 1`); ok(await until(() => c.jobs?.L.some(prize), 2000), 'taken on'); await wait(100); c.board = null; c.send('board'); await until(() => c.board, 2000); ok(!c.board.L.some(prize), 'and off the board'); await leave(c);
+ok(/\njob 6 \d+ \d+ .* 0 0 1\n/.test(fs.readFileSync(file, 'latin1')), 'kept'); edit(s => s.replace(/merit/, 'own 28 999999\nmerit')); c = await enter('on'); ok(!c.yard.H[28][3], 'a broken line in the file gives nobody a ship'); ok(c.jobs.L.some(prize), 'the job is still there'); await leave(c);
+c = await enter('on'); await dock(c); const cls = c.yard; c.send('hull 27'); await wait(300); ok(c.yard.k === 27, 'the mail boat is for sale to anybody'); c.send('hull 29'); await wait(200); ok(c.yard.k === 29 || c.no.length, `the fast battleship: ${c.yard.k === 29 ? 'bought' : c.no.at(-1)}`);
+await leave(c);
+// the job itself: out to her den, and she strikes (SHIP_STRIKES=1: at once)
+const sys = m[1]; edit(s => s.replace(/^at .*$/m, `at ${sys} 100000000000 0 0`)); c = await enter('on'); ok(c.s.nav.sy === sys && c.jobs.L.some(prize), 'at the star she hides at'); c.send(`dest n ${m[2]}`); c.send('cruise 1');
+ok(await until(() => c.n.includes('boss'), 200000), 'found her'); ok(await until(() => c.n.includes('prize'), 20000), 'she strikes'); ok(await until(() => c.yard.H[28][3] && c.yard.H[28][5] > 0, 3000), `ours, and to be mended for ${c.yard.H[28][5]}`); await leave(c);
+ok(/\nown 28 /.test(fs.readFileSync(file, 'latin1')) && /\ndown 28/.test(fs.readFileSync(file, 'latin1')), 'kept'); edit(s => s.replace(/^at .*$/m, 'at 0 0 0 0').replace(/^home .*$/m, s.match(/^home .*$/m)[0])); c = await enter('on');
+c.w.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

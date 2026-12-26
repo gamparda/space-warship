@@ -222,7 +222,10 @@ void Voyage::fly(double dt) {
     if (ambushAt > 0 && trip > 0 && most / trip < ambushAt) {
         ambushAt = -1; mode = Free; speed = 0; settle(); for (int c : party) if (Ship* m = w.find(c)) m->busy = false;
         notes.push_back({"ambush"}); Ship* m = leader(); raiders(0, 4.5e4, m ? m->bow() : dir);
-        if (demand > 0) {                                                        // they block the way and call
+        if (m && m->spec().meek > 0 && fleet().size() == 1) {                    // nothing to be had from this one, and they know it
+            passT = 9; for (auto& s : w.ships) if (s->bot && s->team == 1 && s->alive) s->truce = true, s->in.radar = true, s->in.throttle = 0;
+            m->in.weaponsFree = false; notes.push_back({"meek"});
+        } else if (demand > 0) {                                                        // they block the way and call
             asked = demand; talkT = PARLEY; for (auto& s : w.ships) if (s->bot && s->team == 1 && s->alive) s->truce = true, s->in.radar = true, s->in.throttle = 0;
             for (int c : crew) if (Ship* s = w.find(c)) s->in.weaponsFree = false;
             notes.push_back({"demand", asked});
@@ -256,7 +259,7 @@ void Voyage::arrive() {
         if (!quiet && w.rng.uni() < fate * (N.kind == Site::Signal ? .55 : .12 + .05 * here().danger)) { fight = dest.i; notes.push_back({"trap"}); raiders(0, 5e4, f); }
     } else if (N.kind == Site::Den) { if (fight == dest.i && foes()) return; fight = dest.i; notes.push_back({"den"}); int D = here().danger; bool big = m && m->big();
         if (bounty == dest.i) {                                                  // the one they are paying for is at home
-            Boss b = bossOf(G, sys, dest.i); int id = spawn(b.kind, at + f * 6e4 * (b.kind >= 3 && b.kind <= 4 ? 1.8 : 1), -f, 1, b.name); if (Ship* s = w.find(id)) s->wanted = true, s->vel = m ? m->vel : V3{}; bounty = -1; notes.push_back({"boss", id});
+            Boss b = prize ? prizeShip() : bossOf(G, sys, dest.i); int id = spawn(b.kind, at + f * 6e4 * (b.kind >= 3 && b.kind <= 4 ? 1.8 : 1), -f, 1, b.name); if (Ship* s = w.find(id)) s->wanted = true, s->prize = prize, s->vel = m ? m->vel : V3{}; bounty = -1; prize = false; notes.push_back({"boss", id});
             raiders(big ? 3 + D : 1 + D / 3, 6e4, f);
         } else raiders(big ? 4 + D : 2 + D / 2, 6e4, f); }
     else if (N.kind == Site::Distress) {
@@ -316,12 +319,21 @@ bool Voyage::dock(int ship) {
     Ship* s = w.find(ship); if (!s || !s->alive || harbour() < 0 || foes()) return false;
     V3 p = s->pos, v = s->vel, f = s->bow(); int team = s->team, keep = s->parts; auto k = s->dk; Q4 q = s->q; w.respawn(*s, p, f); if (Ship* n = w.find(ship)) { n->vel = v; n->team = team; n->dk = k; n->q = q; } if (Ship* n = w.find(ship)) n->parts = std::max(keep, 3); for (auto& m : w.ships) if (m->chief == ship && m->alive && m->real()) { V3 at = m->pos, u = m->vel, b = m->bow(); w.respawn(*m, at, b); m->vel = u; m->parts = 3; } return true;
 }
-void Voyage::bots() {                                                            // cripples run, by the same rules as we do
+void Voyage::prizes() {                                                          // she is worth more whole: strikes when she can no longer fight or run
+    if (w.tick % 30) return; double dread = 0; for (int c : crew) if (Ship* m = w.find(c); m && m->alive) dread = std::max(dread, m->spec().dread);
+    for (auto& up : w.ships) if (Ship& s = *up; s.prize) {
+        if (!s.alive) { s.prize = false; notes.push_back({"sunk", s.id}); continue; }
+        auto& H = s.hull; double left = H.left(); bool lame = left < .82 + .05 * dread || H.efficiency(Mod::Engine) < .6 || H.efficiency(Mod::Turret) < .5 || H.efficiency(Mod::Core) < .7 || s.stuns > 0 || (snared(s) && left < .97); static const bool soon = getenv("SHIP_STRIKES"); if (!soon && (!lame || quiet || w.rng.uni() > .2 + .15 * dread)) continue;
+        s.prize = s.wanted = false; s.truce = true; s.team = 2; s.in.radar = s.in.weaponsFree = false; s.in.throttle = 0; given.push_back({s.id, 0}); notes.push_back({"prize", s.id});
+    }
+}
+void Voyage::bots() {                                                             // cripples run, by the same rules as we do
+    prizes(); double dread = 0; for (int c : crew) if (Ship* m = w.find(c); m && m->alive) dread = std::max(dread, m->spec().dread);
     for (auto& up : w.ships) {
         Ship& s = *up; if (!s.bot || !s.alive || !s.real() || s.team != 1) continue;
         auto it = std::find_if(fleeing.begin(), fleeing.end(), [&](auto& f) { return f.first == s.id; });
-        if (it == fleeing.end()) { if (w.tick % 30 == 0) { double hurt = 0; int n = 0; for (size_t i = 0; i < s.hull.hp.size(); i++) if (s.hull.d->type[i] != Mod::Empty) n++, hurt += s.hull.hp[i] <= 0; if (!s.truce && !s.wanted && (hurt > .3 * n || s.hull.efficiency(Mod::Engine) < .45 || s.stuns > 1)) {
-                if (!quiet && w.rng.uni() < (s.stuns ? .8 : .4)) { s.truce = true; s.team = 2; s.in.radar = s.in.weaponsFree = false; s.in.throttle = 0; given.push_back({s.id, 0}); notes.push_back({"yield", s.id}); continue; }      // enough of it
+        if (it == fleeing.end()) { if (w.tick % 30 == 0) { double hurt = 0; int n = 0; for (size_t i = 0; i < s.hull.hp.size(); i++) if (s.hull.d->type[i] != Mod::Empty) n++, hurt += s.hull.hp[i] <= 0; if (!s.truce && !s.wanted && (hurt > (.3 - .12 * dread) * n || s.hull.efficiency(Mod::Engine) < .45 || s.stuns > 1)) {
+                if (!quiet && w.rng.uni() < std::min(.95, (s.stuns ? .8 : .4) + .35 * dread)) { s.truce = true; s.team = 2; s.in.radar = s.in.weaponsFree = false; s.in.throttle = 0; given.push_back({s.id, 0}); notes.push_back({"yield", s.id}); continue; }      // enough of it
                 fleeing.push_back({s.id, 0}); s.busy = true; notes.push_back({"flee", s.id}); } } continue; }
         bool held = false; for (int c : crew) if (Ship* m = w.find(c)) if (auto q = m->tracks.find(s.id); q != m->tracks.end() && q->second.level >= 3 && len(m->pos - s.pos) < 1e5) held = true;
         if (!s.truce && snared(s)) { if (!quiet && w.tick % 600 == 0 && w.rng.uni() < .35) { s.truce = true; s.team = 2; s.busy = false; s.in.radar = s.in.weaponsFree = false; s.in.throttle = 0; it->second = -1; given.push_back({s.id, 0}); notes.push_back({"yield", s.id}); } continue; }      // nowhere to go: sooner or later they see it
@@ -343,11 +355,13 @@ void Voyage::bots() {                                                           
     }
 }
 void Voyage::talk() {
-    if (!asked) return;
+    if (!asked && passT <= 0) return;
     bool shot = false, there = false; for (auto& e : w.events) if (e.type == Event::Fire || e.type == Event::SpinalFire || e.type == Event::Launch) shot |= std::find(crew.begin(), crew.end(), e.from) != crew.end();
     for (auto& s : w.ships) there |= s->truce && s->team == 1 && s->alive;
+    if (passT > 0) { if (!there) passT = 0; else if (shot) { passT = 0; for (auto& s : w.ships) if (s->team == 1) s->truce = false; for (int c : crew) if (Ship* s = w.find(c)) s->in.weaponsFree = true; notes.push_back({"refused"}); } else if ((passT -= DT) <= 0) letPass(); return; }
     if (!there) asked = 0; else if (shot || (talkT -= DT) <= 0) answer(false);
 }
+void Voyage::letPass() { passT = 0; wasFoes = false; for (auto& s : w.ships) if (s->truce && s->team == 1) fleeing.push_back({s->id, 0}), s->busy = true; }
 void Voyage::answer(bool pay) {
     if (!asked) return;
     asked = 0; for (auto& s : w.ships) if (s->truce && s->team == 1) { if (pay) fleeing.push_back({s->id, 0}), s->busy = true; else s->truce = false; }

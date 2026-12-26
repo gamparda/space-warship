@@ -53,8 +53,8 @@ int main(int c, char** v) {
         CHECK(back[0] >= 5 && back[1] <= 0, "of %d broken systems %d work again after a minute; on a battlecruiser %d of %d", lost[0], back[0], back[1], lost[1]);
     }
     {   // each has a node nobody else has
-        Ups U = Ups::load(dir + "/common.ups"); struct { const char *hull, *key; } Q[] = {{"privateer", "Gj"}, {"jammer", "Ej"}, {"armored", "Dj"}, {"courier", "Hj"}, {"greyhound", "Mk"}, {"wolfhound", "Ek"}, {"hermit", "Dk"}, {"mammoth", "Hk"}, {"crane", "Ep"}, {"tortoise", "Wk"}, {"mastiff", "En"}, {"hyena", "Dn"}};
-        for (auto& q : Q) { int n = 0; for (auto h : {"privateer", "jammer", "armored", "courier", "gunboat", "missile", "patrol", "survey", "greyhound", "wolfhound", "hermit", "mammoth", "tug", "freighter", "crane", "tortoise", "mastiff", "hyena"}) n += U.suits(*L(h), U.find(q.key)); CHECK(n == 1 && U.suits(*L(q.hull), U.find(q.key)), "%s: %s", q.hull, q.key); }
+        Ups U = Ups::load(dir + "/common.ups"); struct { const char *hull, *key; } Q[] = {{"privateer", "Gj"}, {"jammer", "Ej"}, {"armored", "Dj"}, {"courier", "Hj"}, {"greyhound", "Mk"}, {"wolfhound", "Ek"}, {"hermit", "Dk"}, {"mammoth", "Hk"}, {"crane", "Ep"}, {"tortoise", "Wk"}, {"mastiff", "En"}, {"hyena", "Dn"}, {"dispatch", "Hn"}, {"reaver", "Er"}, {"fast", "Wn"}};
+        for (auto& q : Q) { int n = 0; for (auto h : {"privateer", "jammer", "armored", "courier", "gunboat", "missile", "patrol", "survey", "greyhound", "wolfhound", "hermit", "mammoth", "tug", "freighter", "crane", "tortoise", "mastiff", "hyena", "dispatch", "reaver", "fast"}) n += U.suits(*L(h), U.find(q.key)); CHECK(n == 1 && U.suits(*L(q.hull), U.find(q.key)), "%s: %s", q.hull, q.key); }
         CHECK(L("courier")->spec.fold_k < .5 * L("survey")->spec.fold_k, "the courier folds softer than the survey ship"); CHECK(L("courier")->spec.post > 1, "and is paid more for the mail");
     }
     printf(bad ? "%d FAILED\n" : "PASSED\n", bad); return bad != 0;

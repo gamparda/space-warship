@@ -2,7 +2,7 @@ class_name PortUI extends Control
 ## The other two pages of the dockyard: hulls for sale, and the market. All numbers are the server's.
 const GOODS := ["식량", "의약품", "합금", "전자 부품", "헬륨-3"]
 const ART := ["food", "meds", "alloy", "chips", "helium"]
-const NO := {full = "화물칸이 꽉 찼습니다", poor = "잔액 부족", cargo = "화물이 다 안 들어갑니다", rank = "계급 부족", broken = "수리부터 해야 합니다", loose = "정박하고 오세요", nowhere = "정박하고 오세요"}
+const NO := {prize = "파는 곳이 없습니다", full = "화물칸이 꽉 찼습니다", poor = "잔액 부족", cargo = "화물이 다 안 들어갑니다", rank = "계급 부족", broken = "수리부터 해야 합니다", loose = "정박하고 오세요", nowhere = "정박하고 오세요"}
 var yard: YardUI; var main: Node3D; var page := -1; var sel := 5; var goods := {}; var sig := ""; var body: Control; var list: VBoxContainer; var card: VBoxContainer; var table: VBoxContainer; var lots := 10; static var pics := {}
 
 static func pic(k: int) -> Texture2D:
@@ -23,8 +23,8 @@ func _button(t: String, sz := 15.) -> Button: var b := Button.new(); b.text = t;
 func _scroll() -> ScrollContainer: var s := ScrollContainer.new(); s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; s.size_flags_vertical = SIZE_EXPAND_FILL; return s
 func _process(_dt: float) -> void:
 	if not visible or body == null or yard.data.is_empty(): return
-	body.position = Vector2.ZERO; body.size = size
-	var s := "%d %d %s %s" % [page, sel, hash(yard.data), hash(goods)]; if s == sig: return
+	body.position = Vector2.ZERO; body.size = size; if page == 1: (body.get_child(0) as Control).custom_minimum_size.x = 400 * big() if size.x > 1000 else size.x * .42      # opened straight on this page there is no size yet
+	var s := "%d %d %s %s %s" % [page, sel, hash(yard.data), hash(goods), size]; if s == sig: return
 	sig = s; if page == 1: _fill_shop()
 	else: _fill_market()
 
@@ -42,11 +42,11 @@ func _fill_shop() -> void:
 		var r := HBoxContainer.new(); r.mouse_filter = MOUSE_FILTER_IGNORE; r.set_anchors_and_offsets_preset(PRESET_FULL_RECT); r.offset_left = 18; r.offset_right = -16; r.add_theme_constant_override("separation", 12); b.add_child(r)
 		r.add_child(UiKit.picture(shot(k), Vector2(104, 44) * big()))
 		var n := _label(Fleet.NAME[k], 16, HudBase.TX, 600); n.size_flags_horizontal = SIZE_EXPAND_FILL; n.mouse_filter = MOUSE_FILTER_IGNORE; r.add_child(n)
-		var ok: bool = rank >= int(e[2]) and cr >= int(e[1]); var p := _label("타는 중" if k == here else "파손" if e[5] else "호위 중" if _with(k) else "보유" if e[3] else NavUI.comma(e[1]), 15, HudBase.OR if k == here else HudBase.RD.lightened(.15) if e[5] else HudBase.GR if _with(k) else HudBase.TX if e[3] else YardUI.GN if ok else HudBase.DIM.lightened(.2), 500); p.mouse_filter = MOUSE_FILTER_IGNORE; r.add_child(p)
+		var ok: bool = rank >= int(e[2]) and cr >= int(e[1]); var p := _label("타는 중" if k == here else "파손" if e[5] else "호위 중" if _with(k) else "보유" if e[3] else "비매품" if k == Fleet.WON else NavUI.comma(e[1]), 15, HudBase.OR if k == here else HudBase.RD.lightened(.15) if e[5] else HudBase.GR if _with(k) else HudBase.TX if e[3] else YardUI.GN if ok and k != Fleet.WON else HudBase.DIM.lightened(.2), 500); p.mouse_filter = MOUSE_FILTER_IGNORE; r.add_child(p)
 	var e: Array = H[sel]; var s: Dictionary = e[4]; var o: Dictionary = yard.data.s
 	var bay := PanelContainer.new(); bay.add_theme_stylebox_override("panel", UiKit.box("box", Vector4(24, 20, 24, 20))); bay.mouse_filter = MOUSE_FILTER_PASS; card.add_child(bay); bay.add_child(UiKit.picture(shot(sel), Vector2(0, clampf(size.y * .42, 110., 420.))))
 	var top := HBoxContainer.new(); top.add_theme_constant_override("separation", 14); card.add_child(top); top.add_child(_label(Fleet.NAME[sel], 28, HudBase.TX, 700)); var by := _label("%s · %s" % [Fleet.YARD[sel], Fleet.size(sel)], 15, HudBase.DIM.lightened(.2)); by.size_flags_horizontal = SIZE_EXPAND_FILL; by.size_flags_vertical = SIZE_SHRINK_END; top.add_child(by)
-	var poor := int(e[1]) - cr; var b := _button("타는 중" if sel == here else "갈아타기" if e[3] else "%s부터" % MissionUI.RANK[int(e[2])] if rank < int(e[2]) else "%s cr 부족" % NavUI.comma(poor) if poor > 0 else "구입   %s" % NavUI.comma(e[1]), 17); b.name = "Buy"; b.disabled = sel == here or e[5] > 0 or not e[3] and (rank < int(e[2]) or poor > 0); b.custom_minimum_size = Vector2(190, 44) * big(); b.pressed.connect(func(): main.net.send("hull %d" % sel); main.sfx.play("lock", 0, .8)); var act := top
+	var poor := int(e[1]) - cr; var b := _button("타는 중" if sel == here else "갈아타기" if e[3] else "뺏어야 얻음" if sel == Fleet.WON else "%s부터" % MissionUI.RANK[int(e[2])] if rank < int(e[2]) else "%s cr 부족" % NavUI.comma(poor) if poor > 0 else "구입   %s" % NavUI.comma(e[1]), 17); b.name = "Buy"; b.disabled = sel == here or e[5] > 0 or not e[3] and (sel == Fleet.WON or rank < int(e[2]) or poor > 0); b.custom_minimum_size = Vector2(190, 44) * big(); b.pressed.connect(func(): main.net.send("hull %d" % sel); main.sfx.play("lock", 0, .8)); var act := top
 	if size.x <= 1000: act = HBoxContainer.new(); act.add_theme_constant_override("separation", 10); card.add_child(act)      # a phone: the buttons on a line of their own
 	act.add_child(b)
 	if not b.disabled: UiKit.go(b)

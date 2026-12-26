@@ -141,6 +141,7 @@ func run() -> void:
 				await tap.call(Y.tabs[2]); await snap("market"); await tap.call(row.call("q", "tbuy 0")); await wait(.3); check(int(Y.port.goods.L[0][2]) > 0, "%d t of food" % Y.port.goods.L[0][2]); await snap("loaded"); await tap.call(row.call("q", "tsell 0 all")); await wait(.3); check(int(Y.port.goods.L[0][2]) == 0, "sold")
 			else:
 				for q in Fleet.ORDER:
+					if q == Fleet.WON: continue
 					if q != Y.kind: await tap.call(Y.tabs[1]); Y.port.find_children("*", "ScrollContainer", true, false)[0].ensure_control_visible(row.call("k", q)); await wait(.2); await tap.call(row.call("k", q)); await snap("shop%d" % q); await tap.call(Y.port.find_child("Buy", true, false)); check(await until(func(): return Y.kind == q, 6.), "now the %s, %d cr" % [Fleet.NAME[q], Y.data.cr]); await wait(1.); check(main.net.kind(int(main.st.me.c)) == q, "and we sit in it")
 					await tap.call(Y.tabs[0]); await show_.call("Ea"); await snap("tree%d" % q)
 					if q == 0:
@@ -168,13 +169,17 @@ func run() -> void:
 			main.net.send("dest p 4"); await wait(.3); main.net.send("cruise 1"); check(await until(func(): return int(main.st.nav.md) == 2, 30.), "under way"); await wait(3.); await snap("cruise"); check(main.st.trk.any(func(q): return q.i == int(main.st.nav.wg[0][0])), "with it"); main.net.send("cruise 0"); await until(func(): return int(main.st.nav.md) == 0, 5.); await wait(6.); await snap("there"); check(main.st.nav.has("wg"), "still with us")
 		"trees":                     # the branches only one hull has (a save with both hulls: rich)
 			var Y: YardUI = main.hud.yard; await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); await until(func(): return main.hud.berthb.visible, 3.); await click(main.hud.berthb.get_global_rect().get_center()); await wait(.6)
-			for q in [[13, "Bb", "B"], [11, "Hd", "Hc"], [15, "Hj", "H"], [16, "Ej", "Ea"], [17, "Dj", "Da"], [18, "Gj", "Ga"], [19, "Mk", "Ma"], [20, "Ek", "Ea"], [21, "Dk", "Da"], [22, "Hk", "H"], [23, "Ep", "Ea"], [24, "Wk", "Wa"], [25, "En", "Ea"], [26, "Dn", "Da"]]:
+			for q in [[13, "Bb", "B"], [11, "Hd", "Hc"], [15, "Hj", "H"], [16, "Ej", "Ea"], [17, "Dj", "Da"], [18, "Gj", "Ga"], [19, "Mk", "Ma"], [20, "Ek", "Ea"], [21, "Dk", "Da"], [22, "Hk", "H"], [23, "Ep", "Ea"], [24, "Wk", "Wa"], [25, "En", "Ea"], [26, "Dn", "Da"], [27, "Hn", "H"], [29, "Wn", "Wa"]]:
 				main.net.send("hull %d" % q[0]); check(await until(func(): return int(Y.data.k) == q[0] and Y.node.has(q[1]), 4.), "hull %d has %s" % [q[0], q[1]]); await wait(.8); var p: Vector2 = Y.o + Vector2(Y.node[q[1]][0], Y.node[q[1]][1]) * Y.k
 				if Gfx.touch: await click(p)
 				else: await hover(p)
 				await wait(.5); await snap("%d" % q[0]); var L: Array = Y.node.values(); var near := 0
 				for i in L.size(): for j in i: near += int(Vector2(L[i][0] - L[j][0], L[i][1] - L[j][1]).length() < 70.)
 				check(near == 0, "%d nodes stand on each other" % near)
+		"prize":                     # the ship no yard sells: how the yard says so, and the work that wins her
+			var Q: MissionUI = main.hud.quests; await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.questb.visible, 3.), "made fast"); var Y: YardUI = main.hud.yard; Y.open(1); await wait(.6); Y.port.sel = Fleet.WON; Y.port.sig = ""; await wait(.6); await snap("shop")
+			var b: Button = Y.port.find_child("Buy", true, false); check(b and b.disabled and b.text == "뺏어야 얻음", "not for sale: %s" % (b.text if b else "")); Y.close(); Q.open(); check(await until(func(): return Q.offers.any(MissionUI.prize), 3.), "somebody wants her whole"); var m: Array = Q.offers.filter(MissionUI.prize)[0]; await wait(.5); await snap("board"); check("까마귀밥" in MissionUI.what(m), MissionUI.what(m))
+			main.net.send("take %d %d %d 0 1" % m.slice(0, 3)); check(await until(func(): return Q.jobs.any(MissionUI.prize), 3.), "taken"); await wait(.4); await snap("taken")
 		"jobs":                      # the board, work taken, and the way to it
 			var Q: MissionUI = main.hud.quests; await press(KEY_H); await until(func(): return main.hud.docking.busy(), 3.); await press(KEY_H); check(await until(func(): return main.hud.questb.visible, 3.), "made fast, a button for the board"); await snap("docked"); await press(KEY_0); await wait(.6); check(Q.visible and Q.offers.size() >= 3 and Q.jobs.is_empty(), "%d missions: %s" % [Q.offers.size(), Q.offers.map(func(m): return MissionUI.what(m))]); await snap("board")
 			var near: Array = Q.offers.filter(func(m): return int(m[0]) != 5); for k in 2: main.net.send("take %d %d %d" % near[k].slice(0, 3))

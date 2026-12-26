@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
     if (argc > 3 && !strcmp(argv[1], "home")) return home_(argv[2], atoi(argv[3]));
     if (argc > 4 && !strcmp(argv[1], "round")) return round_(atoi(argv[2]), atoi(argv[3]), argv[4]);
     static const char* P[] = {"far", "line", "slide", "touch", "pull", "held", "leave", "back", "hold", "hand"}; bool loud = argc > 1; char b[300];
-    if (!halt) for (const char* n : {"spine", "destroyer", "sniper", "carrier", "titan", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth", "crane", "tortoise", "mastiff", "hyena"}) {
+    if (!halt) for (const char* n : {"spine", "destroyer", "sniper", "carrier", "titan", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth", "crane", "tortoise", "mastiff", "hyena", "dispatch", "reaver", "fast"}) {
         if (const char* o = getenv("ONLY"); o && strcmp(o, n)) continue; auto d = Design::load(std::string(DATA_DIR) + "/" + n + ".ship"); auto rig = rigOf(d); int k0 = 0; for (auto& z : rig->noz) k0 += !z.kind; printf("== %s: %d small nozzles, lock at %.0f %.0f %.0f, bow %.0f\n", n, k0, rig->port.x, rig->port.y, rig->port.z, rig->bow);
         for (int hurt = 0; hurt < 2; hurt++) {
             World w(7); int id = w.spawn(n, d, {0, 0, 0}, {.3, 1, 0}); Ship& s = *w.find(id); auto k = std::make_shared<Dock>(); k->rig = rig; k->site = 0; V3 far = norm(V3{-.7, .5, -.2}) * 2.2e4; k->at = far; k->berth = Dock::nearest(far, {}); k->cx = std::max(3400., 2850 + rig->bow - rig->port.x); s.dk = k; s.push = 5; s.vel = {30, -20, 10};
@@ -88,7 +88,7 @@ int main(int argc, char** argv) {
         }
     }
     puts("== the captain's own hand");
-    if (!halt) for (const char* n : {"spine", "destroyer", "sniper", "carrier", "titan", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth", "crane", "tortoise", "mastiff", "hyena"}) for (int at : {2, 30, 45}) {
+    if (!halt) for (const char* n : {"spine", "destroyer", "sniper", "carrier", "titan", "patrol", "tug", "freighter", "frigate", "survey", "interceptor", "smuggler", "gunboat", "ram", "missile", "courier", "jammer", "armored", "privateer", "greyhound", "wolfhound", "hermit", "mammoth", "crane", "tortoise", "mastiff", "hyena", "dispatch", "reaver", "fast"}) for (int at : {2, 30, 45}) {
         auto d = Design::load(std::string(DATA_DIR) + "/" + n + ".ship"); World w(3); int id = w.spawn(n, d, {}, {.3, 1, 0}); Ship& s = *w.find(id); auto k = std::make_shared<Dock>(); k->rig = rigOf(d); k->site = 0; k->at = norm(V3{-.7, .5, -.2}) * 1.8e4; k->berth = Dock::nearest(k->at, {}); k->cx = std::max(3400., 2850 + k->rig->bow - k->rig->port.x); s.dk = k; s.push = std::max(1., 300 * s.hull.mass / s.thrustMax());
         for (int i = 0; i < 60 * at; i++) w.step(); k->take(s, true); int p0 = k->phase; V3 v0 = s.vel; const double far0 = len(k->togo);
         s.in.throttle = 1; k->push = {1, 0, 0}; for (int i = 0; i < 60 * 3; i++) w.step(); double gained = len(s.vel - v0);

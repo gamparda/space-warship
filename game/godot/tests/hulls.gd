@@ -91,6 +91,6 @@ func craft(n: String) -> void:                       ## one of the craft by itse
 		await pic(n + "craft_" + q[0])
 func small(k: int, n: String) -> void:                       ## the six little ones: every weapon they have goes off
 	if main.net.has("mis"): await until(func(): return main.target().get("l", 0) >= 3, 30.); await key(KEY_M); check(await until(func(): return main.st.ms.size() > 0, 12.), "missiles away"); await wait(.6); await pic(n + "mis")
-	if main.net.has("spinal"): check(await until(func(): return main.st.me.gerr >= 0 and main.st.me.gerr < .001, 60.), "the bow is on the target"); await key(KEY_ENTER); check(await until(func(): return main.st.me.dark > 0, 12.), "the gun has fired"); await pic(n + "shot")
+	if main.net.has("spinal"): check(await until(func(): return main.st.me.gerr >= 0 and main.st.me.gerr < .001, 60.), "the bow is on the target"); check(k != 29 or await until(func(): return "+" in main.hud.btn.spinal.word, 20.), "gun button: " + main.hud.btn.spinal.word); await key(KEY_ENTER); check(await until(func(): return main.st.me.dark > 0, 12.), "the gun has fired"); await pic(n + "shot")
 	if main.net.has("dash"): await until(func(): return main.st.me.dark <= 0, 9.); await key(KEY_8); await wait(1.2); check(main.st.me.g > 25., "the dash: %.0f g" % main.st.me.g); await pic(n + "dash")
 	await key(KEY_G); await wait(8.); await pic(n + "fight"); check(main.st.me.alive == 1 or main.st.me.alive == true, "still there")

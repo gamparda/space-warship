@@ -196,4 +196,5 @@ FLEET += FLEET3          # two that take ships whole, one that stays whole, and 
 from fleet4 import FLEET4
 FLEET += FLEET4          # the big ones
 from fleet5 import FLEET5
-FLEET += FLEET5          # for people who have made it
+from fleet6 import FLEET6
+FLEET += FLEET5 + FLEET6          # for people who have made it

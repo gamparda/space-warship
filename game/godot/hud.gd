@@ -41,6 +41,10 @@ func at_yard() -> bool: return dock.visible or yard.visible
 func berth(v: bool) -> void: berthb.visible = v         ## made fast at a harbour: the yard is open
 
 func show_game(v: bool) -> void: tex.visible = false; bar.visible = v and not Gfx.touch; parts.visible = v and not Gfx.touch
+## a fast battleship adds its own way to the shell: how much, against what we aim at (World::RUSH)
+func rush(t: Dictionary) -> String:
+	var k: float = (yard.data.s if yard.ours() else main.net.design.get("stat", {})).get("run", 0.); if k <= 0 or not t.has("pos"): return ""
+	var d: Vector3 = t.pos; var q := clampf(-d.normalized().dot(t.get("vel", Vector3.ZERO) - main.st.me.get("vel", Vector3.ZERO)) / 1500., 0., 1.) * k; return " +%d%%" % roundi(q * 100) if q >= .01 else ""
 var ins := false
 func set_inside(v: bool) -> void: ins = v; bar.visible = not v and not Gfx.touch; parts.visible = false
 func enter() -> void:
@@ -206,7 +210,7 @@ func _process(dt: float) -> void:
 	btn.torp.show_("어뢰" if m.trl <= 0 else "%d초" % ceili(m.trl), tw, ready if tok else none, str(int(m.trn)))
 	if only: btn.spinal.show_("어뢰" if m.trl <= 0 else "%d초" % ceili(m.trl), tw, ready if tok else none)
 	elif m.dark <= 0 and main.gone("spinal"): btn.spinal.show_(main.gone("spinal"), 0., none)
-	else: btn.spinal.show_("충전 중" if m.spool > 0 else "정전" if m.dark > 0 else "주포", minf(1, m.e / .8) if m.dark <= 0 else 0., Color(CY, .95) if aligned and m.e > .5 and m.dark <= 0 else none)
+	else: btn.spinal.show_("충전 중" if m.spool > 0 else "정전" if m.dark > 0 else "주포" + rush(t), minf(1, m.e / .8) if m.dark <= 0 else 0., Color(CY, .95) if aligned and m.e > .5 and m.dark <= 0 else none)
 	btn.missile.show_("%d초" % ceili(m.mrl) if m.mrl > 0 else "미사일" if m.mis > 0 else "없음", 1. if m.mrl <= 0 and m.mis > 0 else .35, none, str(int(m.mis))); btn.free.show_("포탑 사격", 1., none, str(int(m.ammo)))
 	if m.dark <= 0:
 		for q in [["missile", "launcher"], ["free", "turret"], ["oracle", "oracle"], ["phantom", "decoy"]]: if btn[q[0]].visible and main.gone(q[1]): out[q[0]] = main.gone(q[1])
