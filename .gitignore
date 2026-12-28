@@ -20,3 +20,5 @@ game/godot/textures/**/*.png
 game/godot/textures/**/*.png.import
 game/godot/textures/**/*.jpg
 game/godot/textures/**/*.jpg.import
+# made by game/tools/sounds.py
+game/godot/sounds/

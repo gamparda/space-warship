@@ -115,7 +115,8 @@ func _menu() -> void:
 func _reels(P: VBoxContainer) -> ScrollContainer:    ## the fights kept on this computer
 	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.custom_minimum_size = Vector2(0, 330 if Gfx.touch else 470); P.add_child(sc); var v := VBoxContainer.new(); v.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 6); sc.add_child(v)
 	P.visibility_changed.connect(func(): if P.is_visible_in_tree(): main.reels.fill(v)); main.reels.changed.connect(func(): if P.is_visible_in_tree(): main.reels.fill(v)); return sc
-var reelp := PanelContainer.new()
+var reelp := _shut(PanelContainer.new())
+static func _shut(c: Control) -> Control: c.visible = false; return c          ## a panel nobody opened yet must not hold the keys back
 func reels(on: bool) -> void:                        ## the same list in the middle of the game
 	if on and not reelp.get_parent(): reelp.add_theme_stylebox_override("panel", _plate()); reelp.visible = false; add_child(reelp); var v := VBoxContainer.new(); reelp.add_child(v); v.custom_minimum_size.x = 560; _reels(v); var b := Button.new(); b.text = "닫기"; b.focus_mode = FOCUS_NONE; v.add_child(b); b.pressed.connect(reels.bind(false))
 	reelp.visible = on; if on: sheet.visible = false; reelp.move_to_front(); reelp.reset_size(); reelp.position = ((size - reelp.size) / 2).max(Vector2.ZERO)

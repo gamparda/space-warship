@@ -21,6 +21,7 @@ func _ready() -> void:
 	H.open_page("설정"); await wait(.5); await snap("k0_start"); await press(H.menu, "자세한 설정"); check(H.opts.visible, "all settings from the start screen"); await wait(.2); check(H.opts.size.y < 400, "the sheet is only as tall as what is on it: %d" % H.opts.size.y); await snap("k1_start_opts"); await key(KEY_ESCAPE); check(not H.opts.visible and H.page == "설정", "Esc puts them away")
 	main.play("127.0.0.1", "시험", true, 1, int(a[i + 2]), 1, "none", [0, 0, 0, 0, 0, 0, 0, 0], "new"); while main.st.is_empty() or not main.ships.has(main.my_id): await wait(.1)
 	await wait(4.)
+	while H.letter.visible: H.letter.close(); await wait(.3)          # the welcome comes first
 	# 1: Esc twice
 	await key(KEY_ESCAPE); check(H.sheet.visible, "outside: Esc opens the menu"); await snap("k2_menu"); await key(KEY_ESCAPE); check(not H.sheet.visible and main.started, "Esc again only closes it")
 	for n in 6: await key(KEY_ESCAPE)

@@ -2,7 +2,7 @@ extends Node3D
 const PART := {reactor = "반응로", capacitor = "축전기", engine = "엔진", rcs = "자세제어", tank = "추진제", radiator = "방열판", magazine = "탄약고", sensor = "센서", core = "지휘실", turret = "포탑", spinal = "주포", conduit = "배선", pd = "요격 레이저", launcher = "미사일 발사관", ring = "워프 고리", coil = "관성 코일", foundry = "나노 공장", decoy = "허상 투사기", oracle = "예측핵", jammer = "전파 방해기", bay = "격납고"}
 const TECH := {field = "공간 왜곡장", inertia = "관성 저장", nano = "나노 재건", oracle = "예측 전술핵", jam = "전파 방해"}
 var SUN := Vector3(-.46, .634, .613); var space := Space.new(); var fill := DirectionalLight3D.new(); var sun_e := 1.
-var net := Net.new(); var sfx := Sfx.new(); var fx: FX; var hud: Hud; var inside: Interior
+var net := Net.new(); var sfx := Sfx.new(); var music := Music.new(); var fx: FX; var hud: Hud; var inside: Interior
 var cam := Camera3D.new(); var zoom_cam := Camera3D.new(); var zoom := SubViewport.new()
 var ships := {}; var st := {}; var logs: Array = []; var struck: Array = []          # struck: [where it came from, when, how hard], the last few seconds
 var yaw := .5; var pitch := .25; var dist := 520.; var dist_now := 900.; var shake := 0.; var want := 0.; var white := 0.; var was_lvl := 0; var was_spool := 0.; var frame_no := 0.; var started := false
@@ -10,7 +10,7 @@ var env: Environment; var sun := DirectionalLight3D.new(); var U := 1.; var my_i
 
 func _ready() -> void:
 	if OS.get_cmdline_user_args().size(): get_window().unfocusable = true          # a test run neither takes the keyboard from a game being played nor hears its keys
-	preload("res://self_up.gd").from_game(self); Gfx.start(); Opt.start(); Interior.globals(); ShipView.load_parts(); add_child(net); add_child(sfx); fx = FX.new(); add_child(fx); flock = Flock.new(); add_child(flock)
+	preload("res://self_up.gd").from_game(self); Gfx.start(); Opt.start(); Interior.globals(); ShipView.load_parts(); add_child(net); sfx.main = self; add_child(sfx); music.main = self; add_child(music); fx = FX.new(); add_child(fx); flock = Flock.new(); add_child(flock)
 	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680); get_window().content_scale_factor = TouchUI.scale_for(get_window()) if Gfx.touch else 1.; if Gfx.touch: get_window().size_changed.connect(func(): Gfx.apply.call_deferred(self); get_window().content_scale_factor = TouchUI.scale_for(get_window())); Input.emulate_touch_from_mouse = not OS.has_feature("mobile")
 	sun.look_at_from_position(SUN * 10, Vector3.ZERO); sun.light_energy = 3.4; sun.light_color = Color(1, .95, .87); sun.light_angular_distance = .3; sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = .08; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .45; add_child(sun)
@@ -43,6 +43,7 @@ func _ready() -> void:
 	if a.has("--blind"): var dB: Node = load("res://tests/blind.gd").new(); dB.main = self; add_child(dB)
 	if a.has("--crisp"): var dK2: Node = load("res://tests/crisp.gd").new(); dK2.main = self; add_child(dK2)
 	if a.has("--first"): var dF1: Node = load("res://tests/first.gd").new(); dF1.main = self; add_child(dF1)
+	if a.has("--sound"): var dN: Node = load("res://tests/sound.gd").new(); dN.main = self; add_child(dN)
 	if a.has("--replay"): var dR9: Node = load("res://tests/replay_test.gd").new(); dR9.main = self; add_child(dR9)
 	if a.has("--quit"): var dQ: Node = load("res://tests/quit.gd").new(); dQ.main = self; add_child(dQ)
 	if a.has("--sky"): var dS: Node = load("res://tests/sky.gd").new(); dS.main = self; add_child(dS)
@@ -219,8 +220,8 @@ func _process(dt: float) -> void:
 	var L := []
 	for l in st.la: if mp.has(int(l[2])) and ships.has(int(l[0])): L.append([ships[int(l[0])].laser(int(l[1]), mp[int(l[2])]), mp[int(l[2])]])
 	L.append_array(flock.update(st, dt, mp, frame_no, fx)); fx.set_lasers(L); tick_t -= dt
-	if L.size() and tick_t <= 0: tick_t = .11; sfx.play("pd", -10, randf_range(.9, 1.15))
-	_phantoms(dt); _dangers(dt, m)
+	if L.size() and tick_t <= 0: tick_t = .11; sfx.at("pd", L[0][0], -4., randf_range(.9, 1.15), 600.)
+	_phantoms(dt); _dangers(dt, m); _hear(dt, m)
 	fx.tick(dt, m.vel, frame_no)
 	# target view
 	var tg := shown(); var see: bool = tg.has("rot"); zoom.render_target_update_mode = (Gfx.zoom_mode(Engine.get_process_frames()) if see else SubViewport.UPDATE_DISABLED) as SubViewport.UpdateMode
@@ -433,6 +434,11 @@ func _shatter(v: ShipView, died: Array, vel: Vector3) -> void:
 		var q := v.cell_pos(died[k]); var out := (q - c).normalized() + Vector3(0, q.y, q.z).normalized() * .8 + Vector3(randf() - .5, randf() - .5, randf() - .5)
 		for n in 3 if died.size() < 12 else 1: fx.debris(v.transform * (q + Vector3(randf() - .5, randf() - .5, randf() - .5) * .6 * v.C), vel + v.transform.basis * (out * randf_range(3, 34 if big else 20) * (4. if v.big else 1.)), randf_range(.35, 1.25) * (11. if v.big else v.K))
 
+func _won() -> void:                                 ## the last of them is gone
+	if not st.trk.any(func(t): return t.get("alive", 1) != 0 and not t.has("fr") and int(t.l) >= 2 and int(t.i) != kill[0]): music.heat = 0.; music.sting("win")
+func _hear(dt: float, m: Dictionary) -> void:        ## engines, the drive between the planets, and the room one stands in
+	var md: int = int(st.nav.md) if st.has("nav") else 0; var r: Dictionary = inside.decks.R.get(inside.decks.place, {}) if inside.on and not inside.away() and inside.decks else {}; var b: Array = r.get("box", [-2., 2., 0., 9.]); var big := maxf(b[1] - b[0], b[3])
+	sfx.hear(dt, clampf(absf(float(m.thr)), 0., 1.6) if m.get("alive", 1) != 0 and md != 4 else 0., 1. if md == 4 else .6 if md == 2 else 0., inside.on, big, .55 if inside.decks and inside.decks.place in ["cabins", "lounge", "briefing", "medbay"] else 1.)
 func _event(e: Dictionary) -> void:
 	if replay:
 		if e.o == net.me and e.y == "hit": close_replay(); say("공격받고 있습니다. 다시보기를 닫았습니다", Color(1, .42, .34))
@@ -448,26 +454,31 @@ func _event(e: Dictionary) -> void:
 				var r := s.fire(e.m)
 				var z := 11. if s.big else [1., 1., .6, 1.5, 3., .5, .55, .7, .7, .55, .5, .5, .7, .6, .6, .35, .65, .9, .65, .8, 1.4, 1.2, 1.8, 1.5, 2.2, 2.9, 2.6, .28, 1.8, 2.6][s.kind] as float
 				if r.size(): fx.shot(r[0], r[1], s.get_meta("vel"), z)
-				if from_me: inside.muzzle = minf(6, inside.muzzle + 2.5); sfx.play("gun", -5 if not s.big else 0, randf_range(.92, 1.08) * (.55 if s.big else 1.)); shake += .05
+				if from_me: inside.muzzle = minf(6, inside.muzzle + 2.5); sfx.play("gun", -5 if not s.big else 0, randf_range(.92, 1.08) * (.55 if s.big else 1.)); shake += .05; music.hot(.05)
+				else: sfx.at("far", s.position, 0. if not s.big else 5., randf_range(.9, 1.15) * (.7 if s.big else 1.), 900. * maxf(1., z)); music.hot(.012)
 		"launch":
 			var s: ShipView = ships.get(e.f)
 			if e.m < 0: fx.flash(Net.g([e.a[0] - st.o[0], e.a[1] - st.o[1], e.a[2] - st.o[2]]), st.me.vel, 40., .3, Color(1, .8, .55, 3))          # from one of the craft
 			elif s: var d: Dictionary = s.D.mods[e.m]; var n := Net.g(d.n); fx.flash(s.transform * (Net.g(d.c) + n * s.C), s.get_meta("vel"), 30. * (5. if s.big else 1.), .35, Color(1, .8, .55, 4), 4)
 			if from_me: sfx.play("missile", -9, randf_range(.8, 1.2))
-			elif tick_t <= 0: sfx.play("alarm", -4); tick_t = 1.
+			else:
+				if s: sfx.at("missile", s.position, -2., randf_range(.7, .9), 900.)
+				if tick_t <= 0: sfx.play("alarm", -4); tick_t = 1.
+				music.hot(.08)
 		"intercept":
 			var at: Vector3 = Net.g([e.a[0] - st.o[0], e.a[1] - st.o[1], e.a[2] - st.o[2]]); fx.blast(at, Net.g(e.b) * .2 + st.me.vel * .8, 80, .9, Color(1, .68, .38, 1.5), null, 0., false)
 			if e.sp == 4: fx.blast(at, st.me.vel, 420, 1.6, Color(1, .6, .3, 1.5), null, 14); if from_me: say("어뢰 요격", good)
-			if from_me: sfx.play("hit", -16, 1.7)
+			sfx.at("boom", at, -8., 1.7, 900.)
 		"scramble":
 			if from_me: sfx.play("missile", -13, randf_range(.55, .65))
 		"craftlost":
 			var at: Vector3 = Net.g([e.a[0] - st.o[0], e.a[1] - st.o[1], e.a[2] - st.o[2]]); fx.blast(at, Net.g(e.b) * .3 + st.me.vel * .7, 120, 1.1, Color(1, .62, .32, 1.8), null, 6.)
+			sfx.at("boom", at, -10., 1.9, 900.)
 			if mine: say("함재기 1기 상실", bad)
 			elif from_me: say("적 함재기 격추", good)
 		"shock":                                              # a siege torpedo takes the whole neighbourhood with it
 			var at: Vector3 = Net.g([e.a[0] - st.o[0], e.a[1] - st.o[1], e.a[2] - st.o[2]]); fx.shock(at, st.me.vel, e.n)
-			sfx.play("boom", 2 - at.length() / 2e4); shake = minf(1.2, shake + .5 * exp(-at.length() / 2e4)); if from_me: say("공성 어뢰 폭발", good)
+			sfx.at("boom", at, 6., .7, 9000.); music.hot(.3); shake = minf(1.2, shake + .5 * exp(-at.length() / 2e4)); if from_me: say("공성 어뢰 폭발", good)
 		"hot":
 			say("%s 과열: 무기 정지" % who, c); if mine: sfx.play("alarm", 2)
 		"fielddown":
@@ -495,18 +506,23 @@ func _event(e: Dictionary) -> void:
 			var s: ShipView = ships.get(e.f)
 			if s: var z := 13. if s.big else 5. if s.cls == 3 else 1.; var b0: float = 3700. if s.big else 354. if s.kind == 3 else 82. if s.kind == 10 else 155.; fx.spinal(s, b0, Net.g(e.b), s.get_meta("vel"), z)
 			if from_me: say("주포 발사", good); sfx.play("spinal", 2); shake = 1.; white = .14
-			else: say("%s 주포 발사" % net.names.get(e.f, "적"), bad); sfx.play("alarm")
+			else:
+				say("%s 주포 발사" % net.names.get(e.f, "적"), bad); sfx.play("alarm", -4); music.hot(.3)
+				if s: sfx.at("spinal", s.position, 3., .9, 5000.)
 		"hit":
 			if v:
 				var a := Net.g(e.a); var b := Net.g(e.b); var n := (a - b).normalized() if a.distance_to(b) > .1 else a.normalized(); var k: float = [1., 3.2, 1.5, 5., 9., 7.][int(e.sp)] * (4. if e.sp == 1 and (net.is_big(net.cls.get(e.f, 0)) or net.cls.get(e.f, 0) == 3) else 1.); if v.big: v.kick = minf(1, v.kick + .12)
 				fx.impact(v, a, b, n, k, e.n > 0, a.distance_to(b) > 12, e.sp in [1, 3, 4, 5])
-			if mine: sfx.play("hit", 0 if e.sp == 0 else 5, randf_range(.85, 1.1)); shake = minf(1.2, shake + (1.1 if e.sp in [1, 4, 5] else .22))
+			var bare: bool = e.n <= 0 and e.sp == 0          # it glanced off
+			if mine: sfx.at("ric" if bare else "hit", (v.transform * Net.g(e.a)) if v else Vector3.ZERO, 3. if bare else 1. if e.sp == 0 else 6., randf_range(.85, 1.1), 4000. * U); music.hot(.1)
+			elif v: sfx.at("ric" if bare else "hit", v.position, -4., randf_range(.7, .95), 700.); music.hot(.06 if from_me else .01)
+			if mine: shake = minf(1.2, shake + (1.1 if e.sp in [1, 4, 5] else .22))
 			var side := ""
 			if mine and v and e.has("d"): var d := Net.g(e.d); side = " (%s)" % side_of(d); _struck(v.transform.basis * d, 1. if e.n > 0 or e.sp > 0 else .6)
 			if mine or from_me: say("%s: %s" % [("충돌" if e.sp == 5 else "어뢰 피격" if e.sp == 4 else "주포 피격" if e.sp == 1 else "피격") + side if mine else who + (" 들이받음" if e.sp == 5 else " 명중"), "%d칸 파괴" % e.n if e.n > 0 else "도탄"], c)
 		"boom":
 			if v: var p := Net.g(v.D.mods[e.m].c); fx.secondary(v, p, v.K)
-			say("%s %s 유폭" % [who, part_name(net.design_of(e.o).mods[e.m])], c); sfx.play("boom", 4 if mine else -8)
+			say("%s %s 유폭" % [who, part_name(net.design_of(e.o).mods[e.m])], c); sfx.at("boom", v.position if v else Vector3.ZERO, 5. if mine else 2., 1., 1600.)
 			if mine: shake = 1.6
 		"disabled":
 			say("%s %s 파괴" % [who, mod], c)
@@ -525,14 +541,15 @@ func _event(e: Dictionary) -> void:
 		"fuse": say("보조 원자로 폭주! Backspace로 떼어 내세요" if mine else "%s 보조 원자로 폭주" % who, c); if mine: sfx.play("klaxon", 3)
 		"eject": say("%s 보조 원자로 투기" % who, good if mine else c); if v: var p := Net.g(v.D.mods[e.m].c); fx.sparks(v, p, Vector3.UP, 120, 90, 1.2, 1., Color(1, .7, .35), 40); if mine: sfx.play("groan")
 		"blast":
-			say("%s 보조 원자로 폭발" % who, c); sfx.play("boom", 5 if mine else -6); if mine: shake = 1.6
+			say("%s 보조 원자로 폭발" % who, c); sfx.at("boom", v.position if v else Vector3.ZERO, 6. if mine else 3., .85, 2400.); if mine: shake = 1.6
 			if v: var p := Net.g(v.D.mods[e.m].c); fx.secondary(v, p, 1.5, Color(1, .62, .32))
 		"severed": say("%s 함체 %d칸 분리" % [who, e.n], c)
 		"killed":
 			say("지휘실 상실" if mine else "%s 격침" % who, c)
-			if v: fx.death(v)
+			if v: fx.death(v); sfx.at("boom", v.position, 5., .6, 4000.)
 			if Net.now() - held.get(int(e.o), -9.) < 2.: kill = [int(e.o), Net.now()]
-			if mine: sfx.play("boom", 3)
+			if mine: sfx.play("boom", 3); music.sting("loss")
+			elif from_me: _won.call_deferred()
 
 ## what is left of a kind of system on our own ship: "" while any of it works, else why not
 func gone(type: String) -> String:

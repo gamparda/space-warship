@@ -35,7 +35,7 @@ static func v3(a) -> Vector3: return Vector3(a[0], a[1], a[2])
 
 func _ready() -> void:
 	layer.layer = 2; layer.visible = false; add_child(layer)
-	vp.own_world_3d = true; vp.transparent_bg = true; vp.msaa_3d = Viewport.MSAA_4X; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; vp.positional_shadow_atlas_size = 2048; add_child(vp)
+	vp.own_world_3d = true; vp.audio_listener_enable_3d = true; vp.transparent_bg = true; vp.msaa_3d = Viewport.MSAA_4X; vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; vp.positional_shadow_atlas_size = 2048; add_child(vp)
 	pic.texture = vp.get_texture(); pic.mouse_filter = Control.MOUSE_FILTER_IGNORE; pic.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pic.material = Opt.sharpen(); layer.add_child(pic); over.inside = self; layer.add_child(over)
 	for p in [hum, hum2]: add_child(p)
 
@@ -105,9 +105,9 @@ func _build() -> void:
 	vp.add_child(decks); decks.setup(self); map = DeckMap.new(); layer.add_child(map); map.setup(self); sun.light_cull_mask = 1; flash.light_cull_mask = 1; core_l.light_cull_mask = 1 if halls else Room.LAY
 	if plan: var r: Dictionary = decks.R[decks.D.bridge]; flash.position = r.T * Vector3(0, 2.5, r.box[3] + 3.)          # outside the bow window
 	if away(): visit = Hulk.new() if hulk else Harbour.new(); vp.add_child(visit); visit.setup(self)
-	main.sfx.bank.step = main.sfx.make(.16, func(q, n): return (sin(TAU * 92 * q) * .5 + sin(TAU * 410 * q) * .12 + n * .25) * exp(-q * 34), .3); main.sfx.bank.door = main.sfx.make(.6, func(q, n): return (n * .3 * sin(PI * minf(1, q / .5)) + sin(TAU * (60 * q + 50 * q * q)) * .2 * exp(-q * 4)) + sin(TAU * 74 * q) * exp(-absf(q - .5) * 40) * .4, .2); main.sfx.bank.hiss = main.sfx.make(1.4, func(q, n): return n * .5 * sin(PI * q / 1.4), .6)
+	main.sfx.own("step", .16, func(q, n): return (sin(TAU * 92 * q) * .5 + sin(TAU * 410 * q) * .12 + n * .25) * exp(-q * 34), .3); main.sfx.own("door", .6, func(q, n): return (n * .3 * sin(PI * minf(1, q / .5)) + sin(TAU * (60 * q + 50 * q * q)) * .2 * exp(-q * 4)) + sin(TAU * 74 * q) * exp(-absf(q - .5) * 40) * .4, .2); main.sfx.own("hiss", 1.4, func(q, n): return n * .5 * sin(PI * q / 1.4), .6)
 	hum.bus = "Hum"; hum2.bus = "Hum"
-	hum.stream = _loop(func(q, n): return sin(TAU * 50 * q) * .22 + sin(TAU * 100 * q) * .08 + sin(TAU * 27 * q) * .2 + n * .06, .2); hum2.stream = _loop(func(q, n): return (sin(TAU * 41 * q) * .4 + sin(TAU * 82 * q) * .2 + sin(TAU * 123 * q) * .13) * (.8 + .2 * sin(TAU * 3 * q)) + n * .07, .3)
+	hum.stream = main.sfx.loop("l_hum", func(q, n): return sin(TAU * 50 * q) * .22 + sin(TAU * 100 * q) * .08 + sin(TAU * 27 * q) * .2 + n * .06, .2); hum2.stream = main.sfx.loop("l_core", func(q, n): return (sin(TAU * 41 * q) * .4 + sin(TAU * 82 * q) * .2 + sin(TAU * 123 * q) * .13) * (.8 + .2 * sin(TAU * 3 * q)) + n * .07, .3)
 
 var sm: ShaderMaterial; var em: ShaderMaterial; var screen_n := 0
 func screen(s: Dictionary, into: Node) -> MeshInstance3D:
@@ -118,9 +118,6 @@ func screen(s: Dictionary, into: Node) -> MeshInstance3D:
 	return q
 func unscreen(q: MeshInstance3D) -> void: eyes = eyes.filter(func(e): return e[0] != q)
 func say(s: String) -> void: words = s; words_t = 2.6
-func _loop(f: Callable, lp: float) -> AudioStreamWAV:            # whole periods in two seconds, so it never clicks
-	var w: AudioStreamWAV = main.sfx.make(2., f, lp); w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 400; w.loop_end = 400 + 22050; return w
-
 func _puff(at: Vector3, c: Color, n: int, life: float, dir: Vector3, v: float, sz: float, spark: bool) -> GPUParticles3D:
 	var p := GPUParticles3D.new(); p.position = at; p.amount = n; p.lifetime = life; p.emitting = false; p.local_coords = false; p.visibility_aabb = AABB(Vector3(-5, -14, -5), Vector3(10, 18, 10)); var m := ParticleProcessMaterial.new(); m.direction = dir; m.spread = 70 if spark else 22; m.initial_velocity_min = v * .3; m.initial_velocity_max = v; m.gravity = Vector3(0, -9, 0) if spark else Vector3(0, .5, 0); m.scale_min = .5; m.scale_max = 1.3; m.damping_min = 0. if spark else .8; m.damping_max = m.damping_min
 	var g := Gradient.new(); g.colors = PackedColorArray([Color(c, 0 if not spark else 1.), c, Color(c, 0)]); g.offsets = PackedFloat32Array([0, .15, 1]); var gt := GradientTexture1D.new(); gt.gradient = g; m.color_ramp = gt

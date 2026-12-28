@@ -219,7 +219,7 @@ func _happenings() -> void:
 	while ei < R.nE and R.Ef[ei * 10] <= T: _event(ei); ei += 1
 	while feed.size() and T - feed[0].t > 9.: feed.pop_front()
 func hear(k: String, at: Vector3, db := 0., pitch := 1.) -> void:
-	var d := at.distance_to(main.cam.position) / maxf(300., radius(who) * 3.); db -= 8.6 * log(1. + d * .5); if db > -34. and speed <= 4.: main.sfx.play(k, db, pitch * (clampf(speed, .5, 1.) if speed < 1. else 1.))
+	if speed <= 4.: main.sfx.at(k, at, db, pitch * clampf(speed, .5, 1.), maxf(300., radius(who) * 3.))
 func _event(i: int) -> void:
 	var o := i * 10; var y: String = ReelFile.NAMES[R.Ei[o + 1] & 255]; var sp := R.Ei[o + 1] >> 8 & 255; var f := R.Ei[o + 1] >> 16 & 0xFFFF; var t := R.Ei[o + 2] & 0xFFFF; var m := R.Ei[o + 2] >> 16; var n := R.Ei[o + 3]
 	var a := Vector3(R.Ef[o + 4], R.Ef[o + 6], -R.Ef[o + 5]); var b := Vector3(R.Ef[o + 7], R.Ef[o + 9], -R.Ef[o + 8]); var vf: ShipView = views.get(f); var v: ShipView = views.get(t); if vf and not vf.visible: vf = null

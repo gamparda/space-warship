@@ -48,15 +48,15 @@ func setup(i: Node) -> void:
 	for p in [noise, rush]: p.bus = "Hum"; add_child(p)
 	add_child(glass); glass.setup(inside)
 	var L := {fan = func(q, n): return n * .5 + sin(TAU * 60 * q) * .10 + sin(TAU * 180 * q) * .04, pump = func(q, n): return (sin(TAU * 24 * q) * .5 + sin(TAU * 48 * q) * .22 + n * .3) * (.7 + .3 * sin(TAU * 6 * q)), elec = func(q, _n): return signf(sin(TAU * 100 * q)) * .10 + sin(TAU * 200 * q) * .16 + sin(TAU * 50 * q) * .2, water = func(q, n): return n * (.4 + .25 * sin(TAU * 3 * q) * sin(TAU * 5 * q))}
-	for k in L: loops[k] = inside._loop(L[k], {fan = .12, pump = .15, elec = .5, water = .3}[k])
-	rush.stream = inside._loop(func(_q, n): return n * .5, .55); var b: Dictionary = inside.main.sfx.bank; var mk: Callable = inside.main.sfx.make
-	b.flush = mk.call(4.2, func(q, n): return (n * .9 + sin(TAU * (70 + 40 * sin(q * 9)) * q) * .12) * smoothstep(0., .12, q) * (exp(-q * .9) + .10 * smoothstep(1.2, 2., q)) * minf(1, (4.2 - q) * 2), .42); b.bell = mk.call(3.4, func(q, _n): return (sin(TAU * 523 * q) * .4 + sin(TAU * 1255 * q) * .2 * exp(-q * 2) + sin(TAU * 2093 * q) * .12 * exp(-q * 4)) * exp(-q * 1.3), 1.); b.thud = mk.call(.3, func(q, n): return (sin(TAU * 70 * q) + n * .3) * exp(-q * 18), .3); b.ding = mk.call(1.1, func(q, _n): return (sin(TAU * 880 * q) * .35 + sin(TAU * 1320 * maxf(0, q - .22)) * .3 * float(q > .22)) * exp(-q * 3.4), 1.)
-	b.latch = mk.call(.16, func(q, n): return (sin(TAU * 900 * q) * .25 + n * .5) * exp(-q * 60) + n * .4 * exp(-absf(q - .09) * 160), .5)          # wc.gd has the same, but only the big ship has that room
-	b.crawl = mk.call(.34, func(q, n): return (n * .5 + sin(TAU * 130 * q) * .4) * exp(-q * 13) + sin(TAU * 310 * q) * .12 * exp(-q * 22), .22)
+	for k in L: loops[k] = inside.main.sfx.loop("l_" + k, L[k], {fan = .12, pump = .15, elec = .5, water = .3}[k])
+	rush.stream = inside.main.sfx.loop("l_rush", func(_q, n): return n * .5, .55); var S9: Sfx = inside.main.sfx
+	S9.own("flush", 4.2, func(q, n): return (n * .9 + sin(TAU * (70 + 40 * sin(q * 9)) * q) * .12) * smoothstep(0., .12, q) * (exp(-q * .9) + .10 * smoothstep(1.2, 2., q)) * minf(1, (4.2 - q) * 2), .42); S9.own("bell", 3.4, func(q, _n): return (sin(TAU * 523 * q) * .4 + sin(TAU * 1255 * q) * .2 * exp(-q * 2) + sin(TAU * 2093 * q) * .12 * exp(-q * 4)) * exp(-q * 1.3), 1.); S9.own("thud", .3, func(q, n): return (sin(TAU * 70 * q) + n * .3) * exp(-q * 18), .3); S9.own("ding", 1.1, func(q, _n): return (sin(TAU * 880 * q) * .35 + sin(TAU * 1320 * maxf(0, q - .22)) * .3 * float(q > .22)) * exp(-q * 3.4), 1.)
+	S9.own("latch", .16, func(q, n): return (sin(TAU * 900 * q) * .25 + n * .5) * exp(-q * 60) + n * .4 * exp(-absf(q - .09) * 160), .5)          # wc.gd has the same, but only the big ship has that room
+	S9.own("crawl", .34, func(q, n): return (n * .5 + sin(TAU * 130 * q) * .4) * exp(-q * 13) + sin(TAU * 310 * q) * .12 * exp(-q * 22), .22)
 	for k in 1 if Gfx.lite else 4: var p: ReflectionProbe = Interior.probe_at(Vector3(0, 1.4, 0), Vector3(9, 3.2, 9)); p.blend_distance = 1.5; p.visible = false; add_child(p); inside.probes.append(p); pool.append({p = p, c = Vector3i(99, 0, 0)})
 	for k in 2 if Gfx.lite else 4: var s := SpotLight3D.new(); s.spot_range = 7.; s.spot_angle = 34; s.light_color = Color(1, .09, .04); s.light_energy = 0.; s.shadow_enabled = false; s.light_cull_mask = Room.LAY; add_child(s); spots.append(s)
 	for k in 3: steams.append(inside._puff(Vector3(0, -200, 0), Color(.75, .78, .8, .16), 26, 1.6, Vector3(0, -1, 0), 1.6, .5, false))
-	crackle.bus = "Hum"; crackle.volume_db = -60.; crackle.stream = inside._loop(func(q, n): return n * .16 * (.6 + .4 * sin(TAU * 3.5 * q)) + sin(TAU * 38 * q) * .10 + n * float(fposmod(q * 23.7 + sin(q * 61.) * 1.7, 1.) < .035) * .9, .4); add_child(crackle); RoomFire.warm()
+	crackle.bus = "Hum"; crackle.volume_db = -60.; crackle.stream = inside.main.sfx.loop("l_fire", func(q, n): return n * .16 * (.6 + .4 * sin(TAU * 3.5 * q)) + sin(TAU * 38 * q) * .10 + n * float(fposmod(q * 23.7 + sin(q * 61.) * 1.7, 1.) < .035) * .9, .4); add_child(crackle); RoomFire.warm()
 	crew = Crew.new(self); add_child(crew); _deck(2)
 
 # ------------------------------------------------------------------ reading and forgetting
@@ -319,7 +319,7 @@ func update(dt: float, m: Dictionary) -> void:
 	var near_ := 1.3 if D.bridge else 1.75
 	for s in rooms:
 		var r: Room = rooms[s]; if r.by_cell or not R.has(s) or not r.ready_: continue
-		var w: bool = R[s].deck == deck and p.distance_to(R[s].D) < near_ and not seated and place != "duct" and s != shut and (not sealed(s) or place == s or p.distance_to(R[s].D) < .75) or R[s].deck == deck and crew.at_door(s); if w != r.want: r.want = w; inside.main.sfx.play("door", -9 if w else -13, 1.25 if r.dw < 1.2 else 1.)
+		var w: bool = R[s].deck == deck and p.distance_to(R[s].D) < near_ and not seated and place != "duct" and s != shut and (not sealed(s) or place == s or p.distance_to(R[s].D) < .75) or R[s].deck == deck and crew.at_door(s); if w != r.want: r.want = w; bang("door", R[s].D + Vector3(0, 1.2, 0), -5. if w else -9., 1.25 if r.dw < 1.2 else 1.)
 		r.open = move_toward(r.open, float(w), dt * 2.4); _leaf("%d %s" % [R[s].deck, s], r.open)
 	for k in towers:
 		var t: Dictionary = towers[k]; var q: Room = rooms.get(_made(t))
@@ -331,7 +331,7 @@ func update(dt: float, m: Dictionary) -> void:
 				elif l.at != d:
 					w = false; if inside.white > .05 and t.open[l.at] <= 0.: l.goal = d; l.go = true; l.v = 0.; inside.say("승강기 호출")
 			if t.kind == "lift" and p.y == lifts[k].y and place == k and not lifts[k].go: w = passage[d] != null and passage[d].ready_
-			if w != t.want[d]: t.want[d] = w; inside.main.sfx.play("door", -9 if w else -13, 1.15)
+			if w != t.want[d]: t.want[d] = w; bang("door", towers[k].T.origin + Vector3(0, D.y[d] + 1.2, 0), -5. if w else -9., 1.15)
 			if t.open[d] > 0. or w: t.open[d] = move_toward(t.open[d], float(w), dt * 2.4); _leaf("%d %s" % [d, k], t.open[d])
 		if t.kind == "lift": _lift(k, dt)
 	if inside.wc: _leaf("2 wc", inside.wc.way_a()); _leaf("2 wc_b", inside.wc.way_b())
@@ -390,9 +390,28 @@ func _tend(dt: float, p: Vector3, m: Dictionary, near: bool) -> void:
 	elif rush.playing: rush.stop()
 	var k: String = NOISE[place][0] if NOISE.has(place) else "elec" if lifts.has(place) and lifts[place].go else ""; var v: float = (NOISE[place][1] if NOISE.has(place) else -14.) + linear_to_db(clampf(inside.white, .001, 1.)); if k != noise_k: noise_k = k; if k: noise.stream = loops[k]; noise.play(); noise.volume_db = -50.
 	noise.pitch_scale = NOISE[place][2] if NOISE.has(place) else .8 if k else 1.; noise.volume_db = lerpf(noise.volume_db, v if k else -60., 1 - exp(-dt * 3)); if noise.playing and noise.volume_db < -55 and not k: noise.stop()
+	_next(p, dt)
 	if near: _pools(p)
 	var turning: bool = (inside.alarm or inside.white < .05 or rooms.has(place) and rooms[place].power < .3) and m.alive; for s in spots: s.visible = turning and s.position.y > -100; if s.visible: var a: float = inside.t * 4.4 + s.position.x; s.light_energy = 7. if inside.alarm else 2.; s.basis = Basis.looking_at(Vector3(cos(a), -.62, sin(a)))
 	_wreck(p, inside.hurt)
+## what one hears from the rooms round about: the three nearest that hum, each from its own door
+var hear: Array = []; var bangs: Array = []; var hear_t := 0.
+func _next(p: Vector3, dt: float) -> void:
+	if hear.is_empty(): for k in 3: hear.append({p = Sfx.box(self), s = ""})
+	hear_t -= dt
+	if hear_t <= 0.:
+		hear_t = .4; var L := []
+		for s in NOISE: if s != place and R.has(s) and R[s].deck == deck and p.distance_to(R[s].D) < 13.: L.append([p.distance_to(R[s].D), s])
+		L.sort(); var want := L.slice(0, 3).map(func(q): return q[1])
+		for h in hear: if h.s and not want.has(h.s) and h.p.volume_db < -50.: h.s = ""; h.p.stop()
+		for s in want: if not hear.any(func(h): return h.s == s): for h in hear: if h.s == "": h.s = s; h.p.stream = loops[NOISE[s][0]]; h.p.pitch_scale = NOISE[s][2]; h.p.position = R[s].D + Vector3(0, 1.4, 0) + OUT[R[s].side] * .8; h.p.volume_db = -50.; h.p.play(randf() * 3.); break
+	for h in hear: if h.s: var on_: bool = h.s != place and R[h.s].deck == deck and p.distance_to(R[h.s].D) < 14.; var wide: float = (tw(h.s) if on_ else 0.); h.p.volume_db = lerpf(h.p.volume_db, NOISE[h.s][1] + 13. - 9. * (1. - wide) + linear_to_db(clampf(inside.white, .001, 1.)) if on_ else -60., 1 - exp(-dt * 5))
+func tw(s: String) -> float: return clampf(rooms[s].open, 0., 1.) if rooms.has(s) and rooms[s].ready_ else 0.          ## how far its door stands open
+## one short sound from a place in the rooms
+func bang(k: String, at_: Vector3, db := 0., pitch := 1.) -> void:
+	var s: AudioStream = inside.main.sfx.one(k); if s == null: return
+	if bangs.is_empty(): for q in 5: bangs.append(Sfx.box(self, 0., 40.))
+	for b in bangs: if not b.playing: b.stream = s; b.position = at_; b.volume_db = db + Sfx.LOUD.get(k, 0.) + 5.; b.pitch_scale = pitch; b.play(); return
 func _pools(p: Vector3) -> void:                                       ## a few lights, mirrors and leaks that go where they are needed
 	var L := []; var S := []
 	if passage[deck] and passage[deck].ready_: for b in passage[deck].A.beacons: if lit.has(Vector3i(cell_at(Interior.v3(b)).x, cell_at(Interior.v3(b)).y, deck)): L.append(Vector3(b[0], b[1] + D.y[deck], b[2]))
