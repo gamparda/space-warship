@@ -1,4 +1,5 @@
 #pragma once
+#include <cstring>
 // What is kept of a fight so that it can be watched again: the truth about every ship, whoever saw it. One Reel for each place where shots fall.
 // It is handed out only when the fight is over, and only to those who took part. The client keeps it; the server forgets it.
 // Little endian. "SWR1", length of the head, the head (JSON), then the sections as long as the head says.
