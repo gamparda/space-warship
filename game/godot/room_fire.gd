@@ -24,7 +24,7 @@ func setup(r: Room, k: int, bx: Array) -> void:
 	_places(bx)
 	if k == 3: _fire(bx)
 	else: _broken(bx)
-	light = OmniLight3D.new(); light.shadow_enabled = false; light.light_energy = 0.; light.visible = false; light.light_cull_mask = LAY; light.omni_attenuation = 1.1; light.omni_range = 9.; light.light_color = Color(1, .47, .15); light.position = Vector3(seat.x, 1.1, seat.y); add_child(light)
+	light = OmniLight3D.new(); light.light_volumetric_fog_energy = 2.5; light.shadow_enabled = false; light.light_energy = 0.; light.visible = false; light.light_cull_mask = LAY; light.omni_attenuation = 1.1; light.omni_range = 9.; light.light_color = Color(1, .47, .15); light.position = Vector3(seat.x, 1.1, seat.y); add_child(light)
 func free_at(p: Vector2, m := .12) -> bool:                           ## floor, and nothing on it
 	if not room.A.floors.any(func(f): return p.x > f[0] + m and p.x < f[1] - m and p.y > f[2] + m and p.y < f[3] - m and absf(f[4]) < .1): return false
 	if room.A.get("posts", []).any(func(o): return Vector2(p.x - o[0], p.y - o[1]).length() < o[2] + m): return false

@@ -44,6 +44,7 @@ func _ready() -> void:
 	if a.has("--blind"): var dB: Node = load("res://tests/blind.gd").new(); dB.main = self; add_child(dB)
 	if a.has("--crisp"): var dK2: Node = load("res://tests/crisp.gd").new(); dK2.main = self; add_child(dK2)
 	if a.has("--first"): var dF1: Node = load("res://tests/first.gd").new(); dF1.main = self; add_child(dF1)
+	if a.has("--mist"): var dM9: Node = load("res://tests/mist.gd").new(); dM9.main = self; add_child(dM9)
 	if a.has("--bind"): var dB9: Node = load("res://tests/bind.gd").new(); dB9.main = self; add_child(dB9)
 	if a.has("--film"): var dF9: Node = load("res://tests/film.gd").new(); dF9.main = self; add_child(dF9)
 	if a.has("--sound"): var dN: Node = load("res://tests/sound.gd").new(); dN.main = self; add_child(dN)

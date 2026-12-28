@@ -19,11 +19,19 @@ var K: Decks; var folk := {}; var nets := {}; var walkers: Array = []; var tick 
 
 class Person extends Node3D:
 	var ap: AnimationPlayer; var body: Array = []; var props := {}; var home: Ways; var path: PackedVector2Array = []; var job := {}; var left := 0.; var clip := ""; var v := 0.; var yaw := 0.; var light := Vector4(0, 1, 0, .3); var light_to := light; var greeted := -99.; var bubble: Label3D; var say_t := 0.; var stuck := 0.; var rng := RandomNumberGenerator.new(); var cells: Array = []; var brace := 0.; var lit_t := 0.; var pace := 1.; var side := .5; var run := false; var out := false; var can: MeshInstance3D; var jet: GPUParticles3D; var kit: MeshInstance3D
+	var gait: Gait; var glide := 0.; var from := Vector3.ZERO; var to := Vector3.ZERO; var y0 := 0.; var y1 := 0.
 	func play(c: String, k := .22) -> void:
 		if clip == c: return
-		clip = c; ap.play(c, k); if can: can.visible = c in ["press", "run", "walk", "idle"] and can.get_meta("on", false)
+		var o := clip; var at := ap.current_animation_position / maxf(ap.current_animation_length, .01) if ap.current_animation else 0.
+		clip = c; ap.play(c, k); if k > 0. and c in ["walk", "run"]: ap.seek((at if o in ["walk", "run"] else .28) * ap.current_animation_length, false)          # the same foot goes on; from standing, one is already on its way
+		if can: can.visible = c in ["press", "run", "walk", "idle"] and can.get_meta("on", false)
+		_hold(c)
 		if k == 0.: ap.seek(rng.randf() * ap.current_animation_length, true)
+	func _hold(c: String) -> void:
 		for q in props: props[q].visible = {wrench = "fix", cup = "drink", tablet = "tablet"}[q] == c
+	func slide(a: Vector3, yaw_: float, secs: float) -> void: from = position; to = a; y0 = yaw; y1 = yaw_; glide = secs; set_meta("secs", secs)          ## onto a seat and off it
+	func land() -> void:
+		if glide > 0.: glide = 0.; position = to; yaw = y1; rotation.y = yaw
 	func say(s: String) -> void:
 		if bubble == null:
 			bubble = Label3D.new(); bubble.font = load("res://fonts/NotoSansKR.ttf"); bubble.font_size = 44; bubble.pixel_size = .0016; bubble.outline_size = 14; bubble.outline_modulate = Color(.02, .03, .05, .85); bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED; bubble.position.y = 1.56; bubble.layers = Room.LAY; add_child(bubble)
@@ -111,7 +119,7 @@ func make(dept: String, rng: RandomNumberGenerator, into: Node3D) -> Person:
 		m.material_override = shader_m; m.layers = Room.LAY; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.body.append(m)
 		for k in L: m.set_instance_shader_parameter(k, Color(L[k]))
 	var g := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(.62, .62); g.mesh = q; g.position.y = .012; g.layers = Room.LAY; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.material_override = _spot(); p.add_child(g)
-	p.scale = Vector3.ONE * rng.randf_range(.94, 1.07); p.pace = rng.randf_range(1.25, 1.55); into.add_child(p); return p
+	p.scale = Vector3.ONE * rng.randf_range(.94, 1.07); p.pace = rng.randf_range(1.25, 1.55); into.add_child(p); p.gait = Gait.new(); p.gait.setup(p, s.find_children("*", "Skeleton3D", true, false)[0]); return p
 static func _spot() -> ShaderMaterial:                                 ## the shade under their feet
 	if spot_m == null: spot_m = ShaderMaterial.new(); var s := Shader.new(); s.code = "shader_type spatial; render_mode unshaded, shadows_disabled; void fragment() { float r = length(UV - .5) * 2.; ALBEDO = vec3(0.); ALPHA = .62 * pow(clamp(1. - r, 0., 1.), 1.4); }"; spot_m.shader = s
 	return spot_m
@@ -127,21 +135,26 @@ func settle(n: Ways) -> bool:                                          ## the pe
 	if n.want < 0: n.want = 0 if n.room.is_empty() else mini(ceili(w[1] * .5) if Gfx.lite else w[1], 1 + n.room.size() / 40)
 	if n.people.size() >= n.want: return true
 	var p := make(w[0], n.rng, n.node); p.home = n; n.people.append(p); _next(p); if p.path.size(): var q := p.path[-1]; p.position = Vector3(q.x, 0, q.y); p.path = []
-	_arrive(p); p.left *= p.rng.randf(); p.play(p.clip, 0.); p.yaw = p.job.yaw; p.rotation.y = p.yaw; return false
+	_arrive(p); p.land(); p.left *= p.rng.randf(); p.clip = ""; p.play(p.job.clip, 0.); p.yaw = p.job.yaw; p.rotation.y = p.yaw; return false
 func _exit_tree() -> void: for s in nets: if nets[s].task >= 0: WorkerThreadPool.wait_for_task_completion(nets[s].task)
 func _next(p: Person) -> void:
 	if p.job.get("who") == p: p.job.who = null
 	var n := p.home; var L: Array = n.jobs.filter(func(j): return j.who == null and (j.post or not alarm)); var here := Vector2(p.position.x, p.position.z)
-	if p.job.has("seat"): here = p.job.p; p.position = Vector3(here.x, 0, here.y)
+	if p.job.has("seat"): _rise(p); here = p.job.p
 	if L.size() and (alarm or p.rng.randf() < .72): p.job = L[p.rng.randi() % L.size()]; p.job.who = p
 	else: var q: Vector2 = n.room[p.rng.randi() % n.room.size()]; p.job = {p = q, yaw = p.rng.randf() * TAU, clip = ["idle", "look", "tablet", "drink", "idle"][p.rng.randi() % 5] if not alarm else "idle", y = 0., post = false}
 	if n.bad and n.people.find(p) < 2:          # something is broken: two of them see to it
 		var B: Array = n.jobs.filter(func(j): return j.who == null and not j.has("seat")); if B.size(): p.job.who = null; p.job = B[p.rng.randi() % B.size()].duplicate(); p.job.clip = "fix"; p.job.who = null; p.job.post = true
 	p.path = n.way(here, p.job.p); p.left = p.rng.randf_range(9., 26.); p.stuck = 0.
 func _arrive(p: Person) -> void:
-	p.path = []; p.v = 0.; p.ap.speed_scale = p.rng.randf_range(.9, 1.1); p.play(p.job.clip)
-	if p.job.has("seat"): p.position = Vector3(p.job.seat.x, p.job.y, p.job.seat.y); p.rotation.y = p.job.yaw; p.yaw = p.job.yaw
+	p.path = []; p.v = 0.; p.ap.speed_scale = p.rng.randf_range(.9, 1.1); p.play(p.job.clip, .7 if p.job.has("seat") else .3)
+	if p.job.has("seat"): p.slide(Vector3(p.job.seat.x, p.job.y, p.job.seat.y), p.job.yaw, .85)
+static func _rise(p: Person) -> void:                                  ## up from a seat, before anything else
+	if p.position.distance_to(Vector3(p.job.p.x, 0, p.job.p.y)) < .02: return
+	p.play("idle", .6); p.ap.speed_scale = 1.; p.slide(Vector3(p.job.p.x, 0, p.job.p.y), p.yaw, .75)
 func _walk(p: Person, dt: float, others: Array, me: Vector3) -> bool:  ## true at the end of the way
+	if p.glide > 0.:
+		p.glide -= dt; var k := 1. - maxf(p.glide, 0.) / float(p.get_meta("secs")); var e := smoothstep(0., 1., k); var down := p.to.y < p.from.y; p.position = p.from.lerp(p.to, e); p.position.y = lerpf(p.from.y, p.to.y, smoothstep(.3, 1., k) if down else smoothstep(0., .7, k)); p.yaw = lerp_angle(p.y0, p.y1, smoothstep(0., .6, k)); p.rotation.y = p.yaw; return false
 	if p.path.is_empty(): return true
 	var to := Vector3(p.path[0].x, p.position.y, p.path[0].y); var d := to - p.position; var l := d.length(); var run := alarm or p.run; var goal := (RUN if run else WALK) * p.pace * (.8 if run else 1.)
 	if l < .06: p.path.remove_at(0); return p.path.is_empty()
@@ -154,10 +167,12 @@ func _walk(p: Person, dt: float, others: Array, me: Vector3) -> bool:  ## true a
 		var n := (d + aside.limit_length(1.4)).normalized(); var t := p.position + n * .3
 		if p.home == null or p.home.ok(Vector2(t.x, t.z)): d = n; l = maxf(l, .1); goal *= .8
 		elif block and p.stuck < 1.5: goal = 0.
-	p.stuck = p.stuck + dt if goal == 0. else maxf(0., p.stuck - dt * .4); p.v = move_toward(p.v, goal, dt * 3.5); var was := p.position; p.position += d * minf(l, p.v * dt)
+	p.stuck = p.stuck + dt if goal == 0. else maxf(0., p.stuck - dt * .4); goal *= clampf(1.6 * Vector3(sin(p.yaw), 0, cos(p.yaw)).dot(d) - .1, .08, 1.)          # turns before going
+	if p.path.size() == 1 and not run: goal = minf(goal, sqrt(2.4 * l) + .02)          # and slows down before standing still
+	p.v = move_toward(p.v, goal, dt * (3.5 if goal > p.v else 5.)); var was := p.position; p.position += d * minf(l, p.v * dt)
 	if p.home and not p.home.ok(Vector2(p.position.x, p.position.z)) and p.home.ok(Vector2(was.x, was.z)): p.position = was; p.path = p.home.way(Vector2(was.x, was.z), p.job.p); return p.path.is_empty()          # stepped aside too far: another way from here
 	p.yaw = lerp_angle(p.yaw, atan2(d.x, d.z), 1 - exp(-dt * 9)); p.rotation.y = p.yaw
-	p.play("idle" if p.v < .12 else "run" if run else "walk"); p.ap.speed_scale = 1. if p.v < .12 else p.v / (RUN if run else WALK) / p.scale.x; return false
+	p.play("idle" if p.v < .12 else "run" if run else "walk", .22 if p.v > .12 else .3); p.ap.speed_scale = 1. if p.v < .12 else p.v / (RUN if run else WALK) / p.scale.x; return false
 static func _by(d: Vector3, e: Vector3, p: Person) -> Vector3:          ## to the side where the other one is not; to the right when straight ahead
 	var r := Vector3(-d.z, 0, d.x); var k := r.dot(e); return r * (-1. if k > .08 else 1.) * (1.3 - minf(e.length(), 1.))
 func _live(p: Person, dt: float, others: Array, me: Vector3, on: bool) -> void:   ## me: the captain, in the same axes as the person
@@ -165,7 +180,7 @@ func _live(p: Person, dt: float, others: Array, me: Vector3, on: bool) -> void: 
 	if not on: return
 	if p.brace > 0.:
 		p.brace -= dt; if not p.job.has("seat"): p.play("brace", .1); return
-	var g := me - p.position; g.y = 0; var near := g.length(); var seat: bool = p.job.has("seat") and p.path.is_empty()
+	var g := me - p.position; var gy := absf(g.y); g.y = 0; var near := g.length(); var side_ := angle_difference(p.yaw, atan2(g.x, g.z)); p.gait.look_to = clampf(side_, -1.1, 1.1) if near < 2.8 and near > .3 and gy < 1.4 and absf(side_) < 1.75 and p.clip in ["idle", "look", "walk", "sit", "wave", "salute", "drink"] else 0.; var seat: bool = p.job.has("seat") and p.path.is_empty()
 	if near < 1.9 and K.since - p.greeted > 45. and hush <= 0. and p.home and absf(me.y - p.position.y) < 1.2:
 		p.greeted = K.since; hush = 3.5; var W: Array = ALARM if alarm else (Harbour.TALK if K.inside.port else WORDS).get(p.home.slug, HELLO) if p.rng.randf() < .5 else HELLO; p.say(W[p.rng.randi() % W.size()])
 		if not alarm and not seat: p.path = []; p.job = {p = Vector2(p.position.x, p.position.z), yaw = atan2(g.x, g.z), clip = "salute" if p.rng.randf() < .6 else "wave", y = 0., post = false} if p.job.get("who") != p else _free(p, g); p.left = 2.6; p.play(p.job.clip); p.ap.speed_scale = 1.
@@ -207,6 +222,7 @@ func update(dt: float) -> void:
 		if clear.get(s, -1.) > K.since: n.flee = maxf(n.flee, 1.)
 		for p: Person in n.people:
 			if p.ap.active != on: p.ap.active = on
+			p.gait.active = on and p.position.distance_to(me) < (5. if Gfx.lite else 12.)
 			if not on: continue
 			if hit: p.brace = p.rng.randf_range(.7, 1.5)
 			if n.flee > 0.: _flee(p, dt, n, me)
@@ -232,7 +248,7 @@ func _walkers(dt: float, I: Interior, slow: bool, hit: bool) -> void:
 	var k := K.deck; var r: Room = K.passage[k] if K.has_deck(k) else null; if r == null or not r.ready_ or K.bins[k].is_empty(): return
 	var B: Dictionary = K.bins[k]; spawn_t -= dt
 	for p: Person in walkers.duplicate():
-		var c := K.cell_at(p.position); var on: bool = p.cells[0].z == k and K.lit.has(Vector3i(c.x, c.y, k)); p.visible = on; p.ap.active = on
+		var c := K.cell_at(p.position); var on: bool = p.cells[0].z == k and K.lit.has(Vector3i(c.x, c.y, k)); p.visible = on; p.ap.active = on; p.gait.active = on and p.position.distance_to(I.pos) < (6. if Gfx.lite else 16.)
 		if p.cells[0].z != k or p.position.distance_to(I.pos) > 46.: walkers.erase(p); p.queue_free(); continue
 		if hit: p.brace = .9
 		if p.brace > 0.: p.brace -= dt; p.play("brace", .1); continue
@@ -317,7 +333,7 @@ func _flee(p: Person, dt: float, n: Ways, me: Vector3) -> void:        ## out of
 	if K.blaze.has(3) and n.node == K.blaze[3].room and K.blaze[3].heat > .45 and not n.node.shown: _gone(p); return
 	if not p.run:
 		p.run = true; if p.job.get("who") == p: p.job.who = null
-		var here := Vector2(p.position.x, p.position.z); if p.job.has("seat"): here = p.job.p; p.position = Vector3(here.x, 0, here.y)
+		var here := Vector2(p.position.x, p.position.z); if p.job.has("seat"): here = p.job.p; _rise(p)
 		p.job = {p = Vector2(0, .4), yaw = PI, clip = "run", y = 0., post = true}; p.path = n.way(here, Vector2(0, 1.0)); p.path.append(Vector2(0, .3)); p.stuck = 0.; if p.rng.randf() < .5: p.say(["불이야!", "다들 나가요!", "이쪽으로!"][p.rng.randi() % 3])
 	if p.say_t > 0.: _live(p, dt, [], me, false)
 	if p.position.z < .45 or _walk(p, dt, n.people, me) or p.stuck > 3.: _gone(p)
@@ -358,7 +374,7 @@ func _part(p: Person) -> void:                                         ## out of
 	p.home = null; if p.get_parent() != self: p.reparent(self)
 	p.job = {}
 func _enter(p: Person, n: Ways, at: Vector2) -> void:
-	_part(p); p.home = n; n.extra.append(p); p.reparent(n.node, false); p.position = Vector3(at.x, 0, at.y); p.path = []
+	p.glide = 0.; _part(p); p.home = n; n.extra.append(p); p.reparent(n.node, false); p.position = Vector3(at.x, 0, at.y); p.path = []
 func _task(p: Person, q: Dictionary, n: Ways) -> Dictionary:           ## where one of a party stands, and what he does there
 	var i: int = p.get_meta("i") + q.no * 2; var fire: RoomFire = K.blaze.get(3) if q.kind == 3 and K.blaze.has(3) else null
 	if q.state == 3:                                                     # by the wall

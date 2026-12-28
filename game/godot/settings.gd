@@ -14,7 +14,7 @@ func setup(m: Node3D, h: Control) -> void:
 	if not Gfx.touch:
 		_slide(P, "해상도 배율", "scale", 0., 2., .25, func(x): return "자동" if x < .5 else "%d%%" % roundi(x * 100), _draw_)
 		_pick(P, "안티에일리어싱", "aa", [[0, "자동"], [1, "끔"], [2, "약하게"], [3, "보통"], [4, "강하게"]], _draw_); _slide(P, "선명하게, 함선 안", "sharp", 0., 1., .05, _part, Opt.sharpen)
-		_slide(P, "모션 블러", "blur", 0., 1., .05, _part, _draw_); _switch(P, "시점을 돌릴 때도 모션 블러", "blur_turn")
+		_slide(P, "모션 블러", "blur", 0., 1., .05, _part, _draw_); _switch(P, "시점을 돌릴 때도 모션 블러", "blur_turn"); _switch(P, "안개와 빛줄기", "mist", func(): Gfx.apply(main), "화질이 높음일 때만 나옵니다")
 		_switch(P, "전체 화면", "full", Opt.window, "F11로도 바꿉니다"); _switch(P, "수직 동기화", "vsync", Opt.window); _pick(P, "프레임 제한", "cap", [[0, "없음"], [60, "60"], [120, "120"], [144, "144"]], _draw_)
 	_pick(P, "색약 보정", "sight", [[0, "끔"], [1, "적색"], [2, "녹색"], [3, "청색"]], func(): main.sight())
 	_switch(P, "밝기에 눈 적응", "eye", Callable(), "밝은 별을 보면 화면이 어두워지고, 불이 꺼진 방에서는 서서히 밝아집니다")

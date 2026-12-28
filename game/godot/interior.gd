@@ -81,10 +81,11 @@ func _build() -> void:
 	cam.environment = env; cam.near = .06; cam.far = 160.; cam.fov = FOV; vp.add_child(cam); cam.current = true
 	sun.light_energy = 2.1; sun.light_color = Color(1, .95, .87); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 45; sun.shadow_bias = .09; sun.shadow_normal_bias = 3.4; sun.shadow_blur = 1.6; sun.light_angular_distance = .4; vp.add_child(sun)
 	if Gfx.lean: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; sun.directional_shadow_max_distance = 30; sun.light_energy = 1.5; sun.light_specular = .35          # thin bars in full sun break up into dots otherwise
+	var hs := SphereMesh.new(); hs.radius = 60.; hs.height = 120.; hs.radial_segments = 16; hs.rings = 8; haze.mesh = hs; haze.material_override = ShaderMaterial.new(); haze.material_override.shader = load("res://shaders/haze.gdshader"); dust.size = Vector3(20.4, 6., 18.2); dust.position = Vector3(8.6, 1.9, 0); var fm := FogMaterial.new(); fm.density = .011; fm.albedo = Color(.95, .97, 1.); fm.edge_fade = .06; dust.material = fm; dust.visible = false; vp.add_child(dust); haze.visible = false; haze.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; vp.add_child(haze)
 	flash.position = Vector3(23, 2.5, 0); flash.omni_range = 34; flash.omni_attenuation = .7; flash.shadow_enabled = not Gfx.lean; vp.add_child(flash)
 	core_l.position = core; core_l.omni_range = 17 if halls else 8 if plan == "_dd" else 12; core_l.omni_attenuation = .8; core_l.light_specular = 1.4 if halls else .3; vp.add_child(core_l)
 	for r in halls + (["wc"] if halls else []):
-		for b in A[r].beacons: var s := SpotLight3D.new(); s.position = v3(b) - Vector3(0, .1, 0); s.spot_range = 13 if r in ["bridge", "reactor"] else 7; s.spot_angle = 34; s.light_color = Color(1, .09, .04); s.light_energy = 0; s.shadow_enabled = false; s.set_meta("p", b[0] * .7 + b[2]); s.set_meta("wc", r == "wc"); vp.add_child(s); strobes.append(s)
+		for b in A[r].beacons: var s := SpotLight3D.new(); s.position = v3(b) - Vector3(0, .1, 0); s.spot_range = 13 if r in ["bridge", "reactor"] else 7; s.spot_angle = 34; s.light_color = Color(1, .09, .04); s.light_energy = 0; s.light_volumetric_fog_energy = 2.6; s.shadow_enabled = false; s.set_meta("p", b[0] * .7 + b[2]); s.set_meta("wc", r == "wc"); vp.add_child(s); strobes.append(s)
 	for q in [[Vector3(9.6, 1.9, 0), Vector3(21.5, 6.2, 18.6)], [Vector3(-54, .5, 0), Vector3(28, 24, 28)], [Vector3(-2.45, 1.3, 12.), Vector3(11.4, 2.62, 5.3)], [Vector3(-9.45, 1.25, 7.85), Vector3(2.2, 2.52, 10.8)]] if halls else []:
 		var p := probe_at(q[0], q[1])
 		if q[0].x < -50: p.origin_offset = Vector3(7.2, 1.2, 0)
@@ -315,6 +316,8 @@ func _lamps(dt: float, m: Dictionary) -> void:
 	ring_v = lerpf(ring_v, .25 + 1.5 * out * (1.2 - m.e) + 5. * charge, 1 - exp(-dt)); spin += dt * ring_v * out
 	for k in rings.size(): var q: float = [1., -1.4, .8][k]; rings[k].basis = (Basis(Vector3.UP, spin * q) * Basis(Vector3.RIGHT, .16 + .1 * sin(spin * .7 + k)) * Basis(Vector3.UP, -spin * q * 2.2)).scaled(Vector3.ONE * [2.75, 2.2, 2.75][k])
 	for s in strobes: s.visible = (alarm or dark) and m.alive and absf(s.position.x - pos.x) < 26 and s.get_meta("wc") == (decks.place == "wc"); if s.visible: var a: float = t * 4.4 + s.get_meta("p"); s.light_energy = 7. if alarm else 2.; s.basis = Basis.looking_at(Vector3(cos(a), -.62, sin(a)))
+	haze.visible = Gfx.misty and halls.size() > 0 and decks.place == "bridge"; haze.position = cam.position; dust.visible = haze.visible
+	if Gfx.misty: var win := haze.visible; env.volumetric_fog_enabled = win or halls.size() > 0 and decks.place == "reactor" or decks.blaze.has(3); env.volumetric_fog_density = 0. if win else .007; sun.light_volumetric_fog_energy = 1.7 if win else 0.; core_l.light_volumetric_fog_energy = 3.; flash.light_volumetric_fog_energy = .6          # the sun comes in only where there is glass
 	var steamy: bool = m.hot
 	if steamy != hot_was:
 		for v in steam: v.emitting = steamy
@@ -322,7 +325,7 @@ func _lamps(dt: float, m: Dictionary) -> void:
 	hot_was = steamy; var S: Vector3 = (visit.turn() if port and visit else Basis(m.rot)).inverse() * main.SUN; sun.look_at_from_position(S * 40, Vector3.ZERO, Vector3.UP if absf(S.normalized().y) < .98 else Vector3.RIGHT)
 	flash.light_color = Color(.75, .85, 1); flash.light_energy = (main.white * 14. + muzzle) * float(seen("bridge")); muzzle *= exp(-dt * 14); flash.visible = flash.light_energy > .02
 	hum.volume_db = -60. if dark else -17. + 5. * charge; hum.pitch_scale = 1. + .25 * charge; hum2.volume_db = lerpf(-9., -26., clampf((Vector2(pos.x + 54., pos.z).length() + absf(pos.y) * 2. - 8.) / 45., 0, 1)) + linear_to_db(maxf(.02, out)); hum2.pitch_scale = clampf(.7 + ring_v * .25, .5, 2.)
-var eyes: Array = []; var see := true; var hot_was := false; var muzzle := 0.
+var haze := MeshInstance3D.new(); var dust := FogVolume.new(); var eyes: Array = []; var see := true; var hot_was := false; var muzzle := 0.
 
 func _plot(m: Dictionary) -> void:                                    ## the tactical plot: the ship's own axes, distance squeezed so 5 km and 200 km both fit
 	holo.visible = glow > .3 and seen("bridge"); if not holo.visible: return
