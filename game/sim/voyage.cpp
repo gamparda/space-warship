@@ -423,7 +423,7 @@ void Voyage::repairs() {                                                        
         patched.erase(c); if (w.mend(*s, gone ? n : 0, rich ? .03 : .01) && rich && !free && w.tick % (60 * 15) < 60) { s->parts--; notes.push_back({"parts", s->parts, c}); }
     }
 }
-void Voyage::centre(V3 c) { origin += c; for (auto& s : w.ships) { s->pos += c * -1; for (auto& [i, t] : s->tracks) t.pos += c * -1; } for (auto& q : w.slugs) q.pos += c * -1; for (auto& q : w.missiles) q.pos += c * -1; for (auto& q : w.crafts) q.pos += c * -1; }     // the zero point follows a ship that has flown far
+void Voyage::centre(V3 c) { origin += c; moved += c; for (auto& s : w.ships) { s->pos += c * -1; for (auto& [i, t] : s->tracks) t.pos += c * -1; } for (auto& q : w.slugs) q.pos += c * -1; for (auto& q : w.missiles) q.pos += c * -1; for (auto& q : w.crafts) q.pos += c * -1; }     // the zero point follows a ship that has flown far
 void Voyage::share(int n) { for (int c : crew) if (Ship* s = w.find(c)) s->parts += n; }
 std::unique_ptr<Voyage> Voyage::split() {
     auto n = std::make_unique<Voyage>(G, sys, origin, w.rng.next()); Voyage& v = *n; v.w.ids = w.ids; v.w.tick = w.tick; v.spawn = nullptr;

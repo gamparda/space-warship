@@ -69,7 +69,7 @@ public:
     int waves = 0, besieged = 0; double siegeT = 0;                              // waves still to come; 0 no siege, 1 under way, 2 beaten off, 3 given up
     void arrive();                                                               // what is waiting here
 
-    const Galaxy& G; World w; int sys; V3 origin, drift; double age = 0;
+    const Galaxy& G; World w; int sys; V3 origin, drift, moved; double age = 0;
     Mode mode = Free; double t = 0, full = 1, speed = 0, trip = 0, gear = 1; int lead = -1, goal = -1; Dest dest; bool hand = false; int level = 2;
     std::vector<int> crew, party; std::vector<Note> notes;                       // crew: the captains' ships here; party: those that go along with the leader
     std::function<int(int cls, V3 pos, V3 face, int team, const std::string& name)> spawn;      // what hull, as the client counts them: 0 cruiser 2 destroyer 3 sniper 4 carrier 5..10 the small ones

@@ -178,7 +178,7 @@ public:
     std::vector<Missile> missiles;
     std::vector<Craft> crafts;
     std::vector<Event> events;      // produced by the last step()
-    uint64_t tick = 0;
+    uint64_t tick = 0; static inline uint64_t places = 0; const uint64_t serial = ++places;      // serial: tells one place from another, also after it is gone
     Rng rng;
     double fog = 1; struct Pull { V3 at; double mu = 0; } pull;        // a nebula: share of the reach the sensors keep; a mass that pulls at ships and slugs
     V3 fall(V3 p) const { V3 d = pull.at - p; double r = std::max(len(d), 1.), k = std::max(r, 2.5e4); return d * (pull.mu / (r * k * k)); }

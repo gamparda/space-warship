@@ -15,6 +15,7 @@ signal peek(m: Dictionary)
 signal aboard(m: Dictionary)          # over to a dead ship
 signal refitted(c: int)
 signal war(m: Dictionary)              # the campaign, its results, the officers, the base
+signal reel(m: Dictionary); signal bits(p: PackedByteArray)      # a fight that can be watched again; a piece of it
 signal almanac(m: Dictionary); signal ruin(m: Dictionary)      # what was seen on the way; the six ruins
 const DELAY := .1
 var ws := WebSocketPeer.new()
@@ -116,7 +117,10 @@ func _process(dt: float) -> void:
 	match ws.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
 			if not open: open = true; for x in (["pass " + word] if word and not server_pid > 0 else []) + ["delta"] + (["key " + captain_key() + ("" if unbound else "c"), "voyage " + voyage] + ([] if unbound else ["yard 1"]) if voyage else []) + ["class %d" % want_cls] + (["refit " + " ".join(want_opt.map(func(x): return str(int(x))))] if want_opt.size() in [4, 8] else []) + ["join " + _name]: ws.send_text(x)
-			while ws.get_available_packet_count() > 0: hear(ws.get_packet())
+			while ws.get_available_packet_count() > 0:
+				var p := ws.get_packet()
+				if ws.was_string_packet(): hear(p)
+				else: bits.emit(p)
 		WebSocketPeer.STATE_CLOSED:
 			if open: open = false; _on = false; lost.emit("서버 연결 끊김"); return
 			_t += dt
@@ -186,6 +190,7 @@ func _take(m) -> void:
 		"aboard": aboard.emit(m)
 		"refit": swap = int(m.c)
 		"war", "warres", "staff", "base", "told", "fetched": war.emit(m)
+		"reel", "reelcut": reel.emit(m)
 		"alm": almanac.emit(m); ruin.emit(m)
 		"ruin": ruin.emit(m)
 		"xo": report.emit(int(m.k), int(m.v))

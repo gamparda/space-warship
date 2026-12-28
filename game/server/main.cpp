@@ -25,6 +25,7 @@
 #include "almanac.h"
 #include <ctime>
 #include "flight_log.h"
+#include "reel.h"
 
 using Clock = std::chrono::steady_clock;
 static volatile std::sig_atomic_t stopping = 0;
@@ -49,13 +50,13 @@ static std::string clean(std::string s) {
     return r.empty() ? "Captain" : r;
 }
 
-struct Player { Conn c; bool in = false, shown = false; std::string from; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
+struct Player { std::map<int, std::pair<std::shared_ptr<const std::string>, int>> reels; std::map<uint64_t, int> fought; Conn c; bool in = false, shown = false; std::string from; Clock::time_point since = Clock::now(); int ship = -1, cls = 0, alias = -1; bool delta = false; std::map<int, uint32_t> sent; std::map<int, std::vector<uint8_t>> last; std::set<int> knows; int budget = 30;
     Voyage* v = nullptr; bool travel = false, fresh = false; std::string key, name; Dest dest; int home = 0, homeSite = 0; std::set<int> been, done; std::vector<Mission> jobs; Tale tale; int merit = 0, turn = 0, aboard = -1; bool yard = false, career = false; int cr = 0; Ups::Kit kit; struct Own { int cls = 0; Ups::Kit kit; bool down = false; }; struct Mate { int kind = -1, ship = -1; }; std::vector<Mate> mates; int word = 0; bool with(int k) const { for (auto& m : mates) if (m.kind == k) return true; return false; } bool mine(int id) const { for (auto& m : mates) if (m.ship == id && id >= 0) return true; return false; } std::map<int, Own> own; std::array<int, GOODS> cargo{}, spent{}; bool haggle = false;
     struct Duty { int act = -1, place = -1, op = -1; bool on = false; double wait = 0; }; struct Wreck { int kind = -1, sys = 0, site = 0; }; War war; Legacy leg; Duty duty; Wreck wreck; Staff staff; Base base;
     Almanac alm; Watch watch; std::array<int, RUINS> ruins{}; int ruin = -1, foldFrom = -1, foldHard = 2; double almT = 0, ruinT = 0; };      // what has been seen; ruins: what was found in each, a bit for each thing; ruin: the one the captain is in      // duty: what the captain has set out to do in the war, on: it has begun; wreck: a ship of his that lies out there      // own: the other hulls, by kind      // travelling: where, under which name it is kept, last harbour, systems seen, sites finished (system * 100 + site)
 
 struct Server {
-    FlightLog flog;
+    FlightLog flog; std::map<uint64_t, std::unique_ptr<Reel>> reels; int reelNo = 0;
     World w; World* cur = &w; std::unique_ptr<Galaxy> galaxy; std::vector<std::unique_ptr<Voyage>> voyages; std::string saves, pass; int serial = 0; std::vector<std::shared_ptr<const Design>> designs; std::vector<std::string> designMsg; std::string web; int foe = 0; double fate = 1; bool solo = false; Refit refit; BigRefit big; Ups ups, common;
     static constexpr int REFIT = 4;                                              // classes: 0 cruiser as delivered, 1 titan, 2 destroyer, 3 sniper, then 4 + refit code
     static constexpr int BIG = REFIT + Refit::COUNT, ALL = BIG + BigRefit::COUNT, KINDS = 30, PRIZE = 28, MOST = ALL + KINDS - 4;    // and the refits of the 8 km ship after those
@@ -441,9 +442,37 @@ struct Server {
         int b, hk = v.hulk(s.id); Dest d = v.mode == Voyage::Free || std::find(v.party.begin(), v.party.end(), s.id) == v.party.end() ? p.dest : v.dest; double alt = v.altitude(v.origin + s.pos, b); std::string j = fmt(",\"nav\":{\"z\":%llu,\"sy\":%d,\"o\":[%.2f,%.2f,%.2f],\"dv\":[%.1f,%.1f,%.1f],\"md\":%d,\"mt\":%.2f,\"mf\":%.2f,\"sp\":%.0f,\"d\":\"%c\",\"di\":%d,\"gl\":%d", (unsigned long long)(reinterpret_cast<uintptr_t>(&v) >> 4 & 0xffffffff), v.sys, v.origin.x, v.origin.y, v.origin.z, v.drift.x, v.drift.y, v.drift.z, int(v.mode), v.t, v.full, v.speed, d.kind ? d.kind : '-', d.i, v.goal);
         return j + fmt(",\"ld\":%d,\"ge\":%.2f,\"alt\":%.0f,\"b\":%d,\"pin\":%d,\"hb\":%d,\"hr\":%d,\"foe\":%d,\"pa\":%d,\"job\":%d,\"jt\":%.1f,\"cr\":%d,\"fo\":%d,\"hk\":%d,\"hn\":%d", int(v.lead == s.id), v.gear, alt, b, int((v.mode == Voyage::Charge || v.mode == Voyage::JumpCharge) && v.pinned()), v.call(s), v.reach(s), v.foes(), s.parts, v.job, v.jobT, int(v.crew.size()), v.level, hk >= 0 ? const_cast<World&>(v.w).find(hk)->alias : -1, hk >= 0 ? v.finds(hk) : 0) + ruinNav(p, v, s) + wing(p, v) + talks(v) + pier(v, s) + "}";
     }
+    // ---------------------------------------------------------------- fights to be watched again
+    void film(World& w, Voyage* v) {
+        auto it = reels.find(w.serial);
+        if (it == reels.end()) {
+            if (std::none_of(w.events.begin(), w.events.end(), [](auto& e) { return e.type == Event::Fire || e.type == Event::SpinalFire || e.type == Event::Launch || e.type == Event::Hit; })) return;
+            auto r = std::make_unique<Reel>(); r->t0 = w.tick; r->no = ++reelNo; if (v) r->sys = v->sys, r->at = v->origin, r->base = v->moved; for (auto& s : w.ships) if (s->real() || s->alive) r->enter(*s);
+            it = reels.emplace(w.serial, std::move(r)).first;
+        }
+        Reel& r = *it->second; if (v && v->battle && r.rule < 0) r.rule = v->battle->rule(), r.mid = r.at + (v->moved - r.base) + (r.rule == 3 ? v->battle->station : v->battle->centre);
+        r.step(w, v ? v->moved - r.base : V3{}); bool here = false;
+        for (auto& p : ps) if (p->ship >= 0 && &at(*p) == &w) { here = true; int k = r.line(p->ship); if (k != 0xFFFF) { auto f = p->fought.find(w.serial); if (f == p->fought.end() || f->second != k) p->fought[w.serial] = k; } }
+        double calm = r.t - r.lastShot; bool foes = v ? v->foes() > 0 : true, big = v && (v->battle || v->task);
+        if (!here || calm > (big ? 150 : foes ? 45 : Reel::QUIET) || (r.full && ps.size() == 1)) wrap(w.serial);
+    }
+    void wrap(uint64_t place) {                                                   // it is over: everybody who was in it may have it
+        auto it = reels.find(place); if (it == reels.end()) return;
+        std::shared_ptr<const std::string> o; Reel& r = *it->second; if (r.worth()) o = r.finish(designMsg);
+        for (auto& p : ps) if (auto f = p->fought.find(place); f != p->fought.end()) {
+            if (o) { p->reels[r.no] = {o, f->second}; if (p->reels.size() > 3) p->reels.erase(p->reels.begin()); p->c.text(fmt("{\"t\":\"reel\",\"no\":%d,\"size\":%zu,\"me\":%d}", r.no, o->size(), f->second)); }
+            p->fought.erase(f);
+        }
+        reels.erase(it);
+    }
+    void films() {
+        std::set<uint64_t> live{w.serial}; for (auto& v : voyages) live.insert(v->w.serial);
+        std::vector<uint64_t> gone; for (auto& [k, r] : reels) if (!live.count(k)) gone.push_back(k);
+        for (auto k : gone) wrap(k);
+    }
     void sail(int n) {                                                           // one step of every place somebody is in
         for (size_t k = 0; k < voyages.size(); k++) {
-            Voyage& v = *voyages[k]; v.step(); sendEvents(v.w);
+            Voyage& v = *voyages[k]; v.step(); sendEvents(v.w); film(v.w, &v);
             for (auto& p : ps) if (p->v == &v) { missions(*p); warStep(*p); almStep(*p); watchMates(*p); if (p->aboard >= 0 && !v.within(p->ship, p->aboard)) { p->aboard = -1; p->c.text("{\"t\":\"n\",\"k\":\"thrown\",\"v\":0}"); } }
             for (auto& e : std::vector<Note>(v.notes)) if (e.k == "dkhard") for (auto& p : ps) if (p->v == &v && p->ship == e.ship) made(*p, v);
             if (flog.on()) { flog.t = n * DT; for (auto& e : v.notes) flog.line(flog.head('n', e.ship) + " " + e.k + " " + std::to_string(e.v)); for (auto& p : ps) if (p->v == &v) if (Ship* s = v.w.find(p->ship)) flog.ship(v, *s, p->dest, n % (s->dk ? 12 : 30) == 0); }
@@ -644,6 +673,12 @@ struct Server {
             if (c >= 0) { bool had = designs[c] != nullptr; if (c >= BIG) bigClass(c - BIG); else refitClass(c - REFIT); p.c.text(designMsg[c]); if (!had) { designs[c].reset(); designMsg[c].clear(); } }       // only looked at: do not keep it
             return;                                                              // they hang up when they have it all: closing from here cut long answers short
         }
+        if (op == "reel") {                                                      // a piece of a fight that is over. cut: it ends here, for the only one who is in it
+            std::string k; in >> k; if (k == "cut") { bool alone = true; for (auto& q : ps) alone &= q.get() == &p || q->ship < 0 || &at(*q) != &w; if (alone && p.ship >= 0) wrap(w.serial); p.c.text("{\"t\":\"reelcut\"}"); return; }
+            int no = atoi(k.c_str()); size_t from = 0; in >> from; auto it = p.reels.find(no); if (it == p.reels.end()) return;
+            const std::string& o = *it->second.first; if (from >= o.size()) { p.reels.erase(it); return; }
+            std::string b; Reel::put(b, uint32_t(no)); Reel::put(b, uint32_t(from)); p.c.frame(2, b + o.substr(from, 1 << 16)); return;
+        }
         if (op == "log") { int i = 0; in >> i; if (solo && !saves.empty()) { if (i) flog.start(saves + "/log"); else flog.stop(); } return; }      // only for the one whose computer this is
         flog.order(p.ship, op, m);
         if (op == "join" && p.ship < 0) {
@@ -759,7 +794,7 @@ struct Server {
             if (solo && now - busy > std::chrono::seconds(20)) return;              // started by a game window that is gone
             while (now >= next && guard++ < 6) {
                 w.step(); next += std::chrono::nanoseconds(16666667); n++;
-                sendEvents(w); sail(n);
+                sendEvents(w); film(w, nullptr); sail(n); films();
                 for (auto& s : w.ships) if (s->bot && s->deadFor > (foe >= 2 ? 30 : 12)) { V3 f, at = place(f); if (s->cls == 3 && len(at) < 7e4) at = at * 1.9; V3 c, v; for (auto& p : ps) if (Ship* h = w.find(p->ship)) { c = h->pos; v = h->vel; break; } if (foe < 2) c = v = {}; if (s->cls == CARRIER) at = norm(at) * 1.1e5; w.respawn(*s, c + at, f); s->vel = v; }
                 if (foe >= 2 && n % 60 == 0) for (auto& s : w.ships) if (s->bot && s->alive) {      // crippled and drifting out of the fight: gone, a fresh ship takes its place
                     double d = 1e18; for (auto& p : ps) if (Ship* h = w.find(p->ship)) d = std::min(d, len(h->pos - s->pos));

@@ -23,7 +23,7 @@ func _ready() -> void:
 	for c in [cam, zoom_cam]: c.near = 2.; c.far = 3e5; c.fov = 50
 	add_child(cam); cam.current = true; cam.cull_mask = 5          # layer 2: predictions, only on the target screen
 	zoom.size = Vector2i(460, 460); zoom.msaa_3d = Viewport.MSAA_4X; zoom.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(zoom); zoom.world_3d = get_viewport().find_world_3d(); zoom.add_child(zoom_cam); zoom_cam.current = true; zoom_cam.cull_mask = 3; zoom_cam.near = 40.
-	var layer := CanvasLayer.new(); add_child(layer); hud = Hud.new(); hud.main = self; layer.add_child(hud); inside = Interior.new(); inside.main = self; add_child(inside)
+	var layer := CanvasLayer.new(); add_child(layer); hud = Hud.new(); hud.main = self; layer.add_child(hud); reels.main = self; add_child(reels); inside = Interior.new(); inside.main = self; add_child(inside)
 	Gfx.apply(self); net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.note.connect(func(k, v, m): hud.nav.note(k, v, m)); net.refuse.connect(func(k, w): hud.nav.refuse(k, w)); net.ask.connect(func(n, i): hud.nav.ask(n, i)); net.logbook.connect(func(m): hud.nav.log_(m)); net.refitted.connect(_refitted)
 	net.aboard.connect(board_hulk); net.lost.connect(func(w): inside.leave(); hud.message(w))
 	# title backdrop
@@ -43,6 +43,7 @@ func _ready() -> void:
 	if a.has("--blind"): var dB: Node = load("res://tests/blind.gd").new(); dB.main = self; add_child(dB)
 	if a.has("--crisp"): var dK2: Node = load("res://tests/crisp.gd").new(); dK2.main = self; add_child(dK2)
 	if a.has("--first"): var dF1: Node = load("res://tests/first.gd").new(); dF1.main = self; add_child(dF1)
+	if a.has("--replay"): var dR9: Node = load("res://tests/replay_test.gd").new(); dR9.main = self; add_child(dR9)
 	if a.has("--quit"): var dQ: Node = load("res://tests/quit.gd").new(); dQ.main = self; add_child(dQ)
 	if a.has("--sky"): var dS: Node = load("res://tests/sky.gd").new(); dS.main = self; add_child(dS)
 	if a.has("--damage"): add_child(load("res://tests/damage.gd").new())
@@ -94,6 +95,20 @@ func _chase(q: Vector3, v: Vector3) -> void: chase_at = [q, v.normalized() if v.
 func set_photo(v: bool) -> void:
 	photo = v; hud.visible = not v
 	if v: hud.toast("사진 모드    끌기, 휠   Enter 저장   O 나가기")
+var replay: Replay; var reels := Reels.new()
+func open_replay(m: Dictionary) -> void:    ## a fight that is over, watched again; the game itself goes on meanwhile
+	var r := ReelFile.load_(Reels.dir().path_join(m.name + ".swr")); if not r: hud.message("기록을 읽을 수 없습니다"); return
+	if inside.on: inside.toggle()
+	hud.esc(); hud.visible = false; hud.process_mode = PROCESS_MODE_DISABLED; for n in ships.values() + title: if n: n.set_meta("shown", n.visible); n.visible = false
+	for n in [fx, flock]: n.visible = false
+	for n in [arena, home_]: if n: n.visible = false
+	zoom.render_target_update_mode = SubViewport.UPDATE_DISABLED; replay = Replay.new(); add_child(replay); replay.open(self, r, int(m.me)); mouse()
+func close_replay() -> void:
+	if not replay: return
+	replay.done(); replay = null; Replay.forget(); hud.process_mode = PROCESS_MODE_INHERIT; hud.visible = true; for n in ships.values() + title: if n: n.visible = n.get_meta("shown", true)
+	for n in [fx, flock]: n.visible = true
+	for n in [arena, home_]: if n: n.visible = true
+	set_size(net.kind(net.cls.get(net.me, 0)) if started else range(title.size()).filter(func(i): return title[i] and title[i].visible)[0]); fx.clear_trails()
 var pics := ""                              ## where photographs go; empty: the Pictures folder
 func snap() -> void:
 	hud.untoast(); await RenderingServer.frame_post_draw; await RenderingServer.frame_post_draw; var d := pics if pics else OS.get_system_dir(OS.SYSTEM_DIR_PICTURES) + "/SpaceWarship"; DirAccess.make_dir_recursive_absolute(d); var p := d + "/" + Time.get_datetime_string_from_system().replace(":", "-") + ".png"; var e := get_viewport().get_texture().get_image().save_png(p); hud.toast("저장    " + p if e == OK else "저장 실패"); sfx.play("click")
@@ -102,6 +117,8 @@ func _around(dt: float) -> void:            ## where in the universe we are, and
 	space.moved = (st.me.vel + hud.nav.flow) * dt if st.has("me") else Vector3.ZERO; space.rocks.U = U
 	if st.has("nav"): var v: Dictionary = st.nav; space.ahead = int(v.di) if v.d == "p" else -1; space.update(dt, int(v.sy), v.at, v.mt / maxf(1, v.mf) if v.md == 4 else 0., int(v.gl) if v.md == 4 else -1, v.mt / maxf(1, v.mf) if v.md == 3 else 0., int(v.get("fo", 2)), int(v.gl) if v.md == 3 else -1)
 	else: space.update(dt, 0, Space.arena())
+	light(dt)
+func light(dt: float) -> void:              ## what the sky just worked out, on the ships
 	var neb: Color = Space.systems[space.sys].get("tint", Color.WHITE) if space.pk_ > .01 else Color.WHITE; env.ambient_light_color = Color(.55, .68, .9).lerp(neb, .7 * space.pk_); env.ambient_light_energy = .2 + .34 * space.pk_ + .16 * (1. - clampf(sun_e, 0., 1.))
 	SUN = space.sun_dir; sun.look_at_from_position(SUN * 10, Vector3.ZERO, Vector3.UP if absf(SUN.y) < .95 else Vector3.RIGHT); sun_e = lerpf(sun_e, space.sun_k, 1 - exp(-dt * 3)); sun.light_energy = 3.4 * sun_e; sun.light_color = space.sun_col * Color(1, .97, .92)
 	var d: Vector3 = space.shine_dir; fill.look_at_from_position(d * 10, Vector3.ZERO, Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT); var c: Color = space.shine; var e := maxf(c.r, maxf(c.g, c.b)); fill.light_energy = .17 + e; fill.light_color = Color(.52, .69, 1).lerp(c / maxf(e, 1e-3), clampf(e * 6, 0, 1))
@@ -154,6 +171,7 @@ func _beside(f: Vector3) -> void:
 	cam.look_at_from_position(-f * far, Vector3(0, -22, 0) * U); cam.position -= cam.basis.x * ((a + b) * .5 / w - .5) * k * far
 func _process(dt: float) -> void:
 	Gfx.watch(self, dt); mouse(); frame_no += 1; shake *= exp(-dt * 3.5); white *= exp(-dt * 5); dist_now = lerpf(dist_now, dist, 1 - exp(-dt * 3))
+	if replay: replay.update(dt); return
 	st = net.state() if started else {}; _around(dt); _field(dt)
 	if st.is_empty():
 		title_k = lerpf(title_k, 1. if hud.page and hud.menu.visible else 0., 1 - exp(-dt * 3.)); title_c = lerpf(title_c, 1. if hud.page == "함선" and hud.menu.visible else 0., 1 - exp(-dt * 2.)); yaw = -.95 + sin(Net.now() * .05) * .25 - .28 * title_c; var f0 := Vector3(cos(yaw), -.22, sin(yaw)); var s0 := Vector3(f0.z, 0, -f0.x).normalized() * (lerpf(110., 235., title_k) - 60. * title_c) * U * 1.25; cam.look_at_from_position(-f0 * lerpf(400., 330., title_c) * U * 1.25 + s0, s0); if hud.dock.visible: f0 = Vector3(cos(Net.now() * .22), -.3, sin(Net.now() * .22)).normalized(); _beside(f0); for v in title: if v and v.visible: v.update(dt, {thr = .0, heat = .55, spool = 1.5, inertia = 0, debt = 0.})
@@ -287,14 +305,16 @@ var pad := Vector2.ZERO                               # the stick on a touch scr
 var grip := false                                     # the pointer turns the head
 var tame := OS.get_cmdline_user_args().size() > 0    # a test run: it only pretends to hold the pointer, somebody is working at this computer
 var loose := false                                    # the window lost the keyboard: the pointer stays free until the picture is clicked again
-func menu_open() -> bool: return hud.letter.visible or hud.quests.visible or hud.sw.visible or hud.sheet.visible or hud.helpp.visible or hud.opts.visible or hud.yard.visible or hud.warui.shown or hud.fleet.shown or hud.almanac.visible
+func menu_open() -> bool: return replay != null or hud.letter.visible or hud.quests.visible or hud.sw.visible or hud.sheet.visible or hud.helpp.visible or hud.opts.visible or hud.yard.visible or hud.warui.shown or hud.fleet.shown or hud.almanac.visible or hud.reelp.visible
 func mouse() -> void:                                 ## the one place that decides whether the pointer is held: only while walking or sitting inside with nothing open
 	var v: bool = inside.on and Opt.v.hold and not Gfx.touch and not loose and not menu_open() and not hud.dock.visible and hud.nav.mode == "" and not inside.map.on and not Input.is_physical_key_pressed(KEY_ALT)
 	grip = v; if tame: return
 	var w := Input.MOUSE_MODE_CAPTURED if v else Input.MOUSE_MODE_VISIBLE; if Input.mouse_mode != w: Input.mouse_mode = w
 func near_dist() -> float: return 150 * U * (.35 if U > 4 else 1.)
 func turn_view(d: Vector2) -> void: d *= .004 * Opt.v.look_out; yaw -= d.x; pitch = clampf(pitch - d.y * (-1. if Opt.v.invert else 1.), -1.5, 1.5)
-func quit_battle() -> void: net.quit_server(); get_tree().reload_current_scene()
+func quit_battle() -> void:
+	if net.server_pid > 0 and net.open: net.send("reel cut"); await get_tree().create_timer(.25).timeout; if reels.busy(): await reels.cut_done          # a fight broken off is kept as well
+	net.quit_server(); get_tree().reload_current_scene()
 func key(k: int) -> bool: return not menu_open() and Input.is_physical_key_pressed(k)
 var rolled := 0; var helm_t := 0.; var helm_eye := Vector3.ZERO; var helm_head := Vector3.UP
 func _roll(m: Dictionary) -> void:                    ## Q and E roll the ship, both at once set her level; in the bridge E is for standing up
@@ -414,6 +434,9 @@ func _shatter(v: ShipView, died: Array, vel: Vector3) -> void:
 		for n in 3 if died.size() < 12 else 1: fx.debris(v.transform * (q + Vector3(randf() - .5, randf() - .5, randf() - .5) * .6 * v.C), vel + v.transform.basis * (out * randf_range(3, 34 if big else 20) * (4. if v.big else 1.)), randf_range(.35, 1.25) * (11. if v.big else v.K))
 
 func _event(e: Dictionary) -> void:
+	if replay:
+		if e.o == net.me and e.y == "hit": close_replay(); say("공격받고 있습니다. 다시보기를 닫았습니다", Color(1, .42, .34))
+		return
 	if st.is_empty(): return
 	var mine: bool = e.o == net.me; var from_me: bool = e.f == net.me; var who: String = "아군" if mine else net.names.get(e.o, "표적"); var bad := Color(1, .42, .34); var good := Color(1, .68, .36); var c := bad if mine else good
 	var v: ShipView = ships.get(e.o); var mod := ""
@@ -637,6 +660,7 @@ func _thr() -> void: thr_sent = want; net.send("thr %.3f" % want)
 const KEYS := {KEY_T: "target", KEY_C: "look", KEY_F1: "threat", KEY_R: "radar", KEY_F: "aim", KEY_V: "match", KEY_G: "free", KEY_B: "gun", KEY_X: "full", KEY_Z: "brake", KEY_M: "missile", KEY_1: "field", KEY_2: "inertia", KEY_3: "nano", KEY_4: "phantom", KEY_5: "oracle", KEY_6: "warp", KEY_7: "jam", KEY_8: "dash", KEY_9: "wing", KEY_Y: "word", KEY_N: "torp", KEY_BACKSPACE: "eject", KEY_P: "xo", KEY_O: "photo", KEY_U: "chase"}
 var spawned := -1.
 func _unhandled_input(e: InputEvent) -> void:
+	if replay: return
 	if started and hud.fleet.input(e): get_viewport().set_input_as_handled(); return
 	if started and menu_open() and e is InputEventKey:          # a menu is open: Esc goes one step back, nothing else reaches the ship
 		if hud.letter.visible:

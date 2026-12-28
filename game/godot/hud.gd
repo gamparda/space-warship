@@ -106,11 +106,20 @@ func _menu() -> void:
 	if not Gfx.touch: _choice(P, "상대", ["공격대 4척", "공격대 6척", "대함대 24척", "순양함 6척", "순양함 1척", "전함 1척", "항모와 호위함 3척"], 1); var a := _big(Button.new(), "바로 전투", 20); P.add_child(a); a.pressed.connect(func(): _go.call())
 	var b2 := _big(Button.new(), "함께 전투"); P.add_child(b2); b2.pressed.connect(func(): go.call(home, false, 1))
 	P = _page("함선", ""); _choice(P, "내 함선", KIND.map(func(k): return Fleet.title(k)), 0); fit.add_theme_font_size_override("font_size", 13); fit.add_theme_color_override("font_color", CY); P.add_child(fit); _big(fitb, "개조"); fitb.pressed.connect(func(): menu.visible = false; help(false); note = ""; dock.open(kind())); P.add_child(fitb)
+	P = _page("다시보기", ""); _reels(P)
 	P = _page("설정", ""); _cap(P, "이름"); P.add_child(nm); _quality(P); var more := _big(Button.new(), "자세한 설정", 16); more.focus_mode = FOCUS_NONE; P.add_child(more); more.pressed.connect(func(): help(false); opts.open()); var low := HBoxContainer.new(); P.add_child(low)
 	for x in [["조작법", func(): help(not helpp.visible)], ["자료 출처", func(): var cv := not credit.visible; help(false); credit.visible = cv; credit.reset_size(); credit.position = ((menu.size - credit.size) / 2 if Gfx.touch else menu.size - credit.size - Vector2(24, 24)).max(Vector2.ZERO)]]: var b := Button.new(); b.text = x[0]; b.size_flags_horizontal = SIZE_EXPAND_FILL; low.add_child(b); b.pressed.connect(x[1])
 	credit.text = CREDITS; credit.add_theme_font_size_override("font_size", 13); credit.add_theme_stylebox_override("normal", _plate()); credit.visible = false; menu.add_child(credit); credit.mouse_filter = MOUSE_FILTER_STOP; credit.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: credit.visible = false)
 	helpp.add_theme_stylebox_override("panel", _plate()); helpp.visible = false; add_child(helpp); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 22); g.add_theme_constant_override("v_separation", 5); helpp.add_child(g); helpp.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: help(false))
 	for q in (HELP_T if Gfx.touch else HELP): for i in 2: var l := Label.new(); l.text = q[i]; l.mouse_filter = MOUSE_FILTER_IGNORE; l.add_theme_font_size_override("font_size", 14); l.add_theme_color_override("font_color", CY if i == 0 else TX); g.add_child(l); l.set_meta("q", q[i])
+func _reels(P: VBoxContainer) -> ScrollContainer:    ## the fights kept on this computer
+	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.custom_minimum_size = Vector2(0, 330 if Gfx.touch else 470); P.add_child(sc); var v := VBoxContainer.new(); v.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 6); sc.add_child(v)
+	P.visibility_changed.connect(func(): if P.is_visible_in_tree(): main.reels.fill(v)); main.reels.changed.connect(func(): if P.is_visible_in_tree(): main.reels.fill(v)); return sc
+var reelp := PanelContainer.new()
+func reels(on: bool) -> void:                        ## the same list in the middle of the game
+	if on and not reelp.get_parent(): reelp.add_theme_stylebox_override("panel", _plate()); reelp.visible = false; add_child(reelp); var v := VBoxContainer.new(); reelp.add_child(v); v.custom_minimum_size.x = 560; _reels(v); var b := Button.new(); b.text = "닫기"; b.focus_mode = FOCUS_NONE; v.add_child(b); b.pressed.connect(reels.bind(false))
+	reelp.visible = on; if on: sheet.visible = false; reelp.move_to_front(); reelp.reset_size(); reelp.position = ((size - reelp.size) / 2).max(Vector2.ZERO)
+	lift()
 var col: VBoxContainer; var qg: Array = []
 const HELP := [["끌기, 휠", "시점, 거리"], ["휠클릭, T", "보는 쪽의 적 지정, 다음 표적"], ["R → T → G", "레이더, 표적, 포탑 사격"], ["F1", "나를 조준한 적 지정"], ["주포 키", "주포"], ["M, N", "미사일, 어뢰"], ["9, Y", "함재기 명령, 호위 명령"], ["0", "임무"], ["W A S D", "조타. B: 다시 표적 추적"], ["Q, E", "좌우로 기울이기. 같이 누르면 수평"], ["F, V", "보는 쪽으로 선회, 속도 맞춤"], ["Shift, Ctrl", "추력 올리기, 내리기. 0에서 Ctrl: 역추진. X: 최대"], ["Z", "역추진 제동"], ["I", "자유 항행"], ["1 ~ 8", "특수 장비"], ["F2", "장치별 전원"], ["P, Tab", "부함장, 함선 안"], ["Backspace", "보조 원자로 투기"], ["L, K", "항성계 지도, 별 지도"], ["K → 1~5단계", "도약 강도. 셀수록 빠르고 반동이 큼"], ["J, H", "J: 출발, 정지, 접기 강화. H: 정박, 작업정, 건너뛰기"], ["W S A D R F", "수동 접안: 앞뒤, 좌우, 위아래. Z 정지"], ["U, O", "탄 추적, 사진 모드"], ["F11, Esc", "전체 화면, 메뉴와 설정"], ["Space, Alt", "함선 안: 점프, 마우스 꺼내기"]]
 const HELP_T := [["빈 곳 끌기", "시점"], ["두 손가락 벌리기", "거리"], ["적을 누르기", "표적으로 지정"], ["왼쪽 조종간", "조타, 걷기"], ["조종간 옆 막대", "속력"], ["제동", "역추진"], ["좌로, 우로", "배 기울이기"], ["항행", "자유 항행"], ["기수 추적", "다시 표적 추적"], ["주포", "밝아지면 발사"], ["표적 화면", "눌러서 표적 보기"], ["아래 가운데", "특수 장비"], ["장치", "장치별 전원"], ["지도", "목적지, 접기 강도"]]
@@ -122,7 +131,7 @@ func _quality(v: Control) -> void:                   ## the same three choices o
 func _sheet() -> void:                               ## the menu while the game goes on
 	sheet.add_theme_stylebox_override("panel", _plate()); sheet.visible = false; add_child(sheet); var v := VBoxContainer.new(); v.custom_minimum_size.x = 300; v.add_theme_constant_override("separation", 8); sheet.add_child(v)
 	var a := _big(Button.new(), "계속하기"); a.focus_mode = FOCUS_NONE; v.add_child(a); a.pressed.connect(func(): pause(false)); if Gfx.touch: _quality(v)
-	for x in [["장치" + ("" if Gfx.touch else "   F2"), func(): pause(false); sw.open()], ["탐사 기록" + ("" if Gfx.touch else "   F6"), func(): pause(false); almanac.open()], ["설정", func(): opts.open()], ["조작법", func(): pause(false); help(true)]]: var b := Button.new(); b.text = x[0]; b.focus_mode = FOCUS_NONE; v.add_child(b); b.pressed.connect(x[1])
+	for x in [["장치" + ("" if Gfx.touch else "   F2"), func(): pause(false); sw.open()], ["전투 다시보기", func(): reels(true)], ["탐사 기록" + ("" if Gfx.touch else "   F6"), func(): pause(false); almanac.open()], ["설정", func(): opts.open()], ["조작법", func(): pause(false); help(true)]]: var b := Button.new(); b.text = x[0]; b.focus_mode = FOCUS_NONE; v.add_child(b); b.pressed.connect(x[1])
 	var gr := HBoxContainer.new(); gr.add_theme_constant_override("separation", 8); v.add_child(gr); for q in [guideb, guide0]: q.focus_mode = FOCUS_NONE; q.size_flags_horizontal = SIZE_EXPAND_FILL; gr.add_child(q)
 	guide0.text = "처음부터 안내"; guide0.pressed.connect(func(): pause(false); guide.again()); guideb.pressed.connect(func(): var o := not guide.on; pause(false); guide.put(o)); sheet.visibility_changed.connect(func(): guideb.text = "안내 끄기" if guide.on else "안내 켜기")
 	for x in [["메인 메뉴로", func(): main.quit_battle()], ["게임 종료", func(): get_tree().quit()]]: if x[0] != "게임 종료" or not Gfx.touch: v.add_child(_sure(x[0], x[1]))
@@ -143,6 +152,7 @@ func esc() -> bool:                                  ## one step back; true if t
 	if letter.visible: letter.close()
 	elif warui.shown: warui.close()
 	elif almanac.visible: almanac.close()
+	elif reelp.visible: reels(false)
 	elif fleet.shown: fleet.close()
 	elif quests.visible: quests.close()
 	elif sw.visible: sw.close()
