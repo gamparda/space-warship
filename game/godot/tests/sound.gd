@@ -15,6 +15,7 @@ func _ready() -> void:
 	await wait(1.); main.set_process(false); S.drive.volume_db = -80.; await wait(6.); var c: Transform3D = main.cam.global_transform
 	for r in [["left", -1.], ["right", 1.]]:
 		for p in S.out: p.stop()
+		await wait(.9)          # the echo of the one before
 		S.at("hit", c * Vector3(r[1] * 300., 0, -20), 0.); q = await most("Hull", .5); check((q.y - q.x) * r[1] > 3., "a hit on the %s: %.0f %.0f dB" % [r[0], q.x, q.y])
 	for p in S.out: p.stop()
 	S.at("far", c * Vector3(0, 0, -400)); var n := await most("Hull", .6); for p in S.out: p.stop()
