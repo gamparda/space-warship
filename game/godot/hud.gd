@@ -111,7 +111,7 @@ func _menu() -> void:
 	for x in [["조작법", func(): help(not helpp.visible)], ["자료 출처", func(): var cv := not credit.visible; help(false); credit.visible = cv; credit.reset_size(); credit.position = ((menu.size - credit.size) / 2 if Gfx.touch else menu.size - credit.size - Vector2(24, 24)).max(Vector2.ZERO)]]: var b := Button.new(); b.text = x[0]; b.size_flags_horizontal = SIZE_EXPAND_FILL; low.add_child(b); b.pressed.connect(x[1])
 	credit.text = CREDITS; credit.add_theme_font_size_override("font_size", 13); credit.add_theme_stylebox_override("normal", _plate()); credit.visible = false; menu.add_child(credit); credit.mouse_filter = MOUSE_FILTER_STOP; credit.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: credit.visible = false)
 	helpp.add_theme_stylebox_override("panel", _plate()); helpp.visible = false; add_child(helpp); var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 22); g.add_theme_constant_override("v_separation", 5); helpp.add_child(g); helpp.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: help(false))
-	for q in (HELP_T if Gfx.touch else HELP): for i in 2: var l := Label.new(); l.text = q[i]; l.mouse_filter = MOUSE_FILTER_IGNORE; l.add_theme_font_size_override("font_size", 14); l.add_theme_color_override("font_color", CY if i == 0 else TX); g.add_child(l); l.set_meta("q", q[i])
+	for q in (HELP_T if Gfx.touch else HELP): for i in 2: var l := Label.new(); l.text = q[i]; l.mouse_filter = MOUSE_FILTER_IGNORE; l.add_theme_font_size_override("font_size", 14); l.add_theme_color_override("font_color", CY if i == 0 else TX); g.add_child(l); l.set_meta("q", q[i]); if i == 0: l.set_meta("raw", 1); l.text = Keys.every(q[i])
 func _reels(P: VBoxContainer) -> ScrollContainer:    ## the fights kept on this computer
 	var sc := ScrollContainer.new(); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; sc.custom_minimum_size = Vector2(0, 330 if Gfx.touch else 470); P.add_child(sc); var v := VBoxContainer.new(); v.size_flags_horizontal = SIZE_EXPAND_FILL; v.add_theme_constant_override("separation", 6); sc.add_child(v)
 	P.visibility_changed.connect(func(): if P.is_visible_in_tree(): main.reels.fill(v)); main.reels.changed.connect(func(): if P.is_visible_in_tree(): main.reels.fill(v)); return sc
@@ -143,6 +143,9 @@ func _sure(t: String, f: Callable) -> Button:        ## leaving takes two presse
 		_unsure(); b.text = "한 번 더 누르면 나갑니다"; b.add_theme_color_override("font_color", OR))
 	return b
 func _unsure() -> void: for b in sure: b.text = b.get_meta("t"); b.add_theme_color_override("font_color", TX)
+func relabel() -> void:                              ## the player has other keys now
+	for l in helpp.find_children("*", "Label", true, false): if l.has_meta("raw") and l.get_meta("q", "") != "주포 키": l.text = Keys.every(l.get_meta("q", ""))
+	keys()
 func keys() -> void:                                 ## the key of the main gun is the player's choice
 	var k: String = Opt.fire()[1]; var b: Slot = btn.spinal; b.cap = k.left(5) if k.length() < 6 else k.left(1); b.tooltip_text = "주포   %s\n정렬되면 발사" % k; b.queue_redraw()
 	for l in helpp.find_children("*", "Label", true, false): if l.get_meta("q", "") == "주포 키": l.text = k

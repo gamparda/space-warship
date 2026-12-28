@@ -32,11 +32,13 @@ func buses() -> void:                                 ## Room: with the echo of 
 func one(k: String) -> AudioStream: var b: Variant = bank.get(k); return b.pick_random() if b is Array else b
 func play(k: String, db := 0., pitch := 1.) -> void:
 	var s := one(k); if s == null: return
+	if db > -24.: main.caps.heard(k)
 	for p in pool: if not p.playing: p.stream = s; p.volume_db = db + LOUD.get(k, 0.); p.pitch_scale = pitch; p.bus = "Room" if PASS.has(k) else "Fx"; p.play(); return
 ## somewhere outside: from that side, and fainter the farther it is. size: how far off it still sounds near
 func at(k: String, pos: Vector3, db := 0., pitch := 1., size := 400.) -> void:
 	var s := one(k); if s == null: return
 	db += LOUD.get(k, 0.) - 7. * log(1. + pos.distance_to(main.cam.position) / size); if db < -42.: return
+	if db > -26.: main.caps.heard(k, (pos - main.cam.position).normalized().dot(main.cam.basis.x))
 	var b := out[0]
 	for p in out: if not p.playing: b = p; break
 	elif p.volume_db < b.volume_db: b = p

@@ -19,7 +19,11 @@ func _process(dt: float) -> void:
 	if n > 11 and n < 10000 and t > .5: snap("b_fresh"); n = 10000
 	if n > 10000 and n < 20000 and t > 5: snap("c_cooled"); st.thr = 1.; for i in 1: st.mods[_id("TUR_FU")] = [0., 1]; hole(Vector3(-32, 12, -10), 13); cam(Vector3(-255, 70, 120), Vector3(-60, 0, 0)); n = 20000; t = 0
 	if n > 20000 and n < 30000 and t > .9: snap("d_stern"); cam(Vector3(95, 48, 26), Vector3(72, 26, 0)); n = 30000; t = 0
-	if n > 30000 and t > 1.5: snap("e_turret"); get_tree().quit()
+	if n > 30000 and n < 40000 and t > 1.5:
+		snap("e_turret"); seed(3)
+		for q in 9: var x := -40. + q * 14.; var a := Vector3(x, 60., -20. + q * 7.); var b := v.near_hull(a); m.fx.impact(v, b, b, Vector3.UP, [1., 1.5, 3.2][q % 3], q % 4 == 0, false, false)
+		cam(Vector3(60, 95, 60), Vector3(20, 15, 0)); n = 40000; t = 0
+	if n > 40000 and t > 11.: snap("f_scars"); print("scars ", v.scars.size()); get_tree().quit()
 func _id(k: String) -> int:
 	for i in v.D.mods.size(): if v.D.mods[i].name == k: return i
 	return -1

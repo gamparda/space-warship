@@ -78,8 +78,12 @@ static func apply(main: Node3D) -> void:
 	if light() and in_: main.sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; main.sun.directional_shadow_max_distance = 2600 * main.U * reach() * .22          # through the windows: the deck close by
 	var e: Environment = main.env; e.ssao_enabled = not lean and level != "fast"; main.inside.env.ssao_enabled = not lean
 	e.glow_enabled = trim < 1; main.inside.env.glow_enabled = trim < 1; RenderingServer.directional_shadow_atlas_set_size((1024 if light() and in_ else 2048) if lean else 4096, true); root.mesh_lod_threshold = 4. if light() else 2. if lean else 1.
-	Engine.max_fps = rate()
+	Engine.max_fps = rate(); film(main)
 	if lean or show_speed: for v in [root, main.inside.vp, main.zoom]: RenderingServer.viewport_set_measure_render_time(v.get_viewport_rid(), true)
+static func film(main: Node3D) -> void:               ## motion blur: only where there is time to spare, and only for the picture outside
+	var on: bool = Opt.v.blur > .01 and not lean and not weak() and RenderingServer.get_current_rendering_method() == "forward_plus" and not main.inside.on
+	if on and not main.blur: main.blur = Blur.new(); var c := Compositor.new(); c.compositor_effects = [main.blur]; main.film_ = c
+	main.cam.compositor = main.film_ if on else null; if main.blur: main.blur.enabled = on
 static func watch(main: Node3D, dt: float) -> void:  ## twice a second: are the pictures late, and is it the drawing that is late?
 	if frozen: return          # tests compare pictures
 	if not lean and not show_speed: return

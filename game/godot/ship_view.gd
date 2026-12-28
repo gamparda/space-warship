@@ -436,6 +436,21 @@ func _block(b: Array, up: bool) -> void:
 	var s: PackedFloat32Array = tab.blocks[b[0]]; var o: int = b[1] * 12
 	blocks[b[0]].set_instance_transform(b[1], Transform3D(Basis(Vector3(s[o], s[o + 4], s[o + 8]), Vector3(s[o + 1], s[o + 5], s[o + 9]), Vector3(s[o + 2], s[o + 6], s[o + 10])) if up else Basis.from_scale(Vector3.ONE * .001), Vector3(s[o + 3], s[o + 7], s[o + 11])))
 
+var scars: Array = []; static var ink := {}
+static func _ink(k: String) -> Array:
+	if not ink.has(k): var f := "res://textures/decals/" + k; ink[k] = [load(f + ".png"), load(f + "_n.png")] if ResourceLoader.exists(f + ".png") else []
+	return ink[k]
+func scar(kind_: String, p: Vector3, n: Vector3, w: float, along := Vector3.ZERO) -> void:          ## what stays when the glow is gone: a pit, soot round a hole, a groove. Until the yard has been at her
+	var t := _ink(kind_ + str(randi() % 4)); if t.is_empty() or n.length() < .1: return
+	if scars.size() >= (8 if Gfx.lite else 14 if Gfx.lean else 48): var o: Decal = scars.pop_front(); o.queue_free()
+	var d := Decal.new(); n = n.normalized(); var x := along - n * along.dot(n); if x.length() < .05: x = n.cross(Vector3(.31, .8, .52)).rotated(n, randf() * TAU)
+	x = x.normalized(); d.transform = Transform3D(Basis(x, n, x.cross(n)), p); d.size = Vector3(w, maxf(C * 2.6, w * .5), w); d.texture_albedo = t[0]; d.texture_normal = t[1]; d.albedo_mix = .94; d.normal_fade = .25; d.upper_fade = .35; d.lower_fade = .35
+	d.distance_fade_enabled = true; d.distance_fade_begin = w * 260.; d.distance_fade_length = w * 80.; d.cull_mask = 1; add_child(d); scars.append(d)
+func near_hull(p: Vector3) -> Vector3:          ## the cell of the hull nearest to a point outside, on its side towards it
+	var best := Vector3.ZERO; var d := 1e18; for i in alive.size(): if alive[i]: var q := cell_pos(i); var e := q.distance_squared_to(p); if e < d: d = e; best = q
+	return best + (p - best).normalized() * C * .6
+func sound_() -> bool: return alive == tab.base          ## nothing broken
+func scrub() -> void: for d in scars: d.queue_free(); scars = []
 func mark(p: Vector3, k: float) -> void:           ## where a shell struck: hot at first, a scar afterwards
 	var r := clampf(5.5 * k, 4., 13. * S); for q in marks: if q[0].distance_to(p) < r * .5: q[1] = 1.; q[2] = minf(q[2] * 1.12, 16. * S); return
 	if marks.size() >= (3 if Gfx.lite else 6): marks.pop_front()
@@ -465,7 +480,7 @@ func _apart(dt: float) -> void:
 func whole() -> void:                              ## a new ship under the same number
 	if parted >= 0.: for m in skins.map(func(s): return s.m) + turrets.map(func(t): return t.root) + pds.values().map(func(t): return t.root): if m.has_meta("at0"): m.transform = m.get_meta("at0")
 	if parted >= 0.: _look("wreck", 0.)
-	parted = -1.; cut = []; marks = []; for m in [mat, sound]: m.set_shader_parameter("hitn", 0)
+	scrub(); parted = -1.; cut = []; marks = []; for m in [mat, sound]: m.set_shader_parameter("hitn", 0)
 
 func _send() -> void:
 	for z in nz: if dirty[z]: img[z].set_data(nx, ny, false, Image.FORMAT_RG8, bytes[z]); dirty[z] = 0

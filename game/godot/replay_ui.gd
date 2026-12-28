@@ -42,7 +42,7 @@ func refresh(dt: float) -> void:
 	var w := Vector3.ZERO; if not g: w = Vector3(float(_k(KEY_D)) - float(_k(KEY_A)), float(_k(KEY_E)) - float(_k(KEY_Q)), float(_k(KEY_W)) - float(_k(KEY_S)))
 	re.push = w * (6. if _k(KEY_SHIFT) else 1.); if w != Vector3.ZERO and re.mode != Replay.FREE: re.set_mode(Replay.FREE)
 	for c in [over, roll, chart, bar]: c.queue_redraw()
-func _k(k: int) -> bool: return Input.is_physical_key_pressed(k)
+func _k(k: int) -> bool: return Keys.down(k)
 func key(e: InputEventKey) -> bool:
 	match e.physical_keycode:
 		KEY_SPACE when not e.echo: re.play(not re.on)

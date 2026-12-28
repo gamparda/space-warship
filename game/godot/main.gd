@@ -2,15 +2,15 @@ extends Node3D
 const PART := {reactor = "반응로", capacitor = "축전기", engine = "엔진", rcs = "자세제어", tank = "추진제", radiator = "방열판", magazine = "탄약고", sensor = "센서", core = "지휘실", turret = "포탑", spinal = "주포", conduit = "배선", pd = "요격 레이저", launcher = "미사일 발사관", ring = "워프 고리", coil = "관성 코일", foundry = "나노 공장", decoy = "허상 투사기", oracle = "예측핵", jammer = "전파 방해기", bay = "격납고"}
 const TECH := {field = "공간 왜곡장", inertia = "관성 저장", nano = "나노 재건", oracle = "예측 전술핵", jam = "전파 방해"}
 var SUN := Vector3(-.46, .634, .613); var space := Space.new(); var fill := DirectionalLight3D.new(); var sun_e := 1.
-var net := Net.new(); var sfx := Sfx.new(); var music := Music.new(); var fx: FX; var hud: Hud; var inside: Interior
+var net := Net.new(); var sfx := Sfx.new(); var music := Music.new(); var keys_ := Keys.new(); var caps := Captions.new(); var glass_ := ColorRect.new(); var fx: FX; var hud: Hud; var inside: Interior
 var cam := Camera3D.new(); var zoom_cam := Camera3D.new(); var zoom := SubViewport.new()
 var ships := {}; var st := {}; var logs: Array = []; var struck: Array = []          # struck: [where it came from, when, how hard], the last few seconds
 var yaw := .5; var pitch := .25; var dist := 520.; var dist_now := 900.; var shake := 0.; var want := 0.; var white := 0.; var was_lvl := 0; var was_spool := 0.; var frame_no := 0.; var started := false
-var env: Environment; var sun := DirectionalLight3D.new(); var U := 1.; var my_id := -1; var ph := {}; var ghosts: Array = []; var title := range(Fleet.NAME.size()).map(func(_k): return null); var flock: Flock; var fades: Array = []; var tick_t := 0.; var beep_t := 0.; var rush := 0.; var helm := Vector2.ZERO; var thr_t := 0.; var thr_sent := 0.; var was_bow := 0.; var tipped := false; var was_tgt := -1; var killed := -1; var was_warp := 0.; var aimed := {}; var stars := {}
+var blur: Blur; var film_: Compositor; var eye := 1.; var env: Environment; var sun := DirectionalLight3D.new(); var U := 1.; var my_id := -1; var ph := {}; var ghosts: Array = []; var title := range(Fleet.NAME.size()).map(func(_k): return null); var flock: Flock; var fades: Array = []; var tick_t := 0.; var beep_t := 0.; var rush := 0.; var helm := Vector2.ZERO; var thr_t := 0.; var thr_sent := 0.; var was_bow := 0.; var tipped := false; var was_tgt := -1; var killed := -1; var was_warp := 0.; var aimed := {}; var stars := {}
 
 func _ready() -> void:
 	if OS.get_cmdline_user_args().size(): get_window().unfocusable = true          # a test run neither takes the keyboard from a game being played nor hears its keys
-	preload("res://self_up.gd").from_game(self); Gfx.start(); Opt.start(); Interior.globals(); ShipView.load_parts(); add_child(net); sfx.main = self; add_child(sfx); music.main = self; add_child(music); fx = FX.new(); add_child(fx); flock = Flock.new(); add_child(flock)
+	preload("res://self_up.gd").from_game(self); Gfx.start(); Opt.start(); Interior.globals(); ShipView.load_parts(); add_child(net); sfx.main = self; add_child(sfx); music.main = self; add_child(music); keys_.main = self; add_child(keys_); fx = FX.new(); add_child(fx); flock = Flock.new(); add_child(flock)
 	get_window().title = "함선 전투"; get_window().min_size = Vector2i(1100, 680); get_window().content_scale_factor = TouchUI.scale_for(get_window()) if Gfx.touch else 1.; if Gfx.touch: get_window().size_changed.connect(func(): Gfx.apply.call_deferred(self); get_window().content_scale_factor = TouchUI.scale_for(get_window())); Input.emulate_touch_from_mouse = not OS.has_feature("mobile")
 	sun.look_at_from_position(SUN * 10, Vector3.ZERO); sun.light_energy = 3.4; sun.light_color = Color(1, .95, .87); sun.light_angular_distance = .3; sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS; sun.directional_shadow_split_1 = .08; sun.directional_shadow_split_2 = .2; sun.directional_shadow_split_3 = .45; add_child(sun)
@@ -24,6 +24,7 @@ func _ready() -> void:
 	add_child(cam); cam.current = true; cam.cull_mask = 5          # layer 2: predictions, only on the target screen
 	zoom.size = Vector2i(460, 460); zoom.msaa_3d = Viewport.MSAA_4X; zoom.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(zoom); zoom.world_3d = get_viewport().find_world_3d(); zoom.add_child(zoom_cam); zoom_cam.current = true; zoom_cam.cull_mask = 3; zoom_cam.near = 40.
 	var layer := CanvasLayer.new(); add_child(layer); hud = Hud.new(); hud.main = self; layer.add_child(hud); reels.main = self; add_child(reels); inside = Interior.new(); inside.main = self; add_child(inside)
+	var top := CanvasLayer.new(); top.layer = 90; add_child(top); caps.main = self; top.add_child(caps); glass_.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); glass_.mouse_filter = Control.MOUSE_FILTER_IGNORE; glass_.material = ShaderMaterial.new(); glass_.material.shader = load("res://shaders/daltonize.gdshader"); top.add_child(glass_); sight()
 	Gfx.apply(self); net.joined.connect(_joined); net.event.connect(_event); net.report.connect(officer); net.note.connect(func(k, v, m): hud.nav.note(k, v, m)); net.refuse.connect(func(k, w): hud.nav.refuse(k, w)); net.ask.connect(func(n, i): hud.nav.ask(n, i)); net.logbook.connect(func(m): hud.nav.log_(m)); net.refitted.connect(_refitted)
 	net.aboard.connect(board_hulk); net.lost.connect(func(w): inside.leave(); hud.message(w))
 	# title backdrop
@@ -43,6 +44,8 @@ func _ready() -> void:
 	if a.has("--blind"): var dB: Node = load("res://tests/blind.gd").new(); dB.main = self; add_child(dB)
 	if a.has("--crisp"): var dK2: Node = load("res://tests/crisp.gd").new(); dK2.main = self; add_child(dK2)
 	if a.has("--first"): var dF1: Node = load("res://tests/first.gd").new(); dF1.main = self; add_child(dF1)
+	if a.has("--bind"): var dB9: Node = load("res://tests/bind.gd").new(); dB9.main = self; add_child(dB9)
+	if a.has("--film"): var dF9: Node = load("res://tests/film.gd").new(); dF9.main = self; add_child(dF9)
 	if a.has("--sound"): var dN: Node = load("res://tests/sound.gd").new(); dN.main = self; add_child(dN)
 	if a.has("--replay"): var dR9: Node = load("res://tests/replay_test.gd").new(); dR9.main = self; add_child(dR9)
 	if a.has("--quit"): var dQ: Node = load("res://tests/quit.gd").new(); dQ.main = self; add_child(dQ)
@@ -119,9 +122,16 @@ func _around(dt: float) -> void:            ## where in the universe we are, and
 	if st.has("nav"): var v: Dictionary = st.nav; space.ahead = int(v.di) if v.d == "p" else -1; space.update(dt, int(v.sy), v.at, v.mt / maxf(1, v.mf) if v.md == 4 else 0., int(v.gl) if v.md == 4 else -1, v.mt / maxf(1, v.mf) if v.md == 3 else 0., int(v.get("fo", 2)), int(v.gl) if v.md == 3 else -1)
 	else: space.update(dt, 0, Space.arena())
 	light(dt)
+func _eye(dt: float) -> void:               ## the eye gets used to the light: quickly to more of it, slowly to less
+	var k := 1.
+	if Opt.v.eye:
+		var c := cam.global_transform.basis; var a := (-c.z).dot(SUN); var see := smoothstep(cos(deg_to_rad(cam.fov * .95)), cos(deg_to_rad(cam.fov * .2)), a) * clampf(sun_e, 0., 1.3); fx.glare *= exp(-dt * 2.2)
+		k = (1. + .34 * (1. - clampf(sun_e, 0., 1.))) / (1. + .42 * see + .45 * fx.glare + .5 * white); if inside.on: k = lerpf(2.1, 1., smoothstep(.0, .5, inside.white)) / (1. + .3 * fx.glare * float(inside.see))
+	eye = lerpf(eye, k, 1 - exp(-dt * (5. if k < eye else .55))); env.tonemap_exposure = 1.15 * (eye if not inside.on else 1.); inside.env.tonemap_exposure = 1.25 * (eye if inside.on else 1.)
+	if blur and blur.enabled: blur.shutter = Opt.v.blur * clampf(1. / 60. / maxf(dt, .001), .25, 3.); blur.turn = float(Opt.v.blur_turn); blur.zoom = rush * .16 * Opt.v.blur * 2. + .03 * space.travel * Opt.v.blur * 2.
 func light(dt: float) -> void:              ## what the sky just worked out, on the ships
 	var neb: Color = Space.systems[space.sys].get("tint", Color.WHITE) if space.pk_ > .01 else Color.WHITE; env.ambient_light_color = Color(.55, .68, .9).lerp(neb, .7 * space.pk_); env.ambient_light_energy = .2 + .34 * space.pk_ + .16 * (1. - clampf(sun_e, 0., 1.))
-	SUN = space.sun_dir; sun.look_at_from_position(SUN * 10, Vector3.ZERO, Vector3.UP if absf(SUN.y) < .95 else Vector3.RIGHT); sun_e = lerpf(sun_e, space.sun_k, 1 - exp(-dt * 3)); sun.light_energy = 3.4 * sun_e; sun.light_color = space.sun_col * Color(1, .97, .92)
+	_eye(dt); SUN = space.sun_dir; sun.look_at_from_position(SUN * 10, Vector3.ZERO, Vector3.UP if absf(SUN.y) < .95 else Vector3.RIGHT); sun_e = lerpf(sun_e, space.sun_k, 1 - exp(-dt * 3)); sun.light_energy = 3.4 * sun_e; sun.light_color = space.sun_col * Color(1, .97, .92)
 	var d: Vector3 = space.shine_dir; fill.look_at_from_position(d * 10, Vector3.ZERO, Vector3.UP if absf(d.y) < .95 else Vector3.RIGHT); var c: Color = space.shine; var e := maxf(c.r, maxf(c.g, c.b)); fill.light_energy = .17 + e; fill.light_color = Color(.52, .69, 1).lerp(c / maxf(e, 1e-3), clampf(e * 6, 0, 1))
 
 var arena: Arena; var arena_at: Array = []; var home_: Node3D; var home_of: Array = []
@@ -270,6 +280,7 @@ func _dock(m: Dictionary) -> void:                                   ## what com
 	var v: Dictionary = st.get("nav", {}); var d: Dictionary = v.get("dk", {}); space.berths = v.get("bt", []); space.gap_ = [int(d.b), float(d.gap)] if d.size() and not d.big else []
 	if d.is_empty(): if is_instance_valid(next): next.queue_free(); next = null
 	if d.is_empty(): return
+	if hud.docking.moored() and ships.has(my_id) and ships[my_id].scars.size() and ships[my_id].sound_(): ships[my_id].scrub()          # the yard has painted her
 	m.u = d.u; if int(d.ph) == DockUI.HELD and not is_instance_valid(next) and not inside.on and not inside.away() and int(v.hb) >= 0: next = _other({}, _port(v)); next.prepare()
 	if ferry and inside.port and not hud.docking.moored(): turn_back()
 func _clear(p: Vector3) -> Vector3:                                   ## between the arms of a berth the camera stays on our side of the walls
@@ -306,6 +317,7 @@ var pad := Vector2.ZERO                               # the stick on a touch scr
 var grip := false                                     # the pointer turns the head
 var tame := OS.get_cmdline_user_args().size() > 0    # a test run: it only pretends to hold the pointer, somebody is working at this computer
 var loose := false                                    # the window lost the keyboard: the pointer stays free until the picture is clicked again
+func sight() -> void: glass_.visible = int(Opt.v.sight) > 0; glass_.material.set_shader_parameter("kind", int(Opt.v.sight))          ## colours for eyes that miss some
 func menu_open() -> bool: return replay != null or hud.letter.visible or hud.quests.visible or hud.sw.visible or hud.sheet.visible or hud.helpp.visible or hud.opts.visible or hud.yard.visible or hud.warui.shown or hud.fleet.shown or hud.almanac.visible or hud.reelp.visible
 func mouse() -> void:                                 ## the one place that decides whether the pointer is held: only while walking or sitting inside with nothing open
 	var v: bool = inside.on and Opt.v.hold and not Gfx.touch and not loose and not menu_open() and not hud.dock.visible and hud.nav.mode == "" and not inside.map.on and not Input.is_physical_key_pressed(KEY_ALT)
@@ -316,7 +328,7 @@ func turn_view(d: Vector2) -> void: d *= .004 * Opt.v.look_out; yaw -= d.x; pitc
 func quit_battle() -> void:
 	if net.server_pid > 0 and net.open: net.send("reel cut"); await get_tree().create_timer(.25).timeout; if reels.busy(): await reels.cut_done          # a fight broken off is kept as well
 	net.quit_server(); get_tree().reload_current_scene()
-func key(k: int) -> bool: return not menu_open() and Input.is_physical_key_pressed(k)
+func key(k: int) -> bool: return not menu_open() and Keys.down(k)
 var rolled := 0; var helm_t := 0.; var helm_eye := Vector3.ZERO; var helm_head := Vector3.UP
 func _roll(m: Dictionary) -> void:                    ## Q and E roll the ship, both at once set her level; in the bridge E is for standing up
 	var q := 0; if m.alive and not inside.on and not hud.nav.typing() and not hud.docking.by_hand(): var l: bool = key(KEY_Q) or hud.tui != null and hud.tui._held("rolll") > 0; var r: bool = key(KEY_E) or hud.tui != null and hud.tui._held("rollr") > 0; q = 2 if l and r else int(r) - int(l)

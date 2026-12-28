@@ -56,8 +56,10 @@ func jet(p: Vector3, d: Vector3, len: float, w: float, life: float, c: Color, pa
 
 func after(t: float, f: Callable) -> void: late.append([t, f])
 
+var glare := 0.          ## how much light has just gone off in front of the camera
 func blast(p: Vector3, v: Vector3, R: float, life: float, c: Color, parent: Node3D = null, light := 0., shell := true) -> void:
 	## the whole of an explosion: glare, a cloud that thins, and the shell of light that runs ahead of it
+	var at: Vector3 = parent.global_transform * p if parent and parent.is_inside_tree() else p; glare = minf(1.4, maxf(glare, R * 2.6 / maxf(R, at.distance_to(cam_pos)) * minf(1., c.a)))
 	card(2, p, v, R * 2.2, R * 2.6, life * .28, Color(c.r * .6 + .4, c.g * .6 + .4, c.b * .6 + .4, 4. * c.a), parent); card(0, p, v, R * .28, R, life, Color(c.r, c.g, c.b, 1.5 * c.a), parent)
 	if shell: card(1, p, v, R * .3, R * 2.3, life * .62, Color(c.r * .5 + .3, c.g * .6 + .3, c.b * .5 + .5, .8 * c.a), parent)
 	if light > 0. and lights.size() < (4 if Gfx.lean else 10): var l := OmniLight3D.new(); l.omni_range = R * 4.; l.light_color = c; l.light_energy = light; (parent if parent else self).add_child(l); l.position = p; lights.append([l, light, life * .7, life * .7]); l.set_meta("own", true)
@@ -74,13 +76,18 @@ func spinal(s: ShipView, b0: float, d: Vector3, v: Vector3, z: float) -> void:  
 
 func impact(s: ShipView, a: Vector3, b: Vector3, n: Vector3, k: float, pierced: bool, through: bool, heavy: bool) -> void:
 	## a shell strikes: molten metal, a mark that glows and cools; if it goes in, the hole blows out air and fire
+	var came := (b - a).normalized() if a.distance_to(b) > 1. else Vector3.ZERO; var z9 := s.K if s.kind > 1 else 1.
+	var out := (n + Vector3(0, a.y, a.z).normalized() * 1.2).normalized()          # square to the hull, more or less, so the mark is not drawn out
+	if pierced: s.scar("burn", a, out, 21. * sqrt(k) * maxf(.6, z9 * .5 + .5) + s.C * 1.6)
+	elif randf() < .45: s.scar("gouge", a, out, 15. * sqrt(k), s.basis.x)
+	else: s.scar("pit", a, out, 9.5 * sqrt(k))
 	s.mark(a, k * (1. if pierced else .8)); var c := Color(1., .58, .26, 1.) if not heavy else Color(1., .66, .38, 1.3)
 	blast(a + n * 2. * k, n * 6. * k, 26. * k if pierced else 17. * k, .75 + .12 * k, c, s, 11. * minf(k, 3.), heavy); jet(a, n, 58. * k, 11. * k, .45 + .08 * k, Color(1., .72, .42, 3.), s, Vector3.ZERO, .8, 3.)
 	sparks(s, a, n, int(60 * minf(k, 4)), 130 * k, 1.3, .62 * k, Color(1, .55, .2), 52); sparks(s, a, n, int(14 * minf(k, 3)), 22 * k, 5., .5 * k, Color(1, .42, .14), 70, true, 0., true)
 	if not pierced: return
 	var T := randf_range(3.5, 8.) * sqrt(k); jet(a, (n + Vector3(randf() - .5, randf() - .5, randf() - .5) * .5).normalized(), 62. * k, 10. * k, T, Color(.62, .72, .85, 1.6), s, Vector3.ZERO, .75, 1.3); jet(a, n, 28. * k, 5.5 * k, T * .7, Color(1., .42, .12, 4.), s, Vector3.ZERO, .7, 1.)
 	sparks(s, a, n, 26, 34, 1.4, .5, Color(1, .42, .14), 24, false, T)
-	if through: s.mark(b, k * .7); blast(b, -n * 8. * k, 20. * k, .7, c, s, 0., false); jet(b, -n, 90. * k, 14. * k, .7, Color(1., .6, .3, 3.5), s, Vector3.ZERO, .5, 2.6); sparks(s, b, -n, 70, 120, 1.4, .7, Color(1, .5, .2), 34)
+	if through: s.scar("burn", b, came, 17. * sqrt(k) + s.C * 1.4); s.mark(b, k * .7); blast(b, -n * 8. * k, 20. * k, .7, c, s, 0., false); jet(b, -n, 90. * k, 14. * k, .7, Color(1., .6, .3, 3.5), s, Vector3.ZERO, .5, 2.6); sparks(s, b, -n, 70, 120, 1.4, .7, Color(1, .5, .2), 34)
 
 func secondary(s: ShipView, p: Vector3, z: float, c := Color(1., .56, .22)) -> void:          ## something inside goes up
 	var o := Vector3(0, p.y, p.z); o = o.normalized() if o.length() > .5 else Vector3.UP; blast(p, o * 12. * z, 150. * z, 2., Color(c.r, c.g, c.b, 1.4), s, 40.)

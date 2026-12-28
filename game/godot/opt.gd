@@ -1,7 +1,7 @@
 class_name Opt extends RefCounted
 ## What the player may set besides the picture level (Gfx). Kept in the same file; tests neither read nor write it.
 const FIRE := [["enter", "Enter", KEY_ENTER], ["back", "` (1 왼쪽)", KEY_QUOTELEFT], ["nine", "9", KEY_9], ["space", "Space", KEY_SPACE]]
-const START := {look_in = 1., look_out = 1., invert = false, hold = true, fire = "enter", fov = 68., scale = 0., aa = 0, sharp = .35, full = false, vsync = true, cap = 0, vol = 1., fx = 1., hum = 1., music = .7, log = false}
+const START := {look_in = 1., look_out = 1., invert = false, hold = true, fire = "enter", fov = 68., scale = 0., aa = 0, sharp = .35, blur = .5, blur_turn = false, eye = true, keys = {}, sight = 0, captions = false, full = false, vsync = true, cap = 0, vol = 1., fx = 1., hum = 1., music = .7, log = false}
 static var v := START.duplicate(); static var pic: ShaderMaterial; static var sheet: ShaderMaterial
 
 static func friend() -> Color: return Color(.36, .78, 1.)
@@ -13,7 +13,7 @@ static func start() -> void:
 	var c := ConfigFile.new()
 	if not quiet() and c.load(Gfx.FILE) == OK: for k in v: var w: Variant = c.get_value("more", k, v[k]); if typeof(w) == typeof(v[k]): v[k] = w
 	if not FIRE.any(func(q): return q[0] == v.fire): v.fire = "enter"
-	sound(); if not quiet() and not Gfx.touch: window()
+	Keys.load_(v.keys); sound(); if not quiet() and not Gfx.touch: window()
 static func put(k: String, w: Variant) -> void:
 	v[k] = w; if quiet(): return
 	var c := ConfigFile.new(); c.load(Gfx.FILE); c.set_value("more", k, w); c.save(Gfx.FILE)
